@@ -1,5 +1,7 @@
 # Dynamic Trees - Backport
 
+Source: https://github.com/ExiledRadio/DynamicTreesBackport · CurseForge: https://www.curseforge.com/minecraft/mc-mods/dynamic-trees-backport
+
 Compatibility between [Dynamic Trees](https://www.curseforge.com/minecraft/mc-mods/dynamictrees) (1.12.2, 0.9.x) and
 the Backport family. The family's new trees become dynamic trees, shaped like their vanilla trees:
 

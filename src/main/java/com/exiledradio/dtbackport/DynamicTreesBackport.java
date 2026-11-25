@@ -13,6 +13,7 @@ import org.apache.logging.log4j.Logger;
  */
 @Mod(modid = DynamicTreesBackport.MOD_ID, name = DynamicTreesBackport.NAME, version = DynamicTreesBackport.VERSION,
         acceptedMinecraftVersions = "[1.12.2]",
+        updateJSON = "https://raw.githubusercontent.com/ExiledRadio/BackportCore/main/updates/dtbackport.json",
         dependencies = "required-after:dynamictrees@[0.9.27,);required-after:backportcore@[1.4.9,);"
                 + "after:trailsandtalesbackport;after:wildupdatebackport;after:cavesandcliffsbackport;"
                 + "after:trickytrialsbackport;after:gamedropsbackport")
