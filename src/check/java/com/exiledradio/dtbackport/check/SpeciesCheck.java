@@ -1,0 +1,256 @@
+package com.exiledradio.dtbackport.check;
+
+import com.exiledradio.backportcore.compat.DynamicTrees;
+import com.exiledradio.dtbackport.Trees;
+import com.ferreusveritas.dynamictrees.api.TreeHelper;
+import com.ferreusveritas.dynamictrees.api.TreeRegistry;
+import com.ferreusveritas.dynamictrees.blocks.BlockRooty;
+import com.ferreusveritas.dynamictrees.trees.Species;
+import net.minecraft.block.Block;
+import net.minecraft.block.IGrowable;
+import net.minecraft.block.material.Material;
+import net.minecraft.block.state.IBlockState;
+import net.minecraft.init.Blocks;
+import net.minecraft.server.MinecraftServer;
+import net.minecraft.util.ResourceLocation;
+import net.minecraft.util.math.BlockPos;
+import net.minecraft.world.WorldServer;
+import net.minecraftforge.common.DimensionManager;
+import net.minecraftforge.fml.common.FMLCommonHandler;
+import net.minecraftforge.fml.common.Mod;
+import net.minecraftforge.fml.common.event.FMLServerStartedEvent;
+import net.minecraftforge.fml.common.registry.ForgeRegistries;
+
+import java.io.File;
+import java.io.PrintWriter;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.util.Random;
+import java.util.Set;
+
+/**
+ * Dynamic Trees - Backport on a real server (Forge 2859+): with {@code dtb-check.txt} in the server folder, each
+ * species grows from its backport sapling (growth pulses until it stops) and generates once through Backport Core's
+ * {@code DynamicTrees.grow}; {@code dtb-check-result.txt} reports how much of the vanilla plan each tree holds, its
+ * lean and the mangrove roots, and {@code dtb-trees.txt} holds every tree's blocks for rendering.
+ */
+@Mod(modid = "dtbackportcheck", name = "Dynamic Trees - Backport check", version = "1",
+        dependencies = "required-after:dtbackport")
+public final class SpeciesCheck {
+
+    private PrintWriter out;
+    private PrintWriter dump;
+    private int pass;
+    private int fail;
+
+    private int ticks = -1;
+
+    @Mod.EventHandler
+    public void started(FMLServerStartedEvent event) {
+        if (new File("dtb-check.txt").isFile()) {
+            // Dynamic Trees' season context gives a growth rate of 0 until the world has ticked.
+            this.ticks = 0;
+            net.minecraftforge.common.MinecraftForge.EVENT_BUS.register(this);
+        }
+    }
+
+    @net.minecraftforge.fml.common.eventhandler.SubscribeEvent
+    public void tick(net.minecraftforge.fml.common.gameevent.TickEvent.ServerTickEvent event) throws Exception {
+        if (event.phase != net.minecraftforge.fml.common.gameevent.TickEvent.Phase.END || this.ticks < 0 || ++this.ticks < 40) {
+            return;
+        }
+        this.ticks = -1;
+        run();
+    }
+
+    private void run() throws Exception {
+        MinecraftServer server = FMLCommonHandler.instance().getMinecraftServerInstance();
+        WorldServer world = DimensionManager.getWorld(0);
+        this.out = new PrintWriter(Files.newBufferedWriter(new File("dtb-check-result.txt").toPath(), StandardCharsets.UTF_8));
+        this.dump = new PrintWriter(Files.newBufferedWriter(new File("dtb-trees.txt").toPath(), StandardCharsets.UTF_8));
+        try {
+            int i = 0;
+            for (String line : Files.readAllLines(new File("dtb-check.txt").toPath(), StandardCharsets.UTF_8)) {
+                line = line.trim();
+                if (line.isEmpty() || line.startsWith("#")) {
+                    continue;
+                }
+                // <species> <sapling modid:path|-> <soil modid:path> <water depth> <runs>
+                String[] p = line.split("\\s+");
+                int runs = p.length > 4 ? Integer.parseInt(p[4]) : 1;
+                for (int run = 0; run < runs; run++) {
+                    i++;
+                    int x = 30000 + i * 40;
+                    if (!p[1].equals("-")) {
+                        sapling(world, p[0], p[1], p[2], Integer.parseInt(p[3]), new BlockPos(x, 100, 30000), run);
+                    }
+                    generated(world, p[0], p[2], Integer.parseInt(p[3]), new BlockPos(x, 100, 30060), run);
+                }
+            }
+        } catch (Throwable t) {
+            this.fail++;
+            t.printStackTrace(this.out);
+        } finally {
+            this.out.println("DONE pass=" + this.pass + " fail=" + this.fail);
+            this.out.close();
+            this.dump.close();
+            server.initiateShutdown();
+        }
+    }
+
+    private void check(String name, boolean ok, Object detail) {
+        if (ok) {
+            this.pass++;
+        } else {
+            this.fail++;
+        }
+        this.out.println((ok ? "PASS " : "FAIL ") + name + " " + detail);
+        this.out.flush();
+    }
+
+    private static Block block(String name) {
+        return ForgeRegistries.BLOCKS.getValue(new ResourceLocation(name));
+    }
+
+    /** A 21x21 floor of soil at y - 1 (with water above it, depth blocks deep) in a cleared box. */
+    private static void floor(WorldServer world, BlockPos at, String soil, int water) {
+        // Generate and populate the area first, so a neighbor's population never lands on the test floor.
+        for (int cx = -3; cx <= 3; cx++) {
+            for (int cz = -3; cz <= 3; cz++) {
+                world.getChunk((at.getX() >> 4) + cx, (at.getZ() >> 4) + cz);
+            }
+        }
+        IBlockState soilState = block(soil).getDefaultState();
+        for (BlockPos p : BlockPos.getAllInBoxMutable(at.add(-12, -3, -12), at.add(12, 40, 12))) {
+            int dy = p.getY() - at.getY();
+            world.setBlockState(p, dy < -1 ? Blocks.STONE.getDefaultState() : dy == -1 ? soilState
+                    : dy < water ? Blocks.WATER.getDefaultState() : Blocks.AIR.getDefaultState(), 2);
+        }
+    }
+
+    private void sapling(WorldServer world, String name, String sapling, String soil, int water, BlockPos at, int run) {
+        Species species = TreeRegistry.findSpecies(new ResourceLocation("dtbackport", name));
+        floor(world, at, soil, water);
+        Block block = block(sapling);
+        boolean twoByTwo = name.equals("paleoak");
+        for (BlockPos p : twoByTwo ? new BlockPos[] {at, at.east(), at.south(), at.south().east()} : new BlockPos[] {at}) {
+            world.setBlockState(p, block.getDefaultState(), 2);
+        }
+        Random rand = new Random(run * 31 + name.hashCode());
+        for (int i = 0; i < 6 && world.getBlockState(at).getBlock() == block; i++) {
+            ((IGrowable) block).grow(world, rand, at, world.getBlockState(at));
+        }
+        BlockPos root = at.down();
+        boolean planted = TreeHelper.isRooty(world.getBlockState(root)) && TreeHelper.isBranch(world.getBlockState(at));
+        check(name + " sapling becomes a dynamic tree (run " + run + ")", planted, world.getBlockState(at));
+        if (!planted) {
+            return;
+        }
+        Species exact = TreeHelper.getExactSpecies(world, at);
+        int pulses = 0;
+        while (pulses < 1500 && TreeHelper.isRooty(world.getBlockState(root))
+                && world.getBlockState(root).getValue(BlockRooty.LIFE) > 0) {
+            TreeHelper.growPulse(world, root);
+            pulses++;
+        }
+        report(world, name + " grown", exact, root, "pulses " + pulses + ", species " + exact.getRegistryName());
+    }
+
+    private void generated(WorldServer world, String name, String soil, int water, BlockPos at, int run) {
+        floor(world, at, soil, water);
+        boolean grown = DynamicTrees.grow(world, at, new Random(run * 17 + name.hashCode()), "dtbackport:" + name);
+        check(name + " generates through Core's DynamicTrees.grow (run " + run + ")", grown, "");
+        if (grown) {
+            Species species = TreeRegistry.findSpecies(new ResourceLocation("dtbackport", name));
+            report(world, name + " generated", species, at.down(), "");
+        }
+    }
+
+    private void report(WorldServer world, String label, Species species, BlockPos root, String extra) {
+        Set<BlockPos> plan = Trees.plannedLogs(world, root, species);
+        if (plan != null && label.endsWith("grown")) {
+            StringBuilder sb = new StringBuilder("  plan:");
+            for (BlockPos p : plan) {
+                sb.append(' ').append(p.getX() - root.getX()).append(',').append(p.getY() - root.getY()).append(',').append(p.getZ() - root.getZ());
+            }
+            sb.append(" | logs:");
+            int n = 0;
+            for (BlockPos p : BlockPos.getAllInBox(root.add(-12, 0, -12), root.add(12, 36, 12))) {
+                if (TreeHelper.isBranch(world.getBlockState(p)) && n++ < 40) {
+                    sb.append(' ').append(p.getX() - root.getX()).append(',').append(p.getY() - root.getY()).append(',').append(p.getZ() - root.getZ());
+                }
+            }
+            this.out.println(sb);
+        }
+        int branches = 0;
+        int inPlan = 0;
+        int leaves = 0;
+        int roots = 0;
+        int muddy = 0;
+        int topY = 0;
+        double topX = 0;
+        double topZ = 0;
+        int topCount = 0;
+        int minX = 99, maxX = -99, minZ = 99, maxZ = -99, maxY = 0;
+        this.dump.println("TREE " + label + " " + extra);
+        for (BlockPos p : BlockPos.getAllInBox(root.add(-12, -4, -12), root.add(12, 36, 12))) {
+            IBlockState s = world.getBlockState(p);
+            Block b = s.getBlock();
+            String path = b.getRegistryName() == null ? "" : b.getRegistryName().getPath();
+            char c = 0;
+            if (TreeHelper.isBranch(s) && p.getY() > root.getY()) {
+                c = 'B';
+                branches++;
+                if (plan != null && plan.contains(p)) {
+                    inPlan++;
+                }
+                int dy = p.getY() - root.getY();
+                if (dy > topY) {
+                    topY = dy;
+                }
+            } else if (TreeHelper.isLeaves(s)) {
+                c = s.getMaterial() == Material.LEAVES && path.startsWith("leaves") ? 'L' : 'L';
+                leaves++;
+                minX = Math.min(minX, p.getX() - root.getX());
+                maxX = Math.max(maxX, p.getX() - root.getX());
+                minZ = Math.min(minZ, p.getZ() - root.getZ());
+                maxZ = Math.max(maxZ, p.getZ() - root.getZ());
+                maxY = Math.max(maxY, p.getY() - root.getY());
+            } else if (path.equals("mangrove_roots")) {
+                c = 'R';
+                roots++;
+            } else if (path.equals("muddy_mangrove_roots")) {
+                c = 'M';
+                muddy++;
+            } else if (TreeHelper.isRooty(s)) {
+                c = 'S';
+            } else if (s.getMaterial() == Material.WATER && p.getY() >= root.getY()) {
+                c = 'W';
+            } else if (path.contains("moss_carpet")) {
+                c = 'C';
+            }
+            if (c != 0) {
+                this.dump.println(c + " " + (p.getX() - root.getX()) + " " + (p.getY() - root.getY()) + " " + (p.getZ() - root.getZ()));
+            }
+        }
+        for (BlockPos p : BlockPos.getAllInBox(root.add(-12, topY - 3, -12), root.add(12, topY, 12))) {
+            if (TreeHelper.isBranch(world.getBlockState(p))) {
+                topX += p.getX() - root.getX();
+                topZ += p.getZ() - root.getZ();
+                topCount++;
+            }
+        }
+        double lean = topCount == 0 ? 0 : Math.sqrt(Math.pow(topX / topCount, 2) + Math.pow(topZ / topCount, 2));
+        String detail = String.format("%s; branches %d (plan %d, on plan %d), leaves %d, canopy x %d..%d z %d..%d top %d, "
+                        + "crown offset %.1f, roots %d, muddy %d", extra, branches, plan == null ? -1 : plan.size(), inPlan,
+                leaves, minX, maxX, minZ, maxZ, maxY, lean, roots, muddy);
+        check(label + " has a trunk and leaves", branches >= 4 && leaves >= 10, detail);
+        if (plan != null && label.endsWith("grown")) {
+            check(label + " grows only where the vanilla plan goes", inPlan == branches, inPlan + "/" + branches);
+        }
+        if (label.startsWith("mangrove") || label.startsWith("tallmangrove")) {
+            check(label + " has prop roots", roots + muddy >= 4, roots + "+" + muddy);
+        }
+        this.dump.flush();
+    }
+}

@@ -1,0 +1,167 @@
+buildscript {
+    repositories {
+        mavenCentral()
+        maven {
+            name = "forge"
+            url = "https://maven.minecraftforge.net/"
+        }
+        maven {
+            name = "github"
+            url = "https://github.com/juanmuscaria/maven/raw/master"
+        }
+    }
+    dependencies {
+        classpath 'net.minecraftforge.gradle:ForgeGradle2:[2.3-1.0.0-SNAPSHOT,)'
+    }
+}
+
+apply plugin: 'eclipse'
+apply plugin: 'maven-publish'
+apply plugin: 'net.minecraftforge.gradle.forge'
+
+repositories {
+    // Backport Core's dev jar. Not committed: copy BackportCore/build/libs/BackportCore-<version>-dev.jar
+    // here.
+    flatDir {
+        dirs 'deps'
+    }
+    // CurseMaven serves CurseForge files by project and file id, so the version is pinned exactly.
+    maven { url 'https://cursemaven.com' }
+}
+
+dependencies {
+    // Plain compile against the MCP-named dev jar, never deobfCompile: from a flatDir FG2 would match the
+    // SRG-named jar by file name and compile against that. The dev jar also puts Core on the
+    // runServer/runClient classpath, where FML finds it as a mod.
+    compile name: "BackportCore-${core_version}-dev"
+    // Fluidlogged API 3.3.3 (CurseForge 485654, file 8445863), which Backport Core 1.1.0 and later require. Core's
+    // dev jar does not carry it, so the run tasks need it here too. Never bundled.
+    deobfCompile 'curse.maven:fluidlogged-api-485654:8445863'
+    // Dynamic Trees 0.9.29 (CurseForge 252818, file 3812473), the last 1.12.2 release. Compile only: every 1.12.2
+    // release needs Forge 2859+, so it cannot run here.
+    deobfProvided 'curse.maven:dynamic-trees-252818:3812473'
+}
+
+version = mod_version
+group = mod_group
+archivesBaseName = mod_archives_name
+
+[compileJava, compileTestJava]*.options*.encoding = 'UTF-8'
+sourceCompatibility = targetCompatibility = compileJava.sourceCompatibility = compileJava.targetCompatibility = '1.8'
+
+minecraft {
+    // Single-sourced from gradle.properties - see the ceiling note on forge_version there.
+    version = "${mc_version}-${forge_version}"
+    mappings = "stable_39"
+    runDir = "eclipse"
+
+    replace '@VERSION@', project.version
+    // The display name lives only in gradle.properties (mod_name) and reaches the code, mcmod.info and
+    // pack.mcmeta from there.
+    replace '@MOD_NAME@', mod_name
+    replaceIn 'DynamicTreesBackport.java'
+}
+
+processResources {
+    // Gradle does not treat `expand` values as task inputs, so without declaring them here the task
+    // stays UP-TO-DATE across a version bump and the jar ships an mcmod.info still claiming the
+    // previous version.
+    inputs.property 'version', project.version
+    inputs.property 'mod_id', mod_id
+    inputs.property 'mod_name', mod_name
+    inputs.property 'mod_author', mod_author
+    inputs.property 'mod_description', mod_description
+    inputs.property 'mod_credits', mod_credits
+    inputs.property 'mod_url', mod_url
+    inputs.property 'mc_version', mc_version
+    inputs.property 'mod_version', mod_version
+
+    from(sourceSets.main.resources.srcDirs) {
+        include 'mcmod.info'
+        include 'pack.mcmeta'
+        expand 'version': project.version,
+                'mod_id': mod_id,
+                'mod_name': mod_name,
+                'mod_author': mod_author,
+                'mod_description': mod_description,
+                'mod_credits': mod_credits,
+                'mod_url': mod_url,
+                'mc_version': mc_version,
+                'mod_version': mod_version
+    }
+
+    from(sourceSets.main.resources.srcDirs) {
+        exclude 'mcmod.info'
+        exclude 'pack.mcmeta'
+    }
+}
+
+// The real-server check (Dynamic Trees needs Forge 2859+, so never in this dev environment): see
+// check/SpeciesCheck. `gradlew checkJar reobfCheckJar -Pcheck`, then rebuild without -Pcheck for release.
+if (project.hasProperty('check')) {
+    sourceSets.main.java.srcDir 'src/check/java'
+    task checkJar(type: Jar) {
+        classifier = 'check'
+        from(sourceSets.main.output) {
+            include 'com/exiledradio/dtbackport/check/**'
+        }
+    }
+    reobf {
+        checkJar { mappingType = 'SEARGE' }
+    }
+}
+tasks.matching { it.name in ['jar', 'devJar'] }.all {
+    exclude 'com/exiledradio/dtbackport/check/**'
+}
+
+task devJar(type: Jar) {
+    classifier = 'dev'
+    from sourceSets.main.output
+    }
+
+task sourcesJar(type: Jar) {
+    classifier = 'sources'
+    from sourceSets.main.allSource
+    }
+
+artifacts {
+    archives devJar
+    archives sourcesJar
+}
+
+// Dev convenience: copies the built jar into a local test instance. Opt-in and machine-local: set
+// `dtbDeployDir` in ~/.gradle/gradle.properties. It is deliberately NOT the `deployDir` property the
+// other mods in this workspace read (nor Core's `coreDeployDir`), so a machine-wide deployDir never sends
+// this mod's jar into an instance by accident; `-PdeployDir= -PcoreDeployDir=` on the command line,
+// which the family's build commands pass, changes nothing here.
+def deployDir = project.findProperty('dtbDeployDir')
+
+task deployToInstance(type: Copy) {
+    onlyIf { deployDir && file(deployDir).isDirectory() }
+
+    // Clear out earlier builds of this mod first: the jar name carries the version, so a bump would
+    // otherwise leave the old jar beside the new one, and FML crashes on a duplicate mod id.
+    doFirst {
+        if (deployDir && file(deployDir).isDirectory()) {
+            file(deployDir).listFiles()?.each { f ->
+                if (f.name ==~ /^${archivesBaseName}-.*\.jar$/) {
+                    logger.lifecycle("Removing previous build: ${f.name}")
+                    f.delete()
+                }
+            }
+        }
+    }
+
+    from jar.archivePath
+    into deployDir ?: "$buildDir/deploy"
+    rename { "${archivesBaseName}-${project.version}.jar" }
+}
+
+deployToInstance.dependsOn reobfJar
+
+// reobfJar rewrites the jar in place, which Gradle cannot see, so it can decide there is nothing to
+// do and leave a jar with development names in it. That jar works in runClient and crashes a real
+// instance with NoSuchMethodError on the first Minecraft method it calls. Always run it - and always
+// build LAST: any run task afterwards rewrites build/libs with an unmapped jar.
+reobfJar.outputs.upToDateWhen { false }
+build.finalizedBy deployToInstance

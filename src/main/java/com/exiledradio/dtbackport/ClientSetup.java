@@ -1,0 +1,46 @@
+package com.exiledradio.dtbackport;
+
+import com.ferreusveritas.dynamictrees.api.client.ModelHelper;
+import com.ferreusveritas.dynamictrees.blocks.BlockDynamicLeaves;
+import com.ferreusveritas.dynamictrees.blocks.LeavesPaging;
+import net.minecraft.block.state.IBlockState;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.renderer.color.BlockColors;
+import net.minecraftforge.client.event.ModelRegistryEvent;
+import net.minecraftforge.fml.common.Mod;
+import net.minecraftforge.fml.common.eventhandler.SubscribeEvent;
+import net.minecraftforge.fml.relauncher.Side;
+import net.minecraftforge.fml.relauncher.SideOnly;
+
+/** Branch models (the backports' log textures) and leaves tints (the backports' own leaves colors). */
+@SideOnly(Side.CLIENT)
+@Mod.EventBusSubscriber(modid = DynamicTreesBackport.MOD_ID, value = Side.CLIENT)
+public final class ClientSetup {
+
+    private ClientSetup() {
+    }
+
+    @SubscribeEvent
+    public static void models(ModelRegistryEvent event) {
+        for (Trees.Def def : Trees.DEFS) {
+            if (def.treeFamily != null) {
+                ModelHelper.regModel(def.treeFamily.getDynamicBranch());
+                ModelHelper.regModel(def.treeFamily);
+            }
+        }
+    }
+
+    /** A dynamic leaf takes the tint its backport leaves would have there (mangrove's; untinted leaves stay white). */
+    static void colors() {
+        BlockColors colors = Minecraft.getMinecraft().getBlockColors();
+        for (BlockDynamicLeaves leaves : LeavesPaging.getLeavesMapForModId(DynamicTreesBackport.MOD_ID).values()) {
+            colors.registerBlockColorHandler((state, world, pos, tint) -> {
+                if (!(state.getBlock() instanceof BlockDynamicLeaves)) {
+                    return -1;
+                }
+                IBlockState primitive = ((BlockDynamicLeaves) state.getBlock()).getProperties(state).getPrimitiveLeaves();
+                return primitive.getBlock() == state.getBlock() ? -1 : colors.colorMultiplier(primitive, world, pos, tint);
+            }, leaves);
+        }
+    }
+}

@@ -1,0 +1,284 @@
+package com.exiledradio.dtbackport;
+
+import com.ferreusveritas.dynamictrees.api.IFullGenFeature;
+import com.ferreusveritas.dynamictrees.api.IGenFeature;
+import com.ferreusveritas.dynamictrees.api.IPostGrowFeature;
+import com.ferreusveritas.dynamictrees.api.TreeHelper;
+import com.ferreusveritas.dynamictrees.api.treedata.ILeavesProperties;
+import com.ferreusveritas.dynamictrees.blocks.BlockDynamicLeaves;
+import com.ferreusveritas.dynamictrees.systems.GrowSignal;
+import com.ferreusveritas.dynamictrees.trees.Species;
+import com.ferreusveritas.dynamictrees.util.SafeChunkBounds;
+import com.ferreusveritas.dynamictrees.worldgen.JoCode;
+import net.minecraft.block.Block;
+import net.minecraft.block.material.Material;
+import net.minecraft.block.state.IBlockState;
+import net.minecraft.init.Blocks;
+import net.minecraft.item.ItemStack;
+import net.minecraft.util.EnumFacing;
+import net.minecraft.util.ResourceLocation;
+import net.minecraft.util.math.BlockPos;
+import net.minecraft.util.math.MathHelper;
+import net.minecraft.world.World;
+import net.minecraft.world.biome.Biome;
+
+import javax.annotation.Nullable;
+import java.util.Arrays;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Random;
+
+/**
+ * A backport tree's species. Its shape is a {@link Plan} from the vanilla trunk placer: generated trees are that plan
+ * placed whole (as a JoCode); a growing tree's signals follow the plan for its root, one block a growth pulse, until
+ * the skeleton and its twigs are complete. Its seed is the backport's own sapling.
+ */
+final class BackportSpecies extends Species {
+
+    private static final boolean DEBUG = Boolean.getBoolean("dtb.debug");
+
+    private final BackportFamily backportFamily;
+    private final Trees.SpeciesDef def;
+    private final Map<Long, Plan> plans = new LinkedHashMap<Long, Plan>(64, 0.75F, true) {
+        @Override
+        protected boolean removeEldestEntry(Map.Entry<Long, Plan> eldest) {
+            return size() > 256;
+        }
+    };
+
+    BackportSpecies(BackportFamily family, Trees.SpeciesDef def) {
+        super(new ResourceLocation(DynamicTreesBackport.MOD_ID, def.name), family, Trees.leaves(family.def, def.leaves));
+        this.backportFamily = family;
+        this.def = def;
+        // tapering, energy, up probability, lowest branch height, growth rate: the plan decides where to grow.
+        setBasicGrowingParameters(family.def.tapering, 48.0F, 0, 0, family.def.growthRate);
+        for (Trees.LeavesDef l : family.def.leaves) {
+            if (l.properties != getLeavesProperties()) {
+                addValidLeavesBlocks(l.properties);
+            }
+        }
+        setupStandardSeedDropping();
+        addGenFeature(new Generate(), IGenFeature.FULLGEN);
+        addGenFeature(new Grown(), IGenFeature.POSTGROW);
+    }
+
+    // --- soil and seed ------------------------------------------------------------------------------
+
+    @Override
+    protected void setStandardSoils() {
+        // Mud, moss, rooted dirt and pale moss are dirt to every tree ({@link Trees#soils}); clay is the mangrove's own.
+        addAcceptableSoils("dirtlike");
+        if (((BackportFamily) this.treeFamily).def.throughWater) {
+            addAcceptableSoils(Trees.MANGROVE_SOIL);
+        }
+    }
+
+    @Override
+    public void addJoCodes() {
+        // Shapes come from the vanilla trunk placers (Plan), not from recorded trees.
+    }
+
+    /** The backport's sapling (the mangrove propagule, the azalea bush) is this tree's seed. */
+    @Override
+    public ItemStack getSeedStack(int qty) {
+        ItemStack stack = this.backportFamily.def.seed();
+        if (!stack.isEmpty()) {
+            stack.setCount(MathHelper.clamp(qty, 0, 64));
+        }
+        return stack;
+    }
+
+    // --- growth ---------------------------------------------------------------------------------------
+
+    @Override
+    public int getLowestBranchHeight(World world, BlockPos pos) {
+        return 0;
+    }
+
+    /** The same plan every time for a tree: from the world seed and the tree's root. */
+    Plan planFor(World world, BlockPos root) {
+        long key = root.toLong();
+        Plan plan = this.plans.get(key);
+        if (plan == null) {
+            long seed = world.getSeed() ^ key * 0x9E3779B97F4A7C15L ^ getRegistryName().hashCode();
+            plan = this.def.shape.build(new Random(seed));
+            this.plans.put(key, plan);
+        }
+        return plan;
+    }
+
+    @Override
+    protected int[] customDirectionManipulation(World world, BlockPos pos, int radius, GrowSignal signal, int[] probMap) {
+        Plan plan = planFor(world, signal.rootPos);
+        List<EnumFacing> next = plan.next(signal.delta);
+        if (DEBUG) {
+            DynamicTreesBackport.LOGGER.info("dtb {} at {} delta {} dir {} energy {} next {}", getRegistryName(), pos, signal.delta,
+                    signal.dir, signal.energy, next);
+        }
+        Arrays.fill(probMap, 0);
+        if (next == null || next.isEmpty()) {
+            // A tip (or off the plan): the signal goes back down and ends; the tree grows no further here.
+            probMap[signal.dir.getOpposite().getIndex()] = 1;
+            signal.energy = 0.0F;
+            return probMap;
+        }
+        for (EnumFacing f : next) {
+            probMap[f.getIndex()] = 1;
+        }
+        return probMap;
+    }
+
+    /**
+     * A sapling becomes this tree: a one-thick branch where it stood (and up through water, for a propagule), leaves
+     * above, rooty soil below. The 2x2 of a pale oak gives up its other three saplings.
+     */
+    boolean plant(World world, BlockPos pos, @Nullable Block twoByTwo) {
+        BlockPos root = pos.down();
+        if (!isAcceptableSoil(world, root, world.getBlockState(root))) {
+            return false;
+        }
+        if (twoByTwo != null) {
+            for (BlockPos p : new BlockPos[] {pos.east(), pos.south(), pos.south().east()}) {
+                if (world.getBlockState(p).getBlock() == twoByTwo) {
+                    world.setBlockState(p, Blocks.AIR.getDefaultState(), 3);
+                }
+            }
+        }
+        int thickness = (int) getFamily().getPrimaryThickness();
+        getFamily().getDynamicBranch().setRadius(world, pos, thickness, null);
+        BlockPos at = pos.up();
+        Plan plan = planFor(world, root);
+        if (this.backportFamily.def.throughWater) {
+            while (water(world, at) && plan.has(at.subtract(root)) && at.getY() - pos.getY() < 12) {
+                getFamily().getDynamicBranch().setRadius(world, at, thickness, null);
+                at = at.up();
+            }
+        }
+        if (world.getBlockState(at).getBlock().isReplaceable(world, at) && !water(world, at)) {
+            world.setBlockState(at, getLeavesProperties().getDynamicLeavesState());
+        }
+        placeRootyDirtBlock(world, root, 15);
+        return true;
+    }
+
+    private static boolean water(World world, BlockPos pos) {
+        return world.getBlockState(pos).getMaterial() == Material.WATER;
+    }
+
+    // --- world generation -----------------------------------------------------------------------------
+
+    /** JoCode over instructions built from a plan. */
+    private static final class PlanCode extends JoCode {
+        PlanCode(byte[] instructions) {
+            super("");
+            this.instructions = instructions;
+        }
+
+        /** A limb stops before it would touch another tree's branch (which would join the two networks). */
+        @Override
+        protected boolean setBlockForGeneration(World world, Species species, BlockPos pos, EnumFacing dir, boolean careful) {
+            if (world.getBlockState(pos).getBlock().isReplaceable(world, pos) && isClearOfNearbyBranches(world, pos, dir.getOpposite())) {
+                species.getFamily().getDynamicBranch().setRadius(world, pos, (int) species.getFamily().getPrimaryThickness(), null, 2);
+                return false;
+            }
+            return true;
+        }
+    }
+
+    private final class Generate implements IFullGenFeature {
+        @Override
+        public boolean generate(World world, BlockPos rootPos, Species species, Biome biome, Random random, int radius, SafeChunkBounds bounds) {
+            Plan plan = BackportSpecies.this.def.shape.build(random);
+            IBlockState before = world.getBlockState(rootPos.up());
+            IBlockState soil = world.getBlockState(rootPos);
+            new PlanCode(plan.instructions()).generate(world, species, rootPos, biome, EnumFacing.NORTH, radius, bounds);
+            if (!TreeHelper.isBranch(world.getBlockState(rootPos.up()))) {
+                if (DEBUG) {
+                    DynamicTreesBackport.LOGGER.info("dtb no {} at {}: above root was {}, now {}, root now {}", getRegistryName(), rootPos,
+                            before, world.getBlockState(rootPos.up()), world.getBlockState(rootPos));
+                }
+                // Dynamic Trees leaves its rooty soil behind when it discards a tree: the ground goes back as it was.
+                if (TreeHelper.isRooty(world.getBlockState(rootPos))) {
+                    world.setBlockState(rootPos, soil, 2);
+                }
+                if (world.isAirBlock(rootPos.up()) && !before.getBlock().isAir(before, world, rootPos.up())) {
+                    world.setBlockState(rootPos.up(), before, 2);
+                }
+                return false;
+            }
+            extras(world, rootPos, plan, random, true, bounds);
+            return true;
+        }
+    }
+
+    private final class Grown implements IPostGrowFeature {
+        @Override
+        public boolean postGrow(World world, BlockPos rootPos, BlockPos treePos, Species species, int soilLife, boolean natural) {
+            Plan plan = planFor(world, rootPos);
+            extras(world, rootPos, plan, world.rand, false, SafeChunkBounds.ANY);
+            return true;
+        }
+    }
+
+    /** What the vanilla tree adds besides logs and leaves: the mangrove's prop roots, flowering azalea leaves. */
+    private void extras(World world, BlockPos rootPos, Plan plan, Random random, boolean worldgen, SafeChunkBounds bounds) {
+        String family = this.backportFamily.def.family;
+        if (family.equals("mangrove")) {
+            BlockPos trunk = rootPos.up(1 + plan.rootOffset);
+            if (TreeHelper.isBranch(world.getBlockState(trunk)) && !MangroveRoots.placed(world, trunk)
+                    && bounds.inBounds(trunk, true)) {
+                // The same arms for a grown tree whenever they are (re)placed.
+                Random arms = worldgen ? random : new Random(world.getSeed() ^ rootPos.toLong());
+                MangroveRoots.place(world, arms, trunk, worldgen);
+            }
+        } else if (family.equals("azalea")) {
+            flower(world, rootPos, random, worldgen ? 1.0F : 0.02F);
+            if (worldgen) {
+                Block rooted = Trees.block(Trees.CC, "rooted_dirt");
+                IBlockState below = world.getBlockState(rootPos.down());
+                if (rooted != null && (below.getBlock() == Blocks.DIRT || below.getBlock() == Blocks.GRASS)) {
+                    world.setBlockState(rootPos.down(), rooted.getDefaultState(), 2);
+                }
+            }
+        }
+    }
+
+    /**
+     * One azalea leaf in four flowers ({@code azalea_tree}'s leaves are azalea 3 : flowering 1): all of a generated
+     * tree's leaves get that draw; a growing tree tries one leaf now and then.
+     */
+    private void flower(World world, BlockPos rootPos, Random random, float share) {
+        List<Trees.LeavesDef> leaves = this.backportFamily.def.leaves;
+        if (leaves.size() < 2) {
+            return;
+        }
+        ILeavesProperties plain = leaves.get(0).properties;
+        ILeavesProperties flowering = leaves.get(1).properties;
+        BlockPos.MutableBlockPos at = new BlockPos.MutableBlockPos();
+        if (share < 1.0F) {
+            if (random.nextFloat() < share) {
+                at.setPos(rootPos.getX() + random.nextInt(11) - 5, rootPos.getY() + 1 + random.nextInt(10),
+                        rootPos.getZ() + random.nextInt(11) - 5);
+                flowerAt(world, at, plain, flowering, random);
+            }
+            return;
+        }
+        for (int dx = -5; dx <= 5; dx++) {
+            for (int dz = -5; dz <= 5; dz++) {
+                for (int dy = 1; dy <= 10; dy++) {
+                    at.setPos(rootPos.getX() + dx, rootPos.getY() + dy, rootPos.getZ() + dz);
+                    flowerAt(world, at, plain, flowering, random);
+                }
+            }
+        }
+    }
+
+    private static void flowerAt(World world, BlockPos at, ILeavesProperties plain, ILeavesProperties flowering, Random random) {
+        IBlockState state = world.getBlockState(at);
+        if (state.getBlock() instanceof BlockDynamicLeaves
+                && ((BlockDynamicLeaves) state.getBlock()).getProperties(state) == plain && random.nextInt(4) == 0) {
+            world.setBlockState(at, flowering.getDynamicLeavesState(state.getValue(BlockDynamicLeaves.HYDRO)), 2);
+        }
+    }
+}

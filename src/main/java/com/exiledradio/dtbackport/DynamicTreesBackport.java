@@ -1,0 +1,37 @@
+package com.exiledradio.dtbackport;
+
+import net.minecraftforge.fml.common.Mod;
+import net.minecraftforge.fml.common.event.FMLInitializationEvent;
+import net.minecraftforge.fml.common.event.FMLPreInitializationEvent;
+import org.apache.logging.log4j.LogManager;
+import org.apache.logging.log4j.Logger;
+
+/**
+ * Dynamic Trees - Backport: Dynamic Trees species for the Backport family's trees (cherry, mangrove, azalea, pale oak,
+ * poplar), each made only when the backport that owns it is installed. The backports place their trees where they did;
+ * Backport Core's {@code DynamicTrees.grow} grows these species there instead.
+ */
+@Mod(modid = DynamicTreesBackport.MOD_ID, name = DynamicTreesBackport.NAME, version = DynamicTreesBackport.VERSION,
+        acceptedMinecraftVersions = "[1.12.2]",
+        dependencies = "required-after:dynamictrees@[0.9.27,);required-after:backportcore@[1.4.9,);"
+                + "after:trailsandtalesbackport;after:wildupdatebackport;after:cavesandcliffsbackport;"
+                + "after:trickytrialsbackport;after:gamedropsbackport")
+public final class DynamicTreesBackport {
+
+    public static final String MOD_ID = "dtbackport";
+    public static final String NAME = "@MOD_NAME@";
+    public static final String VERSION = "@VERSION@";
+    public static final Logger LOGGER = LogManager.getLogger(MOD_ID);
+
+    @Mod.EventHandler
+    public void preInit(FMLPreInitializationEvent event) {
+        Trees.preInit();
+    }
+
+    @Mod.EventHandler
+    public void init(FMLInitializationEvent event) {
+        if (event.getSide().isClient()) {
+            ClientSetup.colors();
+        }
+    }
+}

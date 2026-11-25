@@ -1,0 +1,7 @@
+{
+	"parent": "dynamictrees:item/branch",
+	"textures": {
+		"bark": "gamedropsbackport:block/poplar_log",
+		"rings": "gamedropsbackport:block/poplar_log_top"
+	}
+}

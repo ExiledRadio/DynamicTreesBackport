@@ -1,0 +1,34 @@
+# Dynamic Trees - Backport
+
+Compatibility between [Dynamic Trees](https://www.curseforge.com/minecraft/mc-mods/dynamictrees) (1.12.2, 0.9.x) and
+the Backport family. The family's new trees become dynamic trees, shaped like their vanilla trees:
+
+| Tree | Backport | Shape (vanilla placer) |
+|---|---|---|
+| Cherry | Trails & Tales | `CherryTrunkPlacer`: one to three branches; with one, the trunk stops and the crown leans off to one side |
+| Mangrove, tall mangrove | Wild Update | `UpwardsBranchingTrunkPlacer` on a raised trunk, prop roots (`MangroveRootPlacer`) arching into mud or water |
+| Azalea | Caves & Cliffs | `BendingTrunkPlacer`: oak logs bending at the top, azalea leaves, one in four flowering, rooted dirt below |
+| Pale oak | Tricky Trials | `DarkOakTrunkPlacer`: a thick trunk leaning near the top, limbs hanging from the crown; needs a 2x2 of saplings |
+| Poplar (red, orange, yellow) | Game Drops | 26.x `poplar_trunk_placer`: a tall trunk with short branches four from the top |
+
+Each tree exists only when its backport is installed. Saplings (the propagule, the azalea bush) grow into dynamic
+trees and are what the trees drop as seeds. Generated trees grow where the backport puts its static ones: its biome
+decoration asks Backport Core's `DynamicTrees.grow` first. Leaves keep their backport's particles and tint.
+
+A creaking heart's pale oak stays a static tree (the heart lives in its trunk).
+
+Requires Dynamic Trees 0.9.27+ (Forge 14.23.5.2859+) and Backport Core 1.4.9+; the backports' tree hooks are in
+Trails & Tales 1.0.5, Wild Update 1.1.4, Caves & Cliffs 1.1.6, Tricky Trials 1.0.3 and Game Drops 1.0.2.
+
+## How the shapes work
+
+`Shapes` lays out each vanilla trunk placer's logs as a `Plan` (same draws, same order), with short twigs where the
+foliage placer would put leaves. Worldgen places the plan whole as a JoCode. A growing tree's signals follow the plan
+for its root (seeded by world seed and position), one block a growth pulse, and stop at its tips.
+
+## Testing
+
+Dynamic Trees cannot run in the 2847 dev environment. `gradlew checkJar reobfCheckJar -Pcheck` builds
+`check/SpeciesCheck`; with `dtb-check.txt` in a Forge 2860 server's folder (see `E:\MincraftModding\testservers\dtrees`)
+it grows every species from its sapling and generates one, writes `dtb-check-result.txt` and `dtb-trees.txt`, and
+`tools/render_trees.py` draws the trees. Rebuild without `-Pcheck` for release.

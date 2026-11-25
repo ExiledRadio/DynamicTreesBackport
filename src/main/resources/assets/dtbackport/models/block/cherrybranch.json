@@ -1,0 +1,7 @@
+{
+	"parent": "dynamictrees:block/smartmodel/branch",
+	"textures": {
+		"bark": "trailsandtalesbackport:block/cherry_log",
+		"rings": "trailsandtalesbackport:block/cherry_log_top"
+	}
+}

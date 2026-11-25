@@ -1,0 +1,47 @@
+![Backport Family](https://media.forgecdn.net/attachments/2272/92/hero-family-v3-png.png)
+
+[![Join the Discord](https://discord.com/api/guilds/1532942417618141204/widget.png?style=banner2)](https://discord.gg/kxQvMDJBTN)
+
+[![Backport Core](https://media.forgecdn.net/attachments/2272/69/gcard-backport-core-png.png)](https://www.curseforge.com/minecraft/mc-mods/backport-core) [![Update Aquatic (1.13)](https://media.forgecdn.net/attachments/2272/70/gcard-update-aquatic-png.png)](https://www.curseforge.com/minecraft/mc-mods/update-aquatic-backport) [![Village & Pillage (1.14)](https://media.forgecdn.net/attachments/2272/71/gcard-village-pillage-png.png)](https://www.curseforge.com/minecraft/mc-mods/villager-backport) [![Buzzy Bees (1.15)](https://media.forgecdn.net/attachments/2272/72/gcard-buzzy-bees-png.png)](https://www.curseforge.com/minecraft/mc-mods/buzzy-bees-backport) [![Nether Update (1.16)](https://media.forgecdn.net/attachments/2272/73/gcard-nether-update-png.png)](https://www.curseforge.com/minecraft/mc-mods/nether-backport) [![Caves & Cliffs (1.17-1.18)](https://media.forgecdn.net/attachments/2272/74/gcard-caves-cliffs-png.png)](https://www.curseforge.com/minecraft/mc-mods/caves-cliffs-backport) [![Wild Update (1.19)](https://media.forgecdn.net/attachments/2272/75/gcard-wild-update-png.png)](https://www.curseforge.com/minecraft/mc-mods/wild-update-backport) [![Trails & Tales (1.20)](https://media.forgecdn.net/attachments/2272/94/hcard-trails-tales-png.png)](https://www.curseforge.com/minecraft/mc-mods/trails-tales-backport) [![Tricky Trials (1.21)](https://media.forgecdn.net/attachments/2272/77/gcard-tricky-trials-png.png)](https://www.curseforge.com/minecraft/mc-mods/trials-backport) [![Game Drops (26.x)](https://media.forgecdn.net/attachments/2272/78/gcard-game-drops-png.png)](https://www.curseforge.com/minecraft/mc-mods/game-drops-backport)
+
+***
+
+# Dynamic Trees - Backport
+
+Compatibility between [Dynamic Trees](https://www.curseforge.com/minecraft/mc-mods/dynamictrees) and the Backport family. The backports' new trees become dynamic trees that grow, branch and fall like Dynamic Trees' own, in the shapes of their vanilla trees.
+
+> 💬 [Join the Discord](https://discord.gg/kxQvMDJBTN) for bug reports and questions.
+
+## The trees
+
+**Cherry** ([Trails & Tales Backport](https://www.curseforge.com/minecraft/mc-mods/trails-tales-backport)): one to three branches. With one, the trunk stops and the crown leans off to the side. Cherry leaves drop their petals.
+
+**Mangrove** ([Wild Update Backport](https://www.curseforge.com/minecraft/mc-mods/wild-update-backport)): a raised trunk with branches reaching up and out, and prop roots arching down into the mud or water. Roots in water are waterlogged, roots that reach mud turn muddy. Tall mangroves too. Propagules grow in water.
+
+**Azalea** ([Caves & Cliffs Backport](https://www.curseforge.com/minecraft/mc-mods/caves-cliffs-backport)): a short oak trunk bending at the top, azalea leaves with one in four flowering, over the lush caves.
+
+**Pale oak** ([Tricky Trials Backport](https://www.curseforge.com/minecraft/mc-mods/trials-backport)): a thick trunk that leans near the top, limbs hanging from a flat crown. Grows from a 2x2 of saplings. A creaking heart's tree stays a normal tree.
+
+**Poplar** ([Game Drops Backport](https://www.curseforge.com/minecraft/mc-mods/game-drops-backport)): a tall trunk with short branches near the top, in red, orange and yellow, with leaf litter around it. The dappled forest's spruces become Dynamic Trees' spruces.
+
+Each tree is there only when its backport is installed.
+
+## How it works
+
+The backports' saplings, the mangrove propagule and the azalea bush grow into dynamic trees, and the trees drop them back. Generated trees grow where the backport puts its trees, so the cherry grove, mangrove swamp, pale garden and dappled forest keep their look.
+
+Mud, muddy mangrove roots, moss, rooted dirt and pale moss are soil to every Dynamic Trees tree, as they are dirt in vanilla.
+
+## Requirements
+
+Minecraft 1.12.2 with Forge 14.23.5.2859 or newer, [Dynamic Trees](https://www.curseforge.com/minecraft/mc-mods/dynamictrees) 0.9.27 or newer and [Backport Core](https://www.curseforge.com/minecraft/mc-mods/backport-core) 1.4.9 or newer. The trees need Trails & Tales 1.0.5, Wild Update 1.1.4, Caves & Cliffs 1.1.6, Tricky Trials 1.0.3 or Game Drops 1.0.2 or newer.
+
+***
+
+## Credits
+
+**Original content: [Minecraft](https://www.minecraft.net), by [Mojang Studios](https://www.minecraft.net/en-us/about-minecraft).** The trees' shapes are Minecraft's. **[Dynamic Trees](https://www.curseforge.com/minecraft/mc-mods/dynamictrees)** is by ferreusveritas and its team; this add-on is not made by them.
+
+This is an unofficial fan project, made under Mojang's [Minecraft Usage Guidelines](https://www.minecraft.net/en-us/usage-guidelines). Not an official Minecraft product. Not approved by or associated with Mojang or Microsoft.
+
+Source: on GitHub with the first release.

@@ -1,0 +1,52 @@
+package com.exiledradio.dtbackport;
+
+import com.ferreusveritas.dynamictrees.api.treedata.ILeavesProperties;
+import com.ferreusveritas.dynamictrees.trees.TreeFamily;
+import net.minecraft.block.state.IBlockState;
+import net.minecraft.util.ResourceLocation;
+
+/** A backport tree's Dynamic Trees family: its branch block (thick for the pale oak), log and leaves. */
+final class BackportFamily extends TreeFamily {
+
+    /** {@link TreeFamily}'s constructor asks {@link #isThick} before this class's fields are set. */
+    private static Trees.Def building;
+
+    final Trees.Def def;
+
+    private BackportFamily(Trees.Def def, IBlockState log) {
+        super(new ResourceLocation(DynamicTreesBackport.MOD_ID, def.family));
+        this.def = def;
+        setPrimitiveLog(log);
+        for (Trees.LeavesDef l : def.leaves) {
+            l.properties.setTree(this);
+            IBlockState primitive = l.properties.getPrimitiveLeaves();
+            addConnectableVanillaLeaves(state -> state.getBlock() == primitive.getBlock());
+        }
+        for (Trees.SpeciesDef s : def.species) {
+            s.species = new BackportSpecies(this, s);
+        }
+        setCommonSpecies(def.species.get(0).species);
+        for (int i = 1; i < def.species.size(); i++) {
+            def.species.get(i).species.setRequiresTileEntity(true);
+        }
+    }
+
+    static synchronized BackportFamily create(Trees.Def def, IBlockState log) {
+        building = def;
+        try {
+            return new BackportFamily(def, log);
+        } finally {
+            building = null;
+        }
+    }
+
+    @Override
+    public boolean isThick() {
+        return (this.def != null ? this.def : building).thick;
+    }
+
+    @Override
+    public ILeavesProperties getCommonLeaves() {
+        return this.def.leaves.get(0).properties;
+    }
+}

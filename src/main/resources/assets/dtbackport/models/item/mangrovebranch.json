@@ -1,0 +1,7 @@
+{
+	"parent": "dynamictrees:item/branch",
+	"textures": {
+		"bark": "wildupdatebackport:block/mangrove_log",
+		"rings": "wildupdatebackport:block/mangrove_log_top"
+	}
+}

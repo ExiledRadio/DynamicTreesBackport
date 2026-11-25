@@ -1,0 +1,344 @@
+package com.exiledradio.dtbackport;
+
+import com.ferreusveritas.dynamictrees.api.TreeRegistry;
+import com.ferreusveritas.dynamictrees.blocks.BlockDynamicLeaves;
+import com.ferreusveritas.dynamictrees.blocks.LeavesPaging;
+import com.ferreusveritas.dynamictrees.blocks.LeavesProperties;
+import com.ferreusveritas.dynamictrees.systems.DirtHelper;
+import com.ferreusveritas.dynamictrees.trees.Species;
+import net.minecraft.block.Block;
+import net.minecraft.block.state.IBlockState;
+import net.minecraft.init.Blocks;
+import net.minecraft.item.Item;
+import net.minecraft.item.ItemStack;
+import net.minecraft.util.ResourceLocation;
+import net.minecraft.util.math.BlockPos;
+import net.minecraft.world.World;
+import net.minecraftforge.common.MinecraftForge;
+import net.minecraftforge.event.RegistryEvent;
+import net.minecraftforge.event.terraingen.SaplingGrowTreeEvent;
+import net.minecraftforge.fml.common.Loader;
+import net.minecraftforge.fml.common.eventhandler.Event;
+import net.minecraftforge.fml.common.eventhandler.EventPriority;
+import net.minecraftforge.fml.common.eventhandler.SubscribeEvent;
+import net.minecraftforge.fml.common.registry.ForgeRegistries;
+
+import javax.annotation.Nullable;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Collections;
+import java.util.List;
+import java.util.Random;
+
+/**
+ * Every backport tree that gets a Dynamic Trees species, and their registration. A tree is made only when the
+ * backport that owns it is installed, so its blocks and species exist only then.
+ *
+ * <p>Leaves block numbers are fixed per leaves type ({@link Def#leavesSeq}), never handed out in order, so a world's
+ * block ids do not change when a backport is added or removed.
+ */
+public final class Trees {
+
+    static final String TR = "trailsandtalesbackport";
+    static final String WU = "wildupdatebackport";
+    static final String CC = "cavesandcliffsbackport";
+    static final String TT = "trickytrialsbackport";
+    static final String GD = "gamedropsbackport";
+
+    /** One leaves type of a tree: the backport's leaves block and its fixed sequence number. */
+    static final class LeavesDef {
+        final String path;
+        final int seq;
+        final String cellKit;
+        final int smother;
+        BackportLeavesProperties properties;
+
+        LeavesDef(String path, int seq, String cellKit, int smother) {
+            this.path = path;
+            this.seq = seq;
+            this.cellKit = cellKit;
+            this.smother = smother;
+        }
+    }
+
+    /** One species of a tree: its name, its shape and its leaves. */
+    static final class SpeciesDef {
+        final String name;
+        final Shapes.Shape shape;
+        final int leaves;
+        BackportSpecies species;
+
+        SpeciesDef(String name, Shapes.Shape shape, int leaves) {
+            this.name = name;
+            this.shape = shape;
+            this.leaves = leaves;
+        }
+    }
+
+    /** One tree family. */
+    static final class Def {
+        final String family;
+        final String owner;
+        final String log;
+        final List<LeavesDef> leaves;
+        final List<SpeciesDef> species;
+        /** The backport's sapling blocks that grow this tree; the first one's item is the tree's seed. */
+        final List<String> saplings;
+        /** Extra soils besides dirt and grass ({@code modid:path}). */
+        final List<String> soils;
+        boolean thick;
+        boolean twoByTwo;
+        boolean throughWater;
+        float tapering = 0.3F;
+        float growthRate = 1.0F;
+        String[] logOwner;
+        BackportFamily treeFamily;
+
+        Def(String family, String owner, String log, List<LeavesDef> leaves, List<SpeciesDef> species, List<String> saplings,
+            List<String> soils) {
+            this.family = family;
+            this.owner = owner;
+            this.log = log;
+            this.leaves = leaves;
+            this.species = species;
+            this.saplings = saplings;
+            this.soils = soils;
+        }
+
+        IBlockState logState() {
+            String[] at = this.logOwner != null ? this.logOwner : new String[] {this.owner, this.log};
+            Block b = block(at[0], at[1]);
+            return b == null ? null : b.getDefaultState();
+        }
+
+        ItemStack seed() {
+            Item item = Item.REGISTRY.getObject(new ResourceLocation(this.owner, this.saplings.get(0)));
+            return item == null ? ItemStack.EMPTY : new ItemStack(item);
+        }
+
+        boolean present() {
+            return Loader.isModLoaded(this.owner);
+        }
+    }
+
+    static final List<Def> DEFS = new ArrayList<Def>();
+
+    static {
+        Def cherry = new Def("cherry", TR, "cherry_log",
+                list(new LeavesDef("cherry_leaves", 0, "deciduous", 5)),
+                list(new SpeciesDef("cherry", Shapes::cherry, 0)),
+                list("cherry_sapling"), Collections.<String>emptyList());
+        DEFS.add(cherry);
+
+        Def mangrove = new Def("mangrove", WU, "mangrove_log",
+                list(new LeavesDef("mangrove_leaves", 1, "deciduous", 4)),
+                list(new SpeciesDef("mangrove", r -> Shapes.mangrove(r, false), 0),
+                        new SpeciesDef("tallmangrove", r -> Shapes.mangrove(r, true), 0)),
+                list("mangrove_propagule"), Collections.<String>emptyList());
+        mangrove.throughWater = true;
+        DEFS.add(mangrove);
+
+        // Vanilla's azalea tree is oak logs with azalea leaves, one in four flowering.
+        Def azalea = new Def("azalea", CC, "azalea",
+                list(new LeavesDef("azalea_leaves", 2, "deciduous", 3), new LeavesDef("flowering_azalea_leaves", 3, "deciduous", 3)),
+                list(new SpeciesDef("azalea", Shapes::azalea, 0)),
+                list("azalea", "flowering_azalea"), Collections.<String>emptyList());
+        azalea.logOwner = new String[] {"minecraft", "log"};
+        DEFS.add(azalea);
+
+        Def paleOak = new Def("paleoak", TT, "pale_oak_log",
+                list(new LeavesDef("pale_oak_leaves", 4, "darkoak", 3)),
+                list(new SpeciesDef("paleoak", Shapes::paleOak, 0)),
+                list("pale_oak_sapling"), Collections.<String>emptyList());
+        paleOak.thick = true;
+        paleOak.twoByTwo = true;
+        paleOak.tapering = 0.8F;
+        paleOak.growthRate = 0.8F;
+        DEFS.add(paleOak);
+
+        Def poplar = new Def("poplar", GD, "poplar_log",
+                list(new LeavesDef("red_poplar_leaves", 5, "deciduous", 4), new LeavesDef("orange_poplar_leaves", 6, "deciduous", 4),
+                        new LeavesDef("yellow_poplar_leaves", 7, "deciduous", 4)),
+                list(new SpeciesDef("redpoplar", Shapes::poplar, 0), new SpeciesDef("orangepoplar", Shapes::poplar, 1),
+                        new SpeciesDef("yellowpoplar", Shapes::poplar, 2)),
+                list("poplar_sapling"), Collections.<String>emptyList());
+        DEFS.add(poplar);
+    }
+
+    @SafeVarargs
+    private static <T> List<T> list(T... items) {
+        return Collections.unmodifiableList(Arrays.asList(items));
+    }
+
+    private Trees() {
+    }
+
+    @Nullable
+    static Block block(String modid, String path) {
+        Block b = ForgeRegistries.BLOCKS.getValue(new ResourceLocation(modid, path));
+        return b == null || b == Blocks.AIR ? null : b;
+    }
+
+    static void preInit() {
+        Trees trees = new Trees();
+        MinecraftForge.EVENT_BUS.register(trees);
+        // TerrainGen posts the sapling event on the terrain bus.
+        MinecraftForge.TERRAIN_GEN_BUS.register(trees);
+    }
+
+    /** The trees of the installed backports, made once their blocks are registered. */
+    /** A soil only mangroves take: clay ({@code MangrovePropaguleBlock.mayPlaceOn}). */
+    static final String MANGROVE_SOIL = "dtbmangroveclay";
+
+    /**
+     * Vanilla's {@code #dirt} tag holds mud, muddy mangrove roots, moss, rooted dirt and pale moss, so every sapling (and every Dynamic Trees
+     * tree) takes them as soil; clay only the mangrove.
+     */
+    private static void soils() {
+        String[][] dirt = {{WU, "mud"}, {WU, "muddy_mangrove_roots"}, {CC, "moss_block"}, {CC, "rooted_dirt"}, {TT, "pale_moss_block"}, {GD, "mud"}, {TR, "mud"}};
+        for (String[] d : dirt) {
+            Block b = block(d[0], d[1]);
+            if (b != null) {
+                DirtHelper.registerSoil(b, "dirtlike");
+            }
+        }
+        DirtHelper.registerSoil(Blocks.CLAY, MANGROVE_SOIL);
+    }
+
+    @SubscribeEvent(priority = EventPriority.LOWEST)
+    public void blocks(RegistryEvent.Register<Block> event) {
+        soils();
+        for (Def def : DEFS) {
+            if (!def.present()) {
+                continue;
+            }
+            IBlockState log = def.logState();
+            List<IBlockState> leaves = new ArrayList<IBlockState>();
+            for (LeavesDef l : def.leaves) {
+                Block b = block(def.owner, l.path);
+                leaves.add(b == null ? null : b.getDefaultState());
+            }
+            if (log == null || leaves.contains(null)) {
+                DynamicTreesBackport.LOGGER.warn("{} is installed without its {} tree blocks: no dynamic {}.", def.owner, def.family, def.family);
+                continue;
+            }
+            for (int i = 0; i < def.leaves.size(); i++) {
+                LeavesDef l = def.leaves.get(i);
+                l.properties = new BackportLeavesProperties(leaves.get(i),
+                        TreeRegistry.findCellKit(new ResourceLocation("dynamictrees", l.cellKit)), l.smother);
+                leavesBlock(l.seq);
+                LeavesPaging.getLeavesBlockForSequence(DynamicTreesBackport.MOD_ID, l.seq, l.properties);
+            }
+            def.treeFamily = BackportFamily.create(def, log);
+            List<Block> blocks = new ArrayList<Block>();
+            def.treeFamily.getRegisterableBlocks(blocks);
+            event.getRegistry().registerAll(blocks.toArray(new Block[0]));
+        }
+        event.getRegistry().registerAll(LeavesPaging.getLeavesMapForModId(DynamicTreesBackport.MOD_ID).values().toArray(new Block[0]));
+    }
+
+    /** Our leaves blocks pass the backport leaves' particles on (cherry petals, falling pale oak leaves). */
+    private static void leavesBlock(int seq) {
+        int key = seq / 4;
+        LeavesPaging.getLeavesMapForModId(DynamicTreesBackport.MOD_ID).computeIfAbsent(key,
+                k -> (BlockDynamicLeaves) new BackportLeaves().setDefaultNaming(DynamicTreesBackport.MOD_ID, "leaves" + k));
+    }
+
+    @SubscribeEvent
+    public void items(RegistryEvent.Register<Item> event) {
+        for (Def def : DEFS) {
+            if (def.treeFamily != null) {
+                List<Item> items = new ArrayList<Item>();
+                def.treeFamily.getRegisterableItems(items);
+                event.getRegistry().registerAll(items.toArray(new Item[0]));
+            }
+        }
+    }
+
+    @SubscribeEvent
+    public void species(RegistryEvent.Register<Species> event) {
+        for (Def def : DEFS) {
+            if (def.treeFamily != null) {
+                for (SpeciesDef s : def.species) {
+                    event.getRegistry().register(s.species);
+                }
+            }
+        }
+    }
+
+    /**
+     * The backports' saplings fire Forge's sapling event before growing their static tree; with Dynamic Trees the
+     * sapling becomes a dynamic tree instead (as Dynamic Trees does for vanilla saplings), which then grows on its own.
+     */
+    @SubscribeEvent
+    public void sapling(SaplingGrowTreeEvent event) {
+        World world = event.getWorld();
+        BlockPos pos = event.getPos();
+        if (world.isRemote || event.getResult() == Event.Result.DENY) {
+            return;
+        }
+        Block block = world.getBlockState(pos).getBlock();
+        ResourceLocation name = block.getRegistryName();
+        if (name == null) {
+            return;
+        }
+        for (Def def : DEFS) {
+            if (def.treeFamily == null || !def.owner.equals(name.getNamespace()) || !def.saplings.contains(name.getPath())) {
+                continue;
+            }
+            Random random = event.getRand();
+            BackportSpecies species = def.species.get(def.species.size() == 1 ? 0 : speciesIndex(def, random)).species;
+            BlockPos at = pos;
+            if (def.twoByTwo) {
+                at = twoByTwo(world, pos, block);
+                if (at == null) {
+                    return; // a lone pale oak sapling does not grow, as in vanilla
+                }
+            }
+            if (species.plant(world, at, def.twoByTwo ? block : null)) {
+                event.setResult(Event.Result.DENY);
+            }
+            return;
+        }
+    }
+
+    /** Mangrove: 85% tall, as the swamp's {@code mangrove_vegetation}; poplar: one of the three colors. */
+    private static int speciesIndex(Def def, Random random) {
+        if (def.family.equals("mangrove")) {
+            return random.nextFloat() < 0.85F ? 1 : 0;
+        }
+        return random.nextInt(def.species.size());
+    }
+
+    /** {@code TreeGrower}'s 2x2 search: the north-west corner of a square of four of this sapling, or null. */
+    @Nullable
+    private static BlockPos twoByTwo(World world, BlockPos pos, Block sapling) {
+        for (int i = 0; i >= -1; i--) {
+            for (int j = 0; j >= -1; j--) {
+                BlockPos c = pos.add(i, 0, j);
+                if (world.getBlockState(c).getBlock() == sapling && world.getBlockState(c.east()).getBlock() == sapling
+                        && world.getBlockState(c.south()).getBlock() == sapling
+                        && world.getBlockState(c.south().east()).getBlock() == sapling) {
+                    return c;
+                }
+            }
+        }
+        return null;
+    }
+
+    /**
+     * For the server check: the logs planned for a tree of one of these species with its root here (absolute
+     * positions), or null for another species.
+     */
+    @Nullable
+    public static java.util.Set<BlockPos> plannedLogs(World world, BlockPos root, Species species) {
+        if (!(species instanceof BackportSpecies)) {
+            return null;
+        }
+        return ((BackportSpecies) species).planFor(world, root).absolute(root);
+    }
+
+    static LeavesProperties leaves(Def def, int index) {
+        return def.leaves.get(index).properties;
+    }
+}
