@@ -276,7 +276,7 @@ final class BackportSpecies extends Species {
         @Override
         public boolean postGrow(World world, BlockPos rootPos, BlockPos treePos, Species species, int soilLife, boolean natural) {
             Plan plan = planFor(world, rootPos);
-            extras(world, rootPos, plan, world.rand, false, SafeChunkBounds.ANY);
+            extras(world, rootPos, plan, world.rand, false, SafeChunkBounds.ANY, soilLife);
             return true;
         }
     }
@@ -295,7 +295,7 @@ final class BackportSpecies extends Species {
         }
     };
 
-    /** A hundred pulses without a new log, past half grown: the tree has grown all it will. */
+    /** Forty pulses without a new log, past a fifth grown: the tree has grown all it will. */
     private boolean stalled(BlockPos rootPos, float progress) {
         float[] s = this.stalls.get(rootPos.toLong());
         if (s == null) {
@@ -308,9 +308,10 @@ final class BackportSpecies extends Species {
             s[0] = progress;
             s[1] = 0;
         }
-        // A growing tree often goes some pulses without a new log (thickening, a tip waiting on its leaves): only a
-        // tree past half its plan that has grown nothing for a hundred pulses has stopped.
-        return progress > 0.5F && s[1] >= 100;
+        // A growing tree often goes some pulses without a new log (thickening, a tip waiting on its leaves): a tree
+        // past a fifth of its plan that has grown nothing for forty pulses has stopped (a growth potion keeps its soil
+        // fertile, so its soil never runs out).
+        return progress > 0.2F && s[1] >= 40;
     }
 
     /** Grown trees whose decorators have run (or that had them already). */
@@ -433,9 +434,14 @@ final class BackportSpecies extends Species {
 
     /** What the vanilla tree adds besides logs and leaves: the mangrove's prop roots, flowering azalea leaves. */
     private void extras(World world, BlockPos rootPos, Plan plan, Random random, boolean worldgen, SafeChunkBounds bounds) {
+        extras(world, rootPos, plan, random, worldgen, bounds, 15);
+    }
+
+    /** @param soilLife the tree's soil life this pulse: a tree whose soil is spent has grown all it will */
+    private void extras(World world, BlockPos rootPos, Plan plan, Random random, boolean worldgen, SafeChunkBounds bounds, int soilLife) {
         // How grown the tree is; a tree whose growth has stopped (a planned twig it can never grow) counts as grown.
         float grown = worldgen ? 1.0F : progress(world, rootPos, plan);
-        if (!worldgen && (grown >= 0.9F || stalled(rootPos, grown))) {
+        if (!worldgen && (soilLife <= 1 || grown >= 0.9F || stalled(rootPos, grown))) {
             grown = 1.0F;
         }
         String family = this.backportFamily.def.family;
