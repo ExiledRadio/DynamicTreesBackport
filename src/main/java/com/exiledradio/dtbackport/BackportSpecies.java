@@ -253,7 +253,7 @@ final class BackportSpecies extends Species {
         java.util.Set<BlockPos> want = new java.util.LinkedHashSet<BlockPos>();
         for (Map.Entry<BlockPos, java.util.Set<BlockPos>> e : plan.foliage.entrySet()) {
             BlockPos end = e.getKey();
-            if (!worldgen && !TreeHelper.isBranch(world.getBlockState(rootPos.add(end)))) {
+            if (!worldgen && !woodNear(world, rootPos.add(end))) {
                 continue;
             }
             BlockPos center = end.up();
@@ -330,6 +330,17 @@ final class BackportSpecies extends Species {
                 }
             }
         }
+    }
+
+    /** Whether a foliage attachment has been reached: it, or a block around it, is the tree's wood (vanilla attaches
+     * some foliage beside or above a log, not on it). */
+    private static boolean woodNear(World world, BlockPos at) {
+        for (BlockPos p : BlockPos.getAllInBoxMutable(at.add(-1, -1, -1), at.add(1, 1, 1))) {
+            if (TreeHelper.isBranch(world.getBlockState(p))) {
+                return true;
+            }
+        }
+        return false;
     }
 
     /** What the vanilla tree adds besides logs and leaves: the mangrove's prop roots, flowering azalea leaves. */

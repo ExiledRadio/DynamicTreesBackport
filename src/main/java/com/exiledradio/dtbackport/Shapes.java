@@ -101,6 +101,9 @@ final class Shapes {
         int height = (tall ? 4 : 2) + r.nextInt(2) + r.nextInt(tall ? 10 : 5);
         p.rootOffset = tall ? 3 + r.nextInt(5) : 1 + r.nextInt(3);
         int maxSteps = tall ? 6 : 4;
+        // UpwardsBranchingTrunkPlacer's foliage attachments, in its order (Wild Update Backport's placeTrunk/placeBranch):
+        // every branch log, a branch's end and two below it, and one above the trunk's top.
+        List<BlockPos> attachments = new ArrayList<BlockPos>();
         BlockPos at = p.up(BlockPos.ORIGIN, 1 + p.rootOffset);
         for (int i = 0; i < height && at != null; i++) {
             if (i > 0) {
@@ -115,31 +118,42 @@ final class Shapes {
                 int length = r.nextInt(2);
                 int start = Math.max(0, length - r.nextInt(2) - 1);
                 int steps = 1 + r.nextInt(maxSteps);
+                int y = at.getY();
+                int top = y + start;
                 BlockPos log = at;
-                BlockPos last = null;
                 int x = at.getX();
                 int z = at.getZ();
-                for (int j = start; j < height && steps > 0 && log != null; j++, steps--) {
+                for (int j = start; j < height && steps > 0; j++, steps--) {
                     if (j >= 1) {
                         x += dir.getXOffset();
                         z += dir.getZOffset();
-                        log = p.to(log, new BlockPos(x, at.getY() + j, z), last == null);
-                        if (log != null) {
-                            last = log;
+                        BlockPos target = new BlockPos(x, y + j, z);
+                        top = y + j;
+                        BlockPos reached = log == null ? null : p.to(log, target, log == at);
+                        if (reached != null && reached.equals(target)) {
+                            log = reached;
+                            top = y + j + 1;
+                        } else {
+                            log = null;
                         }
+                        attachments.add(target);
                     }
                 }
-                if (last != null) {
-                    p.ends.add(last);
+                if (top - y > 1) {
+                    BlockPos end = new BlockPos(x, top, z);
+                    attachments.add(end);
+                    attachments.add(end.down(2));
                 }
             }
+            if (i == height - 1) {
+                attachments.add(at.up());
+            }
         }
-        if (at != null) {
-            p.ends.add(at);
-        }
-        // random_spread_foliage_placer at every branch end, then twigs where it reaches past what Dynamic Trees' leaves can.
+        // random_spread_foliage_placer (70 tries) at every attachment, then twigs where it reaches past what Dynamic
+        // Trees' leaves can.
         java.util.Set<BlockPos> tree = new java.util.HashSet<BlockPos>();
-        for (BlockPos end : new ArrayList<BlockPos>(p.ends)) {
+        for (BlockPos end : attachments) {
+            p.ends.add(end);
             p.leaves(end, Foliage.randomSpread(r, end, 70, tree, null));
         }
         p.reach();
