@@ -8,7 +8,7 @@ First release.
 *   Pale oak trunks thicken as they grow, to nearly two blocks across, as vanilla's 2x2 trunk.
 *   **Bee nests** (with Buzzy Bees Backport): dynamic cherries in cherry groves (1 in 20) and dynamic mangroves (1 in 100) get nests, as their static trees do.
 *   **Vanilla canopies**: every tree grows its vanilla foliage placer's exact leaves, filling in as each branch grows: cherry's hanging layers, mangrove's and azalea's loose spread (one azalea leaf in four flowering), pale oak's flat dark oak rows, poplar's rhombus dome.
-*   **The static trees' decorations**: mangroves get leaf vines and hanging propagules, pale oaks pale moss and hanging moss (with Tricky Trials Backport).
+*   **The static trees' decorations**: mangroves get leaf vines and hanging propagules, pale oaks pale moss and hanging moss (with Tricky Trials Backport), poplars grown from saplings shelf mushrooms (with Game Drops Backport).
 *   **Leaf litter under Dynamic Trees' forest and dark forest trees** (with Tricky Trials Backport), which never got any.
 *   **Bee nests on Dynamic Trees' oaks and birches grown from saplings near flowers** (1 in 20, with Buzzy Bees Backport).
 

@@ -14,6 +14,7 @@ import net.minecraft.block.Block;
 import net.minecraft.block.BlockVine;
 import net.minecraft.block.properties.IProperty;
 import net.minecraft.block.properties.PropertyBool;
+import net.minecraft.util.EnumFacing;
 import net.minecraft.block.state.IBlockState;
 import net.minecraft.init.Blocks;
 import net.minecraft.util.math.BlockPos;
@@ -65,7 +66,74 @@ final class Decorators {
             hangingPropagules(world, rand, leaves, flags);
         } else if (family.equals("paleoak")) {
             paleMoss(world, rand, logs, leaves, flags);
+        } else if (family.equals("poplar") && flags != 2) {
+            // A generated poplar gets its mushrooms from Game Drops Backport, which grew it; a grown one here.
+            shelfMushrooms(world, rand, rootPos.up(), flags);
         }
+    }
+
+    // --- poplar: the shelf mushroom decorator on a standing tree (Game Drops Backport's PoplarFeatures, 0.4) ---------
+
+    /**
+     * Two neighboring sides picked once; each trunk log 1 to 4 above the first tries them in order (a quarter each) and
+     * takes the first spot that is free, not wet and has no mushroom under it. Up to the highest mushroom the trunk is
+     * a whole log, as a shelf mushroom sits against one.
+     */
+    @SuppressWarnings({"unchecked", "rawtypes"})
+    private static void shelfMushrooms(World world, Random rand, BlockPos base, int flags) {
+        Block shelf = Trees.block(Trees.GD, "shelf_mushroom");
+        if (shelf == null || rand.nextFloat() >= 0.4F) {
+            return;
+        }
+        EnumFacing[] horizontal = {EnumFacing.NORTH, EnumFacing.EAST, EnumFacing.SOUTH, EnumFacing.WEST};
+        EnumFacing a = horizontal[rand.nextInt(4)];
+        EnumFacing[] sides = {a, a.rotateY()};
+        int top = -1;
+        for (int dy = 1; dy <= 4; dy++) {
+            BlockPos log = base.up(dy);
+            if (!TreeHelper.isBranch(world.getBlockState(log))) {
+                break;
+            }
+            for (EnumFacing f : sides) {
+                if (!(rand.nextFloat() > 0.25F)) {
+                    BlockPos at = log.offset(f);
+                    if (mushroomSpot(world, at) && world.getBlockState(at.down()).getBlock() != shelf) {
+                        IBlockState state = shelf.getDefaultState();
+                        for (IProperty p : state.getPropertyKeys()) {
+                            if (p.getName().equals("age")) {
+                                state = state.withProperty(p, rand.nextInt(2));
+                            } else if (p.getName().equals("facing") && p.getAllowedValues().contains(f)) {
+                                state = state.withProperty(p, f);
+                            }
+                        }
+                        world.setBlockState(at, state, flags);
+                        top = dy;
+                        break;
+                    }
+                }
+            }
+        }
+        for (int dy = 0; dy <= top; dy++) {
+            IBlockState s = world.getBlockState(base.up(dy));
+            if (s.getBlock() instanceof com.ferreusveritas.dynamictrees.blocks.BlockBranch
+                    && ((com.ferreusveritas.dynamictrees.blocks.BlockBranch) s.getBlock()).getRadius(s) < 8) {
+                ((com.ferreusveritas.dynamictrees.blocks.BlockBranch) s.getBlock()).setRadius(world, base.up(dy), 8, null, flags);
+            }
+        }
+    }
+
+    /** {@code isBlockReplaceableWithShelfMushroom}: replaceable, and no water there or beside it. */
+    private static boolean mushroomSpot(World world, BlockPos pos) {
+        if (!world.getBlockState(pos).getBlock().isReplaceable(world, pos)) {
+            return false;
+        }
+        for (BlockPos p : new BlockPos[] {pos, pos.east(), pos.west(), pos.north(), pos.south()}) {
+            Block b = world.getBlockState(p).getBlock();
+            if (b == Blocks.WATER || b == Blocks.FLOWING_WATER) {
+                return false;
+            }
+        }
+        return true;
     }
 
     /**
@@ -79,6 +147,8 @@ final class Decorators {
             marks = new Block[] {Blocks.VINE, Trees.block(Trees.WU, "mangrove_propagule")};
         } else if (family.equals("paleoak")) {
             marks = new Block[] {Trees.block(Trees.TT, "pale_hanging_moss")};
+        } else if (family.equals("poplar")) {
+            marks = new Block[] {Trees.block(Trees.GD, "shelf_mushroom")};
         } else {
             return true;
         }
