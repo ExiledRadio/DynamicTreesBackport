@@ -43,16 +43,75 @@ final class MangroveRoots {
     /** @param trunk the trunk log the arms leave from, {@code rootOffset} above the trunk's first log */
     static void place(World world, Random random, BlockPos trunk, boolean worldgen) {
         int flags = worldgen ? 2 | 16 : 3;
+        for (List<BlockPos> arm : arms(world, random, trunk)) {
+            for (BlockPos p : arm) {
+                root(world, random, p, flags);
+            }
+        }
+    }
+
+    /** A growing tree's arms, laid out once (the same every time for its trunk) and placed as far as it has grown. */
+    private static final java.util.Map<Long, List<List<BlockPos>>> GROWING = new java.util.LinkedHashMap<Long, List<List<BlockPos>>>(64, 0.75F, true) {
+        @Override
+        protected boolean removeEldestEntry(java.util.Map.Entry<Long, List<List<BlockPos>>> eldest) {
+            return size() > 256;
+        }
+    };
+
+    /**
+     * Grows the arms with the tree: each arm reaches out from the trunk and down {@code progress} (0 to 1) of its way
+     * to the mud, so the roots grow down while the branches grow up.
+     */
+    static void grow(World world, BlockPos trunk, long seed, float progress) {
+        long key = trunk.toLong() ^ world.provider.getDimension() * 31L;
+        List<List<BlockPos>> arms = GROWING.get(key);
+        if (arms == null) {
+            arms = arms(world, new Random(seed), trunk);
+            GROWING.put(key, arms);
+        }
+        Random moss = new Random(seed ^ 0x6d6f7373L);
+        for (List<BlockPos> arm : arms) {
+            int n = Math.min(arm.size(), (int) Math.ceil(arm.size() * progress));
+            for (int i = 0; i < n; i++) {
+                BlockPos p = arm.get(i);
+                Block here = world.getBlockState(p).getBlock();
+                boolean done = is(here, WU, "mangrove_roots") || is(here, WU, "muddy_mangrove_roots");
+                float m = moss.nextFloat();
+                if (!done) {
+                    root(world, m < 0.5F ? AlwaysMoss.YES : AlwaysMoss.NO, p, 3);
+                }
+            }
+        }
+    }
+
+    /** The four arms, each from the trunk outward (vanilla places the arm, then the block next to the trunk). */
+    private static List<List<BlockPos>> arms(World world, Random random, BlockPos trunk) {
+        List<List<BlockPos>> out = new ArrayList<List<BlockPos>>();
         for (EnumFacing dir : EnumFacing.HORIZONTALS) {
             BlockPos start = trunk.offset(dir);
             List<BlockPos> arm = new ArrayList<BlockPos>();
             if (!simulate(world, random, start, dir, trunk, arm, 0)) {
                 continue;
             }
-            for (BlockPos p : arm) {
-                root(world, random, p, flags);
-            }
-            root(world, random, start, flags);
+            arm.add(0, start);
+            out.add(arm);
+        }
+        return out;
+    }
+
+    /** A fixed answer for the moss draw of one root. */
+    private static final class AlwaysMoss extends Random {
+        static final AlwaysMoss YES = new AlwaysMoss(0.0F);
+        static final AlwaysMoss NO = new AlwaysMoss(0.99F);
+        private final float value;
+
+        private AlwaysMoss(float value) {
+            this.value = value;
+        }
+
+        @Override
+        public float nextFloat() {
+            return this.value;
         }
     }
 
@@ -94,6 +153,10 @@ final class MangroveRoots {
     private static boolean canPlace(World world, BlockPos pos) {
         IBlockState state = world.getBlockState(pos);
         Block block = state.getBlock();
+        // A growing tree's own leaves are there before its roots (vanilla places roots first): roots grow through them.
+        if (block instanceof com.ferreusveritas.dynamictrees.blocks.BlockDynamicLeaves) {
+            return true;
+        }
         if (block.isAir(state, world, pos) || state.getMaterial() == Material.VINE || block == Blocks.WATER
                 || block == Blocks.FLOWING_WATER || block == Blocks.SNOW_LAYER) {
             return true;

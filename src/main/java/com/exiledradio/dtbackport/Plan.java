@@ -35,6 +35,25 @@ final class Plan {
         return new BlockPos(0, 1, 0);
     }
 
+    /** Every planned log, relative to the root (the root itself excluded). */
+    java.util.Collection<BlockPos> logs() {
+        java.util.List<BlockPos> out = new ArrayList<BlockPos>(this.children.keySet());
+        out.remove(BlockPos.ORIGIN);
+        return out;
+    }
+
+    /** The trunk: from the base, one log after another while there is a single way on, to the first fork or tip. */
+    java.util.List<BlockPos> trunk() {
+        java.util.List<BlockPos> out = new ArrayList<BlockPos>();
+        BlockPos at = base();
+        while (at != null && this.children.containsKey(at)) {
+            out.add(at);
+            List<EnumFacing> next = this.children.get(at);
+            at = next.size() == 1 ? at.offset(next.get(0)) : null;
+        }
+        return out;
+    }
+
     boolean has(BlockPos pos) {
         return this.children.containsKey(pos);
     }

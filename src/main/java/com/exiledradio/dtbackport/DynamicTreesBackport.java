@@ -16,7 +16,7 @@ import org.apache.logging.log4j.Logger;
         updateJSON = "https://raw.githubusercontent.com/ExiledRadio/BackportCore/main/updates/dtbackport.json",
         dependencies = "required-after:dynamictrees@[0.9.27,);required-after:backportcore@[1.4.9,);"
                 + "after:trailsandtalesbackport;after:wildupdatebackport;after:cavesandcliffsbackport;"
-                + "after:trickytrialsbackport;after:gamedropsbackport")
+                + "after:trickytrialsbackport;after:gamedropsbackport;after:buzzybeesbackport")
 public final class DynamicTreesBackport {
 
     public static final String MOD_ID = "dtbackport";
@@ -31,6 +31,7 @@ public final class DynamicTreesBackport {
 
     @Mod.EventHandler
     public void init(FMLInitializationEvent event) {
+        BeeNestTrees.init();
         if (event.getSide().isClient()) {
             ClientSetup.colors();
         }

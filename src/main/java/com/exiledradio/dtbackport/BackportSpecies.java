@@ -226,12 +226,18 @@ final class BackportSpecies extends Species {
         String family = this.backportFamily.def.family;
         if (family.equals("mangrove")) {
             BlockPos trunk = rootPos.up(1 + plan.rootOffset);
-            if (TreeHelper.isBranch(world.getBlockState(trunk)) && !MangroveRoots.placed(world, trunk)
-                    && bounds.inBounds(trunk, true)) {
-                // The same arms for a grown tree whenever they are (re)placed.
-                Random arms = worldgen ? random : new Random(world.getSeed() ^ rootPos.toLong());
-                MangroveRoots.place(world, arms, trunk, worldgen);
+            if (TreeHelper.isBranch(world.getBlockState(trunk)) && bounds.inBounds(trunk, true)) {
+                if (worldgen) {
+                    if (!MangroveRoots.placed(world, trunk)) {
+                        MangroveRoots.place(world, random, trunk, true);
+                    }
+                } else {
+                    // The roots grow down as the branches grow up, a little ahead of them.
+                    MangroveRoots.grow(world, trunk, world.getSeed() ^ rootPos.toLong(), Math.min(1.0F, progress(world, rootPos, plan) * 1.6F));
+                }
             }
+        } else if (family.equals("paleoak")) {
+            thicken(world, rootPos, plan, worldgen ? 1.0F : progress(world, rootPos, plan));
         } else if (family.equals("azalea")) {
             flower(world, rootPos, random, worldgen ? 1.0F : 0.02F);
             if (worldgen) {
@@ -243,6 +249,56 @@ final class BackportSpecies extends Species {
             }
         }
     }
+
+    /** How much of its plan a tree has grown: the share of planned logs that are branches now. */
+    private static float progress(World world, BlockPos rootPos, Plan plan) {
+        java.util.Collection<BlockPos> logs = plan.logs();
+        if (logs.isEmpty()) {
+            return 1.0F;
+        }
+        int n = 0;
+        for (BlockPos p : logs) {
+            if (TreeHelper.isBranch(world.getBlockState(rootPos.add(p)))) {
+                n++;
+            }
+        }
+        return n / (float) logs.size();
+    }
+
+    /**
+     * The pale oak's trunk, a 2x2 in vanilla as dark oak's: Dynamic Trees thickens a trunk by the leaves it carries,
+     * which a plan's few limbs never make 2x2, so it thickens with the tree's growth instead, to about two blocks
+     * across at the base when grown, tapering to a full log under the crown. It never makes a branch thinner.
+     */
+    private void thicken(World world, BlockPos rootPos, Plan plan, float progress) {
+        // Only the straight lower trunk, two logs short of the first bend or fork: a trunk thicker than a block wraps
+        // itself in shell blocks, which would stand where the lean and the limbs grow. And only once the shape is half
+        // grown, so a young tree's limbs are never in the way.
+        List<BlockPos> trunk = plan.trunk();
+        int straight = 1;
+        while (straight < trunk.size() && trunk.get(straight).equals(trunk.get(straight - 1).up())) {
+            straight++;
+        }
+        trunk = trunk.subList(0, Math.max(0, straight - 2));
+        int extra = Math.round(MAX_EXTRA * Math.max(0.0F, progress - 0.5F) * 2.0F);
+        if (extra <= 0 || trunk.isEmpty()) {
+            return;
+        }
+        for (int i = 0; i < trunk.size(); i++) {
+            BlockPos at = rootPos.add(trunk.get(i));
+            IBlockState state = world.getBlockState(at);
+            if (!(state.getBlock() instanceof com.ferreusveritas.dynamictrees.blocks.BlockBranch)) {
+                break;
+            }
+            int want = 8 + Math.round(extra * (1.0F - 0.6F * i / Math.max(1, trunk.size() - 1)));
+            if (((com.ferreusveritas.dynamictrees.blocks.BlockBranch) state.getBlock()).getRadius(state) < want) {
+                getFamily().getDynamicBranch().setRadius(world, at, want, null);
+            }
+        }
+    }
+
+    /** 8 + 7: radius 15 of 16 is just under two blocks across. */
+    private static final int MAX_EXTRA = 7;
 
     /**
      * One azalea leaf in four flowers ({@code azalea_tree}'s leaves are azalea 3 : flowering 1): all of a generated
