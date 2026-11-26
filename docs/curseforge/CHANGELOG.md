@@ -7,5 +7,9 @@ First release.
 *   **Growing mangrove roots**: prop roots reach down from the trunk into the water and mud as the tree grows up, thin at first and thickening with the tree, like its branches. They are mangrove roots (they hold water, and break into mangrove roots), and stay when the tree is felled, as vanilla's do; azaleas grow over rooted dirt; mud, moss, rooted dirt and pale moss count as soil.
 *   Pale oak trunks thicken as they grow, to nearly two blocks across, as vanilla's 2x2 trunk.
 *   **Bee nests** (with Buzzy Bees Backport): dynamic cherries in cherry groves (1 in 20) and dynamic mangroves (1 in 100) get nests, as their static trees do.
+*   **Vanilla cherry canopies**: dynamic cherries grow cherry_foliage_placer's exact leaves, filling in as each branch grows.
+*   **The static trees' decorations**: mangroves get leaf vines and hanging propagules, pale oaks pale moss and hanging moss (with Tricky Trials Backport).
+*   **Leaf litter under Dynamic Trees' forest and dark forest trees** (with Tricky Trials Backport), which never got any.
+*   **Bee nests on Dynamic Trees' oaks and birches grown from saplings near flowers** (1 in 20, with Buzzy Bees Backport).
 
 Needs Dynamic Trees 0.9.27 or newer and Backport Core 1.4.9 or newer. Install it next to the backports whose trees you want dynamic.

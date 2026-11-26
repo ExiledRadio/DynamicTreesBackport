@@ -227,6 +227,14 @@ final class BackportSpecies extends Species {
         return getLeavesProperties().getCellKit() instanceof VanillaFoliageKit ? 0.0F : super.rotChance(world, pos, rand, radius);
     }
 
+    /** Grown trees whose decorators have run (or that had them already). */
+    private final java.util.Set<Long> decorated = java.util.Collections.newSetFromMap(new LinkedHashMap<Long, Boolean>(64, 0.75F, true) {
+        @Override
+        protected boolean removeEldestEntry(Map.Entry<Long, Boolean> eldest) {
+            return size() > 4096;
+        }
+    });
+
     /** The leaf tufts on a growing tree's tips, by root, to take back once the tip has grown on. */
     private final Map<Long, java.util.Set<BlockPos>> tufts = new LinkedHashMap<Long, java.util.Set<BlockPos>>(64, 0.75F, true) {
         @Override
@@ -322,6 +330,17 @@ final class BackportSpecies extends Species {
         String family = this.backportFamily.def.family;
         if (!plan.foliage.isEmpty() && getLeavesProperties().getCellKit() instanceof VanillaFoliageKit) {
             vanillaLeaves(world, rootPos, plan, worldgen ? 1.0F : progress(world, rootPos, plan), worldgen);
+        }
+        // The static tree's decorators: on a generated tree now, on a growing one once nine tenths of its shape has
+        // grown (a pale oak's thick trunk can keep a planned limb from ever growing).
+        if (worldgen) {
+            Decorators.decorate(world, random, family, rootPos, plan, this.backportFamily.def.leaves, 2);
+        } else if (!this.decorated.contains(rootPos.toLong()) && progress(world, rootPos, plan) >= 0.9F) {
+            this.decorated.add(rootPos.toLong());
+            if (!Decorators.decorated(world, family, rootPos, 10, 28)) {
+                Decorators.decorate(world, new Random(world.getSeed() ^ rootPos.toLong() ^ 0x64656372L), family, rootPos, plan,
+                        this.backportFamily.def.leaves, 3);
+            }
         }
         if (family.equals("mangrove")) {
             BlockPos trunk = rootPos.up(1 + plan.rootOffset);

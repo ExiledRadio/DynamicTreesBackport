@@ -32,6 +32,8 @@ public final class DynamicTreesBackport {
     @Mod.EventHandler
     public void init(FMLInitializationEvent event) {
         BeeNestTrees.init();
+        DynamicTreeLitter.init();
+        SaplingNests.init();
         if (event.getSide().isClient()) {
             ClientSetup.colors();
         }
