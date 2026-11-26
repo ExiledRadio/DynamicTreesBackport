@@ -29,6 +29,8 @@ final class Plan {
      * species with {@link VanillaFoliageKit} has. Empty for the others (Dynamic Trees grows their leaves).
      */
     final Map<BlockPos, Set<BlockPos>> foliage = new LinkedHashMap<BlockPos, Set<BlockPos>>();
+    /** The planned leaves that are a species' second leaves (an azalea's flowering ones). */
+    final Set<BlockPos> flowering = new LinkedHashSet<BlockPos>();
 
     /** Adds an attachment's leaves (logs win: no leaf where the plan has a log). */
     void leaves(BlockPos end, Set<BlockPos> leaves) {

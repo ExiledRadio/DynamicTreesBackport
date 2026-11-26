@@ -137,7 +137,12 @@ final class Shapes {
         if (at != null) {
             p.ends.add(at);
         }
-        p.twigs(r, 2, 1, 2);
+        // random_spread_foliage_placer at every branch end, then twigs where it reaches past what Dynamic Trees' leaves can.
+        java.util.Set<BlockPos> tree = new java.util.HashSet<BlockPos>();
+        for (BlockPos end : new ArrayList<BlockPos>(p.ends)) {
+            p.leaves(end, Foliage.randomSpread(r, end, 70, tree, null));
+        }
+        p.reach();
         return p;
     }
 
@@ -177,7 +182,12 @@ final class Shapes {
             p.ends.add(last);
             cursor = cursor.offset(dir);
         }
-        p.twigs(r, 2, 1, 1);
+        // random_spread_foliage_placer (50 tries) at every attachment, a leaf in four flowering.
+        java.util.Set<BlockPos> tree = new java.util.HashSet<BlockPos>();
+        for (BlockPos end : new ArrayList<BlockPos>(p.ends)) {
+            p.leaves(end, Foliage.randomSpread(r, end, 50, tree, p.flowering));
+        }
+        p.reach();
         return p;
     }
 
@@ -223,7 +233,14 @@ final class Shapes {
                 }
             }
         }
-        p.twigs(r, 2, 1, 2);
+        // dark_oak_foliage_placer: the trunk's top as vanilla's 2x2 (the first end), each limb's end as a single log.
+        java.util.Set<BlockPos> tree = new java.util.HashSet<BlockPos>();
+        boolean first = true;
+        for (BlockPos end : new ArrayList<BlockPos>(p.ends)) {
+            p.leaves(end, Foliage.darkOak(r, end, first, tree));
+            first = false;
+        }
+        p.reach();
         return p;
     }
 
@@ -237,25 +254,47 @@ final class Shapes {
      */
     static Plan poplar(Random r) {
         Plan p = new Plan();
-        int height = 7 + r.nextInt(5);
+        // TreeFeature.doPlace's draws in Game Drops Backport's order: height, foliage height, leaf radius.
+        int height = 7 + r.nextInt(5) + r.nextInt(1);
+        int foliageHeight = between(r, 5, 6);
+        int i12 = r.nextInt(12);
+        int leafRadius = i12 < 5 ? 5 : i12 < 10 ? 6 : i12 < 11 ? 7 : 8;
         int branchY = height - 4;
         BlockPos top = p.up(BlockPos.ORIGIN, height);
-        BlockPos at = new BlockPos(0, branchY, 0);
-        List<EnumFacing> dirs = new ArrayList<EnumFacing>();
-        Collections.addAll(dirs, EnumFacing.HORIZONTALS);
-        Collections.shuffle(dirs, r);
-        int branches = between(r, 1, 4);
-        for (int i = 0; i < branches; i++) {
-            BlockPos branch = p.step(at, dirs.get(i));
-            if (branch != null) {
-                p.ends.add(branch);
+        for (int y = 0; y < height; y++) {
+            // Every level shuffles all six directions (Direction.allShuffled), whether or not it branches there.
+            List<EnumFacing> all = new ArrayList<EnumFacing>();
+            Collections.addAll(all, EnumFacing.DOWN, EnumFacing.UP, EnumFacing.NORTH, EnumFacing.SOUTH, EnumFacing.WEST, EnumFacing.EAST);
+            for (int i = all.size(); i > 1; i--) {
+                int swap = r.nextInt(i);
+                all.set(i - 1, all.set(swap, all.get(i - 1)));
+            }
+            if (branchY - 1 == y) {
+                List<EnumFacing> dirs = new ArrayList<EnumFacing>();
+                for (EnumFacing f : all) {
+                    if (f.getAxis().isHorizontal()) {
+                        dirs.add(f);
+                    }
+                }
+                int branches = between(r, 1, 4);
+                for (int i = 0; i < branches; i++) {
+                    p.step(new BlockPos(0, 1 + y, 0), dirs.get(i));
+                }
             }
         }
-        for (int y = branchY + 2; y < height; y += 2) {
-            p.ends.add(new BlockPos(0, y, 0));
+        // poplar_foliage_placer around the attachment (branchY above the first log); its sideways logs become limbs.
+        BlockPos attachment = new BlockPos(0, 1 + branchY, 0);
+        p.ends.add(top != null ? attachment : BlockPos.ORIGIN.up());
+        java.util.Set<BlockPos> tree = new java.util.HashSet<BlockPos>();
+        java.util.Set<BlockPos> logs = new java.util.LinkedHashSet<BlockPos>();
+        p.leaves(attachment, Foliage.poplar(r, attachment, foliageHeight, leafRadius, tree, logs));
+        for (BlockPos log : logs) {
+            BlockPos from = new BlockPos(0, log.getY(), 0);
+            if (p.has(from)) {
+                p.to(from, log, false);
+            }
         }
-        p.ends.add(top);
-        p.twigs(r, 1, 1, 2);
+        p.reach();
         return p;
     }
 }

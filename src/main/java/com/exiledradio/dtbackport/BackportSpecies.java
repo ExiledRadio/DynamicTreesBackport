@@ -299,6 +299,12 @@ final class BackportSpecies extends Species {
             }
         }
         IBlockState leaf = getLeavesProperties().getDynamicLeavesState(VanillaFoliageKit.REACH);
+        List<Trees.LeavesDef> defs = this.backportFamily.def.leaves;
+        IBlockState second = defs.size() > 1 ? defs.get(1).properties.getDynamicLeavesState(VanillaFoliageKit.REACH) : leaf;
+        java.util.Set<BlockPos> secondary = new java.util.HashSet<BlockPos>();
+        for (BlockPos f : plan.flowering) {
+            secondary.add(rootPos.add(f));
+        }
         java.util.Set<BlockPos> all = new java.util.LinkedHashSet<BlockPos>(want);
         all.addAll(tuft);
         for (BlockPos p : all) {
@@ -307,10 +313,11 @@ final class BackportSpecies extends Species {
             if (b instanceof BlockDynamicLeaves) {
                 continue;
             }
+            IBlockState place = secondary.contains(p) ? second : leaf;
             if (b == Blocks.WATER || b == Blocks.FLOWING_WATER) {
-                com.exiledradio.backportcore.waterlog.Waterlogging.placeKeepingWater(world, p, leaf, flags);
+                com.exiledradio.backportcore.waterlog.Waterlogging.placeKeepingWater(world, p, place, flags);
             } else if (b.isAir(here, world, p) || (b.isReplaceable(world, p) && !here.getMaterial().isLiquid())) {
-                world.setBlockState(p, leaf, flags);
+                world.setBlockState(p, place, flags);
             }
         }
         if (!worldgen) {
@@ -357,7 +364,7 @@ final class BackportSpecies extends Species {
             }
         } else if (family.equals("paleoak")) {
             thicken(world, rootPos, plan, worldgen ? 1.0F : progress(world, rootPos, plan));
-        } else if (family.equals("azalea")) {
+        } else if (family.equals("azalea") && plan.foliage.isEmpty()) {
             flower(world, rootPos, random, worldgen ? 1.0F : 0.02F);
             if (worldgen) {
                 Block rooted = Trees.block(Trees.CC, "rooted_dirt");

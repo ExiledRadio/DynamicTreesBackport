@@ -131,7 +131,7 @@ public final class Trees {
         DEFS.add(cherry);
 
         Def mangrove = new Def("mangrove", WU, "mangrove_log",
-                list(new LeavesDef("mangrove_leaves", 1, "deciduous", 4)),
+                list(new LeavesDef("mangrove_leaves", 1, "vanilla", 4)),
                 list(new SpeciesDef("mangrove", r -> Shapes.mangrove(r, false), 0),
                         new SpeciesDef("tallmangrove", r -> Shapes.mangrove(r, true), 0)),
                 list("mangrove_propagule"), Collections.<String>emptyList());
@@ -140,14 +140,14 @@ public final class Trees {
 
         // Vanilla's azalea tree is oak logs with azalea leaves, one in four flowering.
         Def azalea = new Def("azalea", CC, "azalea",
-                list(new LeavesDef("azalea_leaves", 2, "deciduous", 3), new LeavesDef("flowering_azalea_leaves", 3, "deciduous", 3)),
+                list(new LeavesDef("azalea_leaves", 2, "vanilla", 3), new LeavesDef("flowering_azalea_leaves", 3, "vanilla", 3)),
                 list(new SpeciesDef("azalea", Shapes::azalea, 0)),
                 list("azalea", "flowering_azalea"), Collections.<String>emptyList());
         azalea.logOwner = new String[] {"minecraft", "log"};
         DEFS.add(azalea);
 
         Def paleOak = new Def("paleoak", TT, "pale_oak_log",
-                list(new LeavesDef("pale_oak_leaves", 4, "darkoak", 3)),
+                list(new LeavesDef("pale_oak_leaves", 4, "vanilla", 3)),
                 list(new SpeciesDef("paleoak", Shapes::paleOak, 0)),
                 list("pale_oak_sapling"), Collections.<String>emptyList());
         paleOak.thick = true;
@@ -157,8 +157,8 @@ public final class Trees {
         DEFS.add(paleOak);
 
         Def poplar = new Def("poplar", GD, "poplar_log",
-                list(new LeavesDef("red_poplar_leaves", 5, "deciduous", 4), new LeavesDef("orange_poplar_leaves", 6, "deciduous", 4),
-                        new LeavesDef("yellow_poplar_leaves", 7, "deciduous", 4)),
+                list(new LeavesDef("red_poplar_leaves", 5, "vanilla", 4), new LeavesDef("orange_poplar_leaves", 6, "vanilla", 4),
+                        new LeavesDef("yellow_poplar_leaves", 7, "vanilla", 4)),
                 list(new SpeciesDef("redpoplar", Shapes::poplar, 0), new SpeciesDef("orangepoplar", Shapes::poplar, 1),
                         new SpeciesDef("yellowpoplar", Shapes::poplar, 2)),
                 list("poplar_sapling"), Collections.<String>emptyList());
