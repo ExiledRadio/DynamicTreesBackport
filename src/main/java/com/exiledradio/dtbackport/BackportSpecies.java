@@ -447,6 +447,7 @@ final class BackportSpecies extends Species {
         String family = this.backportFamily.def.family;
         if (!plan.foliage.isEmpty() && getLeavesProperties().getCellKit() instanceof VanillaFoliageKit) {
             vanillaLeaves(world, rootPos, plan, grown, worldgen);
+            fill(world, rootPos, plan, grown);
         }
         // The static tree's decorators: on a generated tree now, on a growing one once nine tenths of its shape has
         // grown (a pale oak's thick trunk can keep a planned limb from ever growing).
@@ -482,6 +483,23 @@ final class BackportSpecies extends Species {
                 if (rooted != null && (below.getBlock() == Blocks.DIRT || below.getBlock() == Blocks.GRASS)) {
                     world.setBlockState(rootPos.down(), rooted.getDefaultState(), 2);
                 }
+            }
+        }
+    }
+
+    /**
+     * Vanilla's logs are whole blocks, limbs and all: every planned log thickens with the tree, from a twig when young to
+     * a whole log when grown, instead of by the leaves each limb carries (which leaves a vanilla shape's long limbs
+     * pencil-thin beside its trunk). It never makes a branch thinner.
+     */
+    private void fill(World world, BlockPos rootPos, Plan plan, float grown) {
+        int want = Math.max(1, Math.min(8, Math.round(1.0F + 7.0F * grown)));
+        com.ferreusveritas.dynamictrees.blocks.BlockBranch branch = getFamily().getDynamicBranch();
+        for (BlockPos log : plan.logs()) {
+            BlockPos at = rootPos.add(log);
+            IBlockState state = world.getBlockState(at);
+            if (state.getBlock() == branch && branch.getRadius(state) < want) {
+                branch.setRadius(world, at, want, null);
             }
         }
     }

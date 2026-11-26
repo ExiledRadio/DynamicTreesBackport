@@ -1,0 +1,164 @@
+package com.exiledradio.dtbackport;
+
+import com.ferreusveritas.dynamictrees.blocks.BlockBranch;
+import com.ferreusveritas.dynamictrees.blocks.BlockBranchBasic;
+import com.ferreusveritas.dynamictrees.blocks.BlockBranchThick;
+import com.ferreusveritas.dynamictrees.trees.Species;
+import net.minecraft.block.state.IBlockState;
+import net.minecraft.init.Blocks;
+import net.minecraft.item.ItemStack;
+import net.minecraft.util.EnumFacing;
+import net.minecraft.util.math.BlockPos;
+import net.minecraft.world.World;
+
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+
+/**
+ * The backport families' branch blocks (the same names Dynamic Trees gives them), keeping {@link Canopy}'s vanilla rules:
+ * a cut takes every leaf of the tree that no wood holds any more, not only those within three blocks of a branch's
+ * tip; a thick trunk grows through what vanilla trees grow through.
+ */
+final class Branches {
+
+    private Branches() {
+    }
+
+    static BlockBranch create(String name, boolean thick) {
+        return thick ? new Thick(name) : new Basic(name);
+    }
+
+    /**
+     * The box of the tree's wood from the cut, mapped before Dynamic Trees takes it: its leaf clearing works from the
+     * thinnest branches' tips, which a grown vanilla-shaped tree (whole logs throughout) has none of.
+     */
+    private static final ThreadLocal<int[]> WOOD_BOX = new ThreadLocal<int[]>();
+
+    static void mapWood(BlockBranch branch, World world, BlockPos cutPos) {
+        int[] box = {cutPos.getX(), cutPos.getY(), cutPos.getZ(), cutPos.getX(), cutPos.getY(), cutPos.getZ()};
+        java.util.Set<BlockPos> seen = new java.util.HashSet<BlockPos>();
+        java.util.ArrayDeque<BlockPos> queue = new java.util.ArrayDeque<BlockPos>();
+        seen.add(cutPos);
+        queue.add(cutPos);
+        while (!queue.isEmpty() && seen.size() < 4096) {
+            BlockPos p = queue.poll();
+            box[0] = Math.min(box[0], p.getX());
+            box[1] = Math.min(box[1], p.getY());
+            box[2] = Math.min(box[2], p.getZ());
+            box[3] = Math.max(box[3], p.getX());
+            box[4] = Math.max(box[4], p.getY());
+            box[5] = Math.max(box[5], p.getZ());
+            for (EnumFacing f : EnumFacing.VALUES) {
+                BlockPos n = p.offset(f);
+                net.minecraft.block.Block nb = world.getBlockState(n).getBlock();
+                if (!seen.contains(n) && nb instanceof BlockBranch && ((BlockBranch) nb).getFamily() == branch.getFamily()) {
+                    seen.add(n);
+                    queue.add(n);
+                }
+            }
+        }
+        WOOD_BOX.set(box);
+    }
+
+    /** Dynamic Trees' leaf clearing, then the leaves around the cut that no wood holds, felled with the tree. */
+    static void unheldLeaves(BlockBranch branch, World world, BlockPos cutPos, Species species, List<BlockPos> endPoints,
+            Map<BlockPos, IBlockState> destroyedLeaves, List<BlockBranch.BlockItemStack> drops) {
+        if (world.isRemote || !(species instanceof BackportSpecies)) {
+            return;
+        }
+        int[] box = WOOD_BOX.get();
+        WOOD_BOX.remove();
+        int x0 = cutPos.getX(), y0 = cutPos.getY(), z0 = cutPos.getZ(), x1 = x0, y1 = y0, z1 = z0;
+        if (box != null) {
+            x0 = box[0];
+            y0 = box[1];
+            z0 = box[2];
+            x1 = box[3];
+            y1 = box[4];
+            z1 = box[5];
+        }
+        for (BlockPos p : endPoints) {
+            x0 = Math.min(x0, p.getX());
+            y0 = Math.min(y0, p.getY());
+            z0 = Math.min(z0, p.getZ());
+            x1 = Math.max(x1, p.getX());
+            y1 = Math.max(y1, p.getY());
+            z1 = Math.max(z1, p.getZ());
+        }
+        int r = Canopy.HOLD + 1;
+        List<ItemStack> dropList = new ArrayList<ItemStack>();
+        for (BlockPos pos : Canopy.unheld(world, new BlockPos(x0 - r, y0 - r, z0 - r), new BlockPos(x1 + r, y1 + r, z1 + r))) {
+            IBlockState state = world.getBlockState(pos);
+            BlockPos rel = pos.subtract(cutPos);
+            dropList.clear();
+            species.getTreeHarvestDrops(world, pos, dropList, world.rand);
+            // As Dynamic Trees' own: quietly on the server; the falling tree takes them off the client.
+            world.setBlockState(pos, Blocks.AIR.getDefaultState(), 0);
+            destroyedLeaves.put(rel, state);
+            for (ItemStack s : dropList) {
+                drops.add(branch.new BlockItemStack(s, rel));
+            }
+        }
+    }
+
+    static final class Basic extends BlockBranchBasic {
+        Basic(String name) {
+            super(name);
+        }
+
+        @Override
+        public com.ferreusveritas.dynamictrees.util.BranchDestructionData destroyBranchFromNode(World world, BlockPos cutPos, EnumFacing toolDir,
+                boolean wholeTree) {
+            if (!world.isRemote) {
+                mapWood(this, world, cutPos);
+            }
+            try {
+                return super.destroyBranchFromNode(world, cutPos, toolDir, wholeTree);
+            } finally {
+                WOOD_BOX.remove();
+            }
+        }
+
+        @Override
+        protected void destroyLeaves(World world, BlockPos cutPos, Species species, List<BlockPos> endPoints,
+                Map<BlockPos, IBlockState> destroyedLeaves, List<BlockItemStack> drops) {
+            super.destroyLeaves(world, cutPos, species, endPoints, destroyedLeaves, drops);
+            unheldLeaves(this, world, cutPos, species, endPoints, destroyedLeaves, drops);
+        }
+    }
+
+    static final class Thick extends BlockBranchThick {
+        Thick(String name) {
+            super(name);
+        }
+
+        @Override
+        public com.ferreusveritas.dynamictrees.util.BranchDestructionData destroyBranchFromNode(World world, BlockPos cutPos, EnumFacing toolDir,
+                boolean wholeTree) {
+            if (!world.isRemote) {
+                mapWood(this, world, cutPos);
+            }
+            try {
+                return super.destroyBranchFromNode(world, cutPos, toolDir, wholeTree);
+            } finally {
+                WOOD_BOX.remove();
+            }
+        }
+
+        @Override
+        protected void destroyLeaves(World world, BlockPos cutPos, Species species, List<BlockPos> endPoints,
+                Map<BlockPos, IBlockState> destroyedLeaves, List<BlockItemStack> drops) {
+            super.destroyLeaves(world, cutPos, species, endPoints, destroyedLeaves, drops);
+            unheldLeaves(this, world, cutPos, species, endPoints, destroyedLeaves, drops);
+        }
+
+        @Override
+        public int setRadius(World world, BlockPos pos, int radius, EnumFacing originDir, int flags) {
+            if (radius > 8 && !world.isRemote) {
+                Canopy.clearShell(world, pos, flags);
+            }
+            return super.setRadius(world, pos, radius, originDir, flags);
+        }
+    }
+}

@@ -18,6 +18,28 @@ final class BackportLeaves extends BlockDynamicLeaves {
         return !(properties.getCellKit() instanceof VanillaFoliageKit) && super.isLocationSuitableForNewLeaves(world, properties, pos);
     }
 
+    /**
+     * Vanilla-shaped leaves live by vanilla's rule ({@link Canopy}): while wood is within six leaves, any tree's, and they
+     * never spread. Others age as Dynamic Trees' do.
+     */
+    @Override
+    public int age(World world, BlockPos pos, IBlockState state, Random rand, com.ferreusveritas.dynamictrees.util.SafeChunkBounds safeBounds) {
+        com.ferreusveritas.dynamictrees.api.treedata.ILeavesProperties properties = getProperties(state);
+        if (!(properties.getCellKit() instanceof VanillaFoliageKit)) {
+            return super.age(world, pos, state, rand, safeBounds);
+        }
+        int distance = Canopy.distance(world, pos);
+        if (distance == 0) {
+            world.setBlockToAir(pos);
+            return -1;
+        }
+        int hydro = Canopy.hydro(distance);
+        if (state.getValue(HYDRO) != hydro) {
+            world.setBlockState(pos, properties.getDynamicLeavesState(hydro), properties.appearanceChangesWithHydro() ? 2 : 4);
+        }
+        return hydro;
+    }
+
     /** Vanilla leaves stay in the dark middle of a dense canopy too. */
     @Override
     public boolean hasAdequateLight(IBlockState state, World world, com.ferreusveritas.dynamictrees.api.treedata.ILeavesProperties properties, BlockPos pos) {

@@ -45,6 +45,12 @@ final class BackportFamily extends TreeFamily {
         return (this.def != null ? this.def : building).thick;
     }
 
+    /** Dynamic Trees' branch, same name, keeping the vanilla canopy and trunk rules ({@link Branches}). */
+    @Override
+    public com.ferreusveritas.dynamictrees.blocks.BlockBranch createBranch() {
+        return Branches.create(getName() + "branch", isThick());
+    }
+
     @Override
     public ILeavesProperties getCommonLeaves() {
         return this.def.leaves.get(0).properties;

@@ -43,7 +43,7 @@ final class Plan {
     }
 
     /**
-     * Makes every planned leaf live: a Dynamic Trees leaf needs wood within {@link VanillaFoliageKit#REACH} leaves. Where
+     * Makes every planned leaf live: a leaf here needs wood within {@link Canopy#HOLD} leaves, as vanilla's. Where
      * a vanilla canopy reaches farther from its branch, a thin twig grows into the canopy toward it (as Dynamic Trees'
      * own wide trees have), hidden among the leaves; a leaf no twig can reach is left out.
      */
@@ -81,7 +81,7 @@ final class Plan {
             for (BlockPos p : all) {
                 Integer d = dist.get(p);
                 int dd = d == null ? 99 : d;
-                if (dd > VanillaFoliageKit.REACH && dd > worstD) {
+                if (dd > Canopy.HOLD && dd > worstD) {
                     worst = p;
                     worstD = dd;
                 }

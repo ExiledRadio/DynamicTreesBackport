@@ -6,7 +6,8 @@ First release.
 *   Each backport's saplings grow into them, and its biomes generate them in place of its static trees.
 *   **Growing mangrove roots**: prop roots reach down from the trunk into the water and mud as the tree grows up, thin at first and thickening with the tree, like its branches, until a grown tree has whole mangrove roots (with moss carpets), as vanilla's. They are mangrove roots (they hold water, and break into mangrove roots), and stay when the tree is felled, as vanilla's do.
 *   Azaleas grow over rooted dirt, and mud, moss, rooted dirt and pale moss count as soil.
-*   Pale oak trunks thicken as they grow, to nearly two blocks across, as vanilla's 2x2 trunk.
+*   Pale oak trunks thicken as they grow, to nearly two blocks across, as vanilla's 2x2 trunk. They grow through grass, moss carpets and hanging moss, as vanilla trees do.
+*   **Whole logs, as vanilla's**: a tree's limbs thicken as it grows, to whole logs when grown, never thin twigs beside a thick trunk. Its leaves live while wood is within six leaves of them, as vanilla's, so the canopy needs no extra twigs; and felling a tree takes all of its leaves.
 *   **Bee nests** (with Buzzy Bees Backport): dynamic cherries in cherry groves (1 in 20) and dynamic mangroves (1 in 100) get nests, as their static trees do.
 *   **Vanilla canopies**: every tree grows its vanilla foliage placer's exact leaves, filling in as each branch grows: cherry's hanging layers, mangrove's and azalea's loose spread (one azalea leaf in four flowering), pale oak's flat dark oak rows, poplar's rhombus dome.
 *   **The static trees' decorations**: mangroves get leaf vines and hanging propagules, pale oaks pale moss and hanging moss (with Tricky Trials Backport), poplars grown from saplings shelf mushrooms (with Game Drops Backport).
