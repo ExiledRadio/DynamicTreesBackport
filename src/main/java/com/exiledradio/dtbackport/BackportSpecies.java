@@ -231,8 +231,9 @@ final class BackportSpecies extends Species {
                     if (!MangroveRoots.placed(world, trunk)) {
                         MangroveRoots.place(world, random, trunk, true);
                     }
-                } else {
-                    // The roots grow down as the branches grow up, a little ahead of them.
+                } else if (TreeHelper.isBranch(world.getBlockState(trunk.up(3)))) {
+                    // The roots grow down as the branches grow up, a little ahead of them; they start once the trunk is
+                    // three logs past them, as they grow through the leaves there, which a growing tip needs.
                     MangroveRoots.grow(world, trunk, world.getSeed() ^ rootPos.toLong(), Math.min(1.0F, progress(world, rootPos, plan) * 1.6F));
                 }
             }

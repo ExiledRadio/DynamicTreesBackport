@@ -1,0 +1,69 @@
+{
+ "ambientocclusion": false,
+ "textures": {
+  "particle": "wildupdatebackport:block/mangrove_roots_side",
+  "side": "wildupdatebackport:block/mangrove_roots_side",
+  "end": "wildupdatebackport:block/mangrove_roots_top"
+ },
+ "elements": [
+  {
+   "from": [
+    1,
+    1,
+    0
+   ],
+   "to": [
+    15,
+    15,
+    1
+   ],
+   "faces": {
+    "north": {
+     "uv": [
+      1,
+      1,
+      15,
+      15
+     ],
+     "texture": "#side"
+    },
+    "east": {
+     "uv": [
+      0,
+      1,
+      1,
+      15
+     ],
+     "texture": "#side"
+    },
+    "west": {
+     "uv": [
+      0,
+      1,
+      1,
+      15
+     ],
+     "texture": "#side"
+    },
+    "up": {
+     "uv": [
+      1,
+      0,
+      15,
+      1
+     ],
+     "texture": "#end"
+    },
+    "down": {
+     "uv": [
+      1,
+      0,
+      15,
+      1
+     ],
+     "texture": "#end"
+    }
+   }
+  }
+ ]
+}

@@ -4,7 +4,7 @@ First release.
 
 *   **Dynamic Trees for the backports' trees**, in their vanilla shapes: cherry (Trails & Tales Backport), mangrove and tall mangrove (Wild Update Backport), azalea (Caves & Cliffs Backport), pale oak (Tricky Trials Backport) and red, orange and yellow poplar (Game Drops Backport).
 *   Each backport's saplings grow into them, and its biomes generate them in place of its static trees.
-*   Mangrove prop roots grow down into mud and water as the tree grows up; azaleas grow over rooted dirt; mud, moss, rooted dirt and pale moss count as soil.
+*   **Growing mangrove roots**: prop roots reach down from the trunk into the water and mud as the tree grows up, thin at first and thickening with the tree, like its branches. They are mangrove roots (they hold water, and break into mangrove roots), and stay when the tree is felled, as vanilla's do; azaleas grow over rooted dirt; mud, moss, rooted dirt and pale moss count as soil.
 *   Pale oak trunks thicken as they grow, to nearly two blocks across, as vanilla's 2x2 trunk.
 *   **Bee nests** (with Buzzy Bees Backport): dynamic cherries in cherry groves (1 in 20) and dynamic mangroves (1 in 100) get nests, as their static trees do.
 

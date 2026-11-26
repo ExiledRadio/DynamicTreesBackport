@@ -1,0 +1,481 @@
+{
+ "multipart": [
+  {
+   "when": {
+    "radius": "1"
+   },
+   "apply": {
+    "model": "dtbackport:mangroveroot/core1"
+   }
+  },
+  {
+   "when": {
+    "radius": "1",
+    "north": "true"
+   },
+   "apply": {
+    "model": "dtbackport:mangroveroot/arm1"
+   }
+  },
+  {
+   "when": {
+    "radius": "1",
+    "east": "true"
+   },
+   "apply": {
+    "model": "dtbackport:mangroveroot/arm1",
+    "y": 90
+   }
+  },
+  {
+   "when": {
+    "radius": "1",
+    "south": "true"
+   },
+   "apply": {
+    "model": "dtbackport:mangroveroot/arm1",
+    "y": 180
+   }
+  },
+  {
+   "when": {
+    "radius": "1",
+    "west": "true"
+   },
+   "apply": {
+    "model": "dtbackport:mangroveroot/arm1",
+    "y": 270
+   }
+  },
+  {
+   "when": {
+    "radius": "1",
+    "up": "true"
+   },
+   "apply": {
+    "model": "dtbackport:mangroveroot/arm1",
+    "x": 270
+   }
+  },
+  {
+   "when": {
+    "radius": "1",
+    "down": "true"
+   },
+   "apply": {
+    "model": "dtbackport:mangroveroot/arm1",
+    "x": 90
+   }
+  },
+  {
+   "when": {
+    "radius": "2"
+   },
+   "apply": {
+    "model": "dtbackport:mangroveroot/core2"
+   }
+  },
+  {
+   "when": {
+    "radius": "2",
+    "north": "true"
+   },
+   "apply": {
+    "model": "dtbackport:mangroveroot/arm2"
+   }
+  },
+  {
+   "when": {
+    "radius": "2",
+    "east": "true"
+   },
+   "apply": {
+    "model": "dtbackport:mangroveroot/arm2",
+    "y": 90
+   }
+  },
+  {
+   "when": {
+    "radius": "2",
+    "south": "true"
+   },
+   "apply": {
+    "model": "dtbackport:mangroveroot/arm2",
+    "y": 180
+   }
+  },
+  {
+   "when": {
+    "radius": "2",
+    "west": "true"
+   },
+   "apply": {
+    "model": "dtbackport:mangroveroot/arm2",
+    "y": 270
+   }
+  },
+  {
+   "when": {
+    "radius": "2",
+    "up": "true"
+   },
+   "apply": {
+    "model": "dtbackport:mangroveroot/arm2",
+    "x": 270
+   }
+  },
+  {
+   "when": {
+    "radius": "2",
+    "down": "true"
+   },
+   "apply": {
+    "model": "dtbackport:mangroveroot/arm2",
+    "x": 90
+   }
+  },
+  {
+   "when": {
+    "radius": "3"
+   },
+   "apply": {
+    "model": "dtbackport:mangroveroot/core3"
+   }
+  },
+  {
+   "when": {
+    "radius": "3",
+    "north": "true"
+   },
+   "apply": {
+    "model": "dtbackport:mangroveroot/arm3"
+   }
+  },
+  {
+   "when": {
+    "radius": "3",
+    "east": "true"
+   },
+   "apply": {
+    "model": "dtbackport:mangroveroot/arm3",
+    "y": 90
+   }
+  },
+  {
+   "when": {
+    "radius": "3",
+    "south": "true"
+   },
+   "apply": {
+    "model": "dtbackport:mangroveroot/arm3",
+    "y": 180
+   }
+  },
+  {
+   "when": {
+    "radius": "3",
+    "west": "true"
+   },
+   "apply": {
+    "model": "dtbackport:mangroveroot/arm3",
+    "y": 270
+   }
+  },
+  {
+   "when": {
+    "radius": "3",
+    "up": "true"
+   },
+   "apply": {
+    "model": "dtbackport:mangroveroot/arm3",
+    "x": 270
+   }
+  },
+  {
+   "when": {
+    "radius": "3",
+    "down": "true"
+   },
+   "apply": {
+    "model": "dtbackport:mangroveroot/arm3",
+    "x": 90
+   }
+  },
+  {
+   "when": {
+    "radius": "4"
+   },
+   "apply": {
+    "model": "dtbackport:mangroveroot/core4"
+   }
+  },
+  {
+   "when": {
+    "radius": "4",
+    "north": "true"
+   },
+   "apply": {
+    "model": "dtbackport:mangroveroot/arm4"
+   }
+  },
+  {
+   "when": {
+    "radius": "4",
+    "east": "true"
+   },
+   "apply": {
+    "model": "dtbackport:mangroveroot/arm4",
+    "y": 90
+   }
+  },
+  {
+   "when": {
+    "radius": "4",
+    "south": "true"
+   },
+   "apply": {
+    "model": "dtbackport:mangroveroot/arm4",
+    "y": 180
+   }
+  },
+  {
+   "when": {
+    "radius": "4",
+    "west": "true"
+   },
+   "apply": {
+    "model": "dtbackport:mangroveroot/arm4",
+    "y": 270
+   }
+  },
+  {
+   "when": {
+    "radius": "4",
+    "up": "true"
+   },
+   "apply": {
+    "model": "dtbackport:mangroveroot/arm4",
+    "x": 270
+   }
+  },
+  {
+   "when": {
+    "radius": "4",
+    "down": "true"
+   },
+   "apply": {
+    "model": "dtbackport:mangroveroot/arm4",
+    "x": 90
+   }
+  },
+  {
+   "when": {
+    "radius": "5"
+   },
+   "apply": {
+    "model": "dtbackport:mangroveroot/core5"
+   }
+  },
+  {
+   "when": {
+    "radius": "5",
+    "north": "true"
+   },
+   "apply": {
+    "model": "dtbackport:mangroveroot/arm5"
+   }
+  },
+  {
+   "when": {
+    "radius": "5",
+    "east": "true"
+   },
+   "apply": {
+    "model": "dtbackport:mangroveroot/arm5",
+    "y": 90
+   }
+  },
+  {
+   "when": {
+    "radius": "5",
+    "south": "true"
+   },
+   "apply": {
+    "model": "dtbackport:mangroveroot/arm5",
+    "y": 180
+   }
+  },
+  {
+   "when": {
+    "radius": "5",
+    "west": "true"
+   },
+   "apply": {
+    "model": "dtbackport:mangroveroot/arm5",
+    "y": 270
+   }
+  },
+  {
+   "when": {
+    "radius": "5",
+    "up": "true"
+   },
+   "apply": {
+    "model": "dtbackport:mangroveroot/arm5",
+    "x": 270
+   }
+  },
+  {
+   "when": {
+    "radius": "5",
+    "down": "true"
+   },
+   "apply": {
+    "model": "dtbackport:mangroveroot/arm5",
+    "x": 90
+   }
+  },
+  {
+   "when": {
+    "radius": "6"
+   },
+   "apply": {
+    "model": "dtbackport:mangroveroot/core6"
+   }
+  },
+  {
+   "when": {
+    "radius": "6",
+    "north": "true"
+   },
+   "apply": {
+    "model": "dtbackport:mangroveroot/arm6"
+   }
+  },
+  {
+   "when": {
+    "radius": "6",
+    "east": "true"
+   },
+   "apply": {
+    "model": "dtbackport:mangroveroot/arm6",
+    "y": 90
+   }
+  },
+  {
+   "when": {
+    "radius": "6",
+    "south": "true"
+   },
+   "apply": {
+    "model": "dtbackport:mangroveroot/arm6",
+    "y": 180
+   }
+  },
+  {
+   "when": {
+    "radius": "6",
+    "west": "true"
+   },
+   "apply": {
+    "model": "dtbackport:mangroveroot/arm6",
+    "y": 270
+   }
+  },
+  {
+   "when": {
+    "radius": "6",
+    "up": "true"
+   },
+   "apply": {
+    "model": "dtbackport:mangroveroot/arm6",
+    "x": 270
+   }
+  },
+  {
+   "when": {
+    "radius": "6",
+    "down": "true"
+   },
+   "apply": {
+    "model": "dtbackport:mangroveroot/arm6",
+    "x": 90
+   }
+  },
+  {
+   "when": {
+    "radius": "7"
+   },
+   "apply": {
+    "model": "dtbackport:mangroveroot/core7"
+   }
+  },
+  {
+   "when": {
+    "radius": "7",
+    "north": "true"
+   },
+   "apply": {
+    "model": "dtbackport:mangroveroot/arm7"
+   }
+  },
+  {
+   "when": {
+    "radius": "7",
+    "east": "true"
+   },
+   "apply": {
+    "model": "dtbackport:mangroveroot/arm7",
+    "y": 90
+   }
+  },
+  {
+   "when": {
+    "radius": "7",
+    "south": "true"
+   },
+   "apply": {
+    "model": "dtbackport:mangroveroot/arm7",
+    "y": 180
+   }
+  },
+  {
+   "when": {
+    "radius": "7",
+    "west": "true"
+   },
+   "apply": {
+    "model": "dtbackport:mangroveroot/arm7",
+    "y": 270
+   }
+  },
+  {
+   "when": {
+    "radius": "7",
+    "up": "true"
+   },
+   "apply": {
+    "model": "dtbackport:mangroveroot/arm7",
+    "x": 270
+   }
+  },
+  {
+   "when": {
+    "radius": "7",
+    "down": "true"
+   },
+   "apply": {
+    "model": "dtbackport:mangroveroot/arm7",
+    "x": 90
+   }
+  },
+  {
+   "when": {
+    "radius": "8"
+   },
+   "apply": {
+    "model": "dtbackport:mangroveroot/core8"
+   }
+  }
+ ]
+}

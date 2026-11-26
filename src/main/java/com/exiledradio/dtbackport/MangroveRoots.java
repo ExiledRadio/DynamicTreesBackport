@@ -24,6 +24,11 @@ final class MangroveRoots {
     private static final String WU = "wildupdatebackport";
     private static final String CC = "cavesandcliffsbackport";
 
+    /** The growing root ({@link MangroveRootBlock}), made with the mangrove tree. */
+    static MangroveRootBlock block;
+    /** The thickest a root gets, next to the trunk of a grown tree (8 is a full block). */
+    private static final int MAX_RADIUS = 6;
+
     private MangroveRoots() {
     }
 
@@ -33,7 +38,7 @@ final class MangroveRoots {
         Block muddy = Trees.block(WU, "muddy_mangrove_roots");
         for (EnumFacing f : EnumFacing.HORIZONTALS) {
             Block b = world.getBlockState(trunk.offset(f)).getBlock();
-            if (b != Blocks.AIR && (b == roots || b == muddy)) {
+            if (b != Blocks.AIR && (b == roots || b == muddy || (block != null && b == block))) {
                 return true;
             }
         }
@@ -44,8 +49,8 @@ final class MangroveRoots {
     static void place(World world, Random random, BlockPos trunk, boolean worldgen) {
         int flags = worldgen ? 2 | 16 : 3;
         for (List<BlockPos> arm : arms(world, random, trunk)) {
-            for (BlockPos p : arm) {
-                root(world, random, p, flags);
+            for (int i = 0; i < arm.size(); i++) {
+                root(world, arm.get(i), radius(1.0F, i, arm.size()), flags);
             }
         }
     }
@@ -69,19 +74,25 @@ final class MangroveRoots {
             arms = arms(world, new Random(seed), trunk);
             GROWING.put(key, arms);
         }
-        Random moss = new Random(seed ^ 0x6d6f7373L);
+        // Never thicker than the trunk they leave.
+        IBlockState at = world.getBlockState(trunk);
+        int cap = at.getBlock() instanceof com.ferreusveritas.dynamictrees.blocks.BlockBranch
+                ? ((com.ferreusveritas.dynamictrees.blocks.BlockBranch) at.getBlock()).getRadius(at) : 8;
         for (List<BlockPos> arm : arms) {
-            int n = Math.min(arm.size(), (int) Math.ceil(arm.size() * progress));
+            int n = Math.min(arm.size(), (int) Math.ceil(arm.size() * Math.min(1.0F, progress * 1.6F)));
             for (int i = 0; i < n; i++) {
-                BlockPos p = arm.get(i);
-                Block here = world.getBlockState(p).getBlock();
-                boolean done = is(here, WU, "mangrove_roots") || is(here, WU, "muddy_mangrove_roots");
-                float m = moss.nextFloat();
-                if (!done) {
-                    root(world, m < 0.5F ? AlwaysMoss.YES : AlwaysMoss.NO, p, 3);
-                }
+                root(world, arm.get(i), Math.min(cap, radius(progress, i, arm.size())), 3);
             }
         }
+    }
+
+    /**
+     * A root's thickness: thin when it first grows, thickening with the tree to {@link #MAX_RADIUS} by the trunk, and
+     * thinner toward its tip, as a branch tapers.
+     */
+    static int radius(float progress, int index, int length) {
+        float taper = 1.0F - 0.6F * index / Math.max(1, length - 1);
+        return Math.max(1, Math.min(8, Math.round(1 + (MAX_RADIUS - 1) * progress * taper)));
     }
 
     /** The four arms, each from the trunk outward (vanilla places the arm, then the block next to the trunk). */
@@ -97,22 +108,6 @@ final class MangroveRoots {
             out.add(arm);
         }
         return out;
-    }
-
-    /** A fixed answer for the moss draw of one root. */
-    private static final class AlwaysMoss extends Random {
-        static final AlwaysMoss YES = new AlwaysMoss(0.0F);
-        static final AlwaysMoss NO = new AlwaysMoss(0.99F);
-        private final float value;
-
-        private AlwaysMoss(float value) {
-            this.value = value;
-        }
-
-        @Override
-        public float nextFloat() {
-            return this.value;
-        }
     }
 
     private static boolean simulate(World world, Random random, BlockPos pos, EnumFacing dir, BlockPos trunk, List<BlockPos> arm, int depth) {
@@ -161,7 +156,7 @@ final class MangroveRoots {
                 || block == Blocks.FLOWING_WATER || block == Blocks.SNOW_LAYER) {
             return true;
         }
-        return is(block, WU, "mud") || is(block, WU, "muddy_mangrove_roots") || is(block, WU, "mangrove_roots")
+        return (MangroveRoots.block != null && block == MangroveRoots.block) || is(block, WU, "mud") || is(block, WU, "muddy_mangrove_roots") || is(block, WU, "mangrove_roots")
                 || is(block, WU, "mangrove_propagule") || is(block, CC, "moss_carpet");
     }
 
@@ -170,32 +165,31 @@ final class MangroveRoots {
         return b != null && block == b;
     }
 
-    private static void root(World world, Random random, BlockPos pos, int flags) {
-        Block here = world.getBlockState(pos).getBlock();
+    /**
+     * One root block: muddy mangrove roots where it reaches mud (as vanilla), elsewhere the growing root at this
+     * radius, holding any water that was there. A root never gets thinner.
+     */
+    private static void root(World world, BlockPos pos, int radius, int flags) {
+        IBlockState state = world.getBlockState(pos);
+        Block here = state.getBlock();
         if (is(here, WU, "mud") || is(here, WU, "muddy_mangrove_roots")) {
             Block muddy = Trees.block(WU, "muddy_mangrove_roots");
-            if (muddy != null) {
+            if (muddy != null && here != muddy) {
                 world.setBlockState(pos, muddy.getDefaultState(), flags);
             }
             return;
         }
-        if (!canPlace(world, pos)) {
+        if (block == null || !canPlace(world, pos)) {
             return;
         }
-        Block roots = Trees.block(WU, "mangrove_roots");
-        if (roots == null) {
+        if (here == block && MangroveRootBlock.radius(state) >= radius) {
             return;
         }
-        if (Waterlogging.hasWater(world, pos)) {
-            Waterlogging.placeWithWater(world, pos, roots.getDefaultState(), flags);
+        IBlockState root = block.getDefaultState().withProperty(MangroveRootBlock.RADIUS, radius);
+        if (Waterlogging.hasWater(world, pos) || here == Blocks.WATER || here == Blocks.FLOWING_WATER) {
+            Waterlogging.placeWithWater(world, pos, root, flags);
         } else {
-            world.setBlockState(pos, roots.getDefaultState(), flags);
-        }
-        if (random.nextFloat() < 0.5F && world.isAirBlock(pos.up())) {
-            Block moss = Trees.block(CC, "moss_carpet");
-            if (moss != null) {
-                world.setBlockState(pos.up(), moss.getDefaultState(), flags);
-            }
+            world.setBlockState(pos, root, flags);
         }
     }
 }

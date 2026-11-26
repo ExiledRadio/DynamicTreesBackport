@@ -1,0 +1,9 @@
+{
+ "ambientocclusion": false,
+ "textures": {
+  "particle": "wildupdatebackport:block/mangrove_roots_side",
+  "side": "wildupdatebackport:block/mangrove_roots_side",
+  "end": "wildupdatebackport:block/mangrove_roots_top"
+ },
+ "elements": []
+}

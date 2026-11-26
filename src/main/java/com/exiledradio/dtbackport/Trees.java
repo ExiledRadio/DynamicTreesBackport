@@ -232,6 +232,10 @@ public final class Trees {
             def.treeFamily = BackportFamily.create(def, log);
             List<Block> blocks = new ArrayList<Block>();
             def.treeFamily.getRegisterableBlocks(blocks);
+            if (def.family.equals("mangrove")) {
+                MangroveRoots.block = new MangroveRootBlock();
+                blocks.add(MangroveRoots.block);
+            }
             event.getRegistry().registerAll(blocks.toArray(new Block[0]));
         }
         event.getRegistry().registerAll(LeavesPaging.getLeavesMapForModId(DynamicTreesBackport.MOD_ID).values().toArray(new Block[0]));
