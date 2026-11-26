@@ -68,17 +68,31 @@ final class Decorators {
         }
     }
 
-    /** Whether a tree already has its decorations (so a reloaded world never decorates it twice). */
-    static boolean decorated(World world, String family, BlockPos rootPos, int radius, int height) {
+    /**
+     * Whether a tree already has its decorations (so a reloaded world never decorates it twice): a vine or hanging
+     * propagule, or hanging pale moss, under this tree's own canopy. Not a neighbor's, and not moss carpet, which a
+     * patch spreads well past its tree.
+     */
+    static boolean decorated(World world, String family, BlockPos rootPos, Plan plan) {
         Block[] marks;
         if (family.equals("mangrove")) {
             marks = new Block[] {Blocks.VINE, Trees.block(Trees.WU, "mangrove_propagule")};
         } else if (family.equals("paleoak")) {
-            marks = new Block[] {Trees.block(Trees.TT, "pale_hanging_moss"), Trees.block(Trees.TT, "pale_moss_carpet")};
+            marks = new Block[] {Trees.block(Trees.TT, "pale_hanging_moss")};
         } else {
             return true;
         }
-        for (BlockPos p : BlockPos.getAllInBoxMutable(rootPos.add(-radius, -1, -radius), rootPos.add(radius, height, radius))) {
+        int minX = 0, maxX = 0, minZ = 0, maxZ = 0, maxY = 0;
+        java.util.Set<BlockPos> all = new java.util.HashSet<BlockPos>(plan.allLeaves());
+        all.addAll(plan.logs());
+        for (BlockPos p : all) {
+            minX = Math.min(minX, p.getX());
+            maxX = Math.max(maxX, p.getX());
+            minZ = Math.min(minZ, p.getZ());
+            maxZ = Math.max(maxZ, p.getZ());
+            maxY = Math.max(maxY, p.getY());
+        }
+        for (BlockPos p : BlockPos.getAllInBoxMutable(rootPos.add(minX, 0, minZ), rootPos.add(maxX, maxY, maxZ))) {
             Block b = world.getBlockState(p).getBlock();
             for (Block m : marks) {
                 if (m != null && b == m) {

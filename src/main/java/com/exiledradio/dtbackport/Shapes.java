@@ -256,9 +256,11 @@ final class Shapes {
                     int length = r.nextInt(3) + 2;
                     // Around the 2x2's corner block in vanilla, around the one column here.
                     BlockPos limb = p.to(top, new BlockPos(ring(ox), ey, ring(oz)), false);
+                    // Vanilla's hanging logs stand against its 2x2 trunk and read as part of it; beside a one-column
+                    // Dynamic Trees trunk (no branch may touch it) they would hang apart, a floating second trunk. The
+                    // thick trunk stands in for that bulk: the limb keeps its crown attachment, not the hanging logs.
                     if (limb != null) {
                         p.ends.add(limb);
-                        p.to(limb, limb.down(length - 1), true);
                     }
                 }
             }

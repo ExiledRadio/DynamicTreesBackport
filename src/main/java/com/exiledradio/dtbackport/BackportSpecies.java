@@ -295,7 +295,7 @@ final class BackportSpecies extends Species {
         }
     };
 
-    /** Eight pulses without a new log: the tree has grown all it will. */
+    /** A hundred pulses without a new log, past half grown: the tree has grown all it will. */
     private boolean stalled(BlockPos rootPos, float progress) {
         float[] s = this.stalls.get(rootPos.toLong());
         if (s == null) {
@@ -308,7 +308,9 @@ final class BackportSpecies extends Species {
             s[0] = progress;
             s[1] = 0;
         }
-        return s[1] >= 8;
+        // A growing tree often goes some pulses without a new log (thickening, a tip waiting on its leaves): only a
+        // tree past half its plan that has grown nothing for a hundred pulses has stopped.
+        return progress > 0.5F && s[1] >= 100;
     }
 
     /** Grown trees whose decorators have run (or that had them already). */
@@ -446,7 +448,7 @@ final class BackportSpecies extends Species {
             Decorators.decorate(world, random, family, rootPos, plan, this.backportFamily.def.leaves, 2);
         } else if (!this.decorated.contains(rootPos.toLong()) && grown >= 0.9F) {
             this.decorated.add(rootPos.toLong());
-            if (!Decorators.decorated(world, family, rootPos, 10, 28)) {
+            if (!Decorators.decorated(world, family, rootPos, plan)) {
                 Decorators.decorate(world, new Random(world.getSeed() ^ rootPos.toLong() ^ 0x64656372L), family, rootPos, plan,
                         this.backportFamily.def.leaves, 3);
             }
