@@ -178,6 +178,11 @@ final class BackportSpecies extends Species {
         /** A limb stops before it would touch another tree's branch (which would join the two networks). */
         @Override
         protected boolean setBlockForGeneration(World world, Species species, BlockPos pos, EnumFacing dir, boolean careful) {
+            if (DEBUG) {
+                DynamicTreesBackport.LOGGER.info("dtb gen {} at {} dir {}: replaceable {} clear {} state {}", species.getRegistryName(), pos, dir,
+                        world.getBlockState(pos).getBlock().isReplaceable(world, pos), isClearOfNearbyBranches(world, pos, dir.getOpposite()),
+                        world.getBlockState(pos));
+            }
             if (world.getBlockState(pos).getBlock().isReplaceable(world, pos) && isClearOfNearbyBranches(world, pos, dir.getOpposite())) {
                 species.getFamily().getDynamicBranch().setRadius(world, pos, (int) species.getFamily().getPrimaryThickness(), null, 2);
                 return false;
@@ -186,10 +191,59 @@ final class BackportSpecies extends Species {
         }
     }
 
+    /** The plan's branches as they are, from the root up; a branch stops where its block is taken or out of bounds. */
+    private boolean placePlan(World world, BlockPos rootPos, Plan plan, SafeChunkBounds bounds) {
+        if (!TreeHelper.isRooty(world.getBlockState(rootPos)) && !placeRootyDirtBlock(world, rootPos, 0)) {
+            return false;
+        }
+        Map<BlockPos, Integer> carried = new java.util.HashMap<BlockPos, Integer>();
+        carried(plan, BlockPos.ORIGIN, carried);
+        place(world, rootPos, plan, BlockPos.ORIGIN, carried, bounds);
+        return TreeHelper.isBranch(world.getBlockState(rootPos.up()));
+    }
+
+    private static int carried(Plan plan, BlockPos node, Map<BlockPos, Integer> out) {
+        int n = 1;
+        List<EnumFacing> next = plan.next(node);
+        if (next != null) {
+            for (EnumFacing f : next) {
+                n += carried(plan, node.offset(f), out);
+            }
+        }
+        out.put(node, n);
+        return n;
+    }
+
+    private void place(World world, BlockPos rootPos, Plan plan, BlockPos node, Map<BlockPos, Integer> carried, SafeChunkBounds bounds) {
+        List<EnumFacing> next = plan.next(node);
+        if (next == null) {
+            return;
+        }
+        for (EnumFacing f : next) {
+            BlockPos child = node.offset(f);
+            BlockPos at = rootPos.add(child);
+            IBlockState here = world.getBlockState(at);
+            if (!bounds.inBounds(at, true) || !(here.getBlock().isReplaceable(world, at) || TreeHelper.isBranch(here))) {
+                continue;
+            }
+            int radius = Math.max(1, Math.min(8, 1 + (int) Math.round(Math.sqrt(carried.get(child)))));
+            getFamily().getDynamicBranch().setRadius(world, at, radius, null, 2);
+            place(world, rootPos, plan, child, carried, bounds);
+        }
+    }
+
     private final class Generate implements IFullGenFeature {
         @Override
         public boolean generate(World world, BlockPos rootPos, Species species, Biome biome, Random random, int radius, SafeChunkBounds bounds) {
-            Plan plan = BackportSpecies.this.def.shape.build(random);
+            if (BackportSpecies.this.backportFamily.def.family.equals("mangrove")) {
+                Shapes.ROOTS.set((r, offset) -> MangroveRoots.worldgenArms(world, r, rootPos.up(1 + offset)));
+            }
+            Plan plan;
+            try {
+                plan = BackportSpecies.this.def.shape.build(random);
+            } finally {
+                Shapes.ROOTS.remove();
+            }
             IBlockState before = world.getBlockState(rootPos.up());
             IBlockState soil = world.getBlockState(rootPos);
             new PlanCode(plan.instructions()).generate(world, species, rootPos, biome, EnumFacing.NORTH, radius, bounds);
@@ -197,6 +251,12 @@ final class BackportSpecies extends Species {
                 if (DEBUG) {
                     DynamicTreesBackport.LOGGER.info("dtb no {} at {}: above root was {}, now {}, root now {}", getRegistryName(), rootPos,
                             before, world.getBlockState(rootPos.up()), world.getBlockState(rootPos));
+                }
+                // Dynamic Trees discards some generated trees in its viability pass even with every block placed (seen
+                // with pale oaks): the plan is placed here instead, tapered by how much tree each branch carries.
+                if (placePlan(world, rootPos, plan, bounds)) {
+                    extras(world, rootPos, plan, random, true, bounds);
+                    return true;
                 }
                 // Dynamic Trees leaves its rooty soil behind when it discards a tree: the ground goes back as it was.
                 if (TreeHelper.isRooty(world.getBlockState(rootPos))) {
@@ -225,6 +285,30 @@ final class BackportSpecies extends Species {
     @Override
     public float rotChance(World world, BlockPos pos, Random rand, int radius) {
         return getLeavesProperties().getCellKit() instanceof VanillaFoliageKit ? 0.0F : super.rotChance(world, pos, rand, radius);
+    }
+
+    /** Per growing tree: its progress last pulse and how many pulses in a row it has not changed. */
+    private final Map<Long, float[]> stalls = new LinkedHashMap<Long, float[]>(64, 0.75F, true) {
+        @Override
+        protected boolean removeEldestEntry(Map.Entry<Long, float[]> eldest) {
+            return size() > 4096;
+        }
+    };
+
+    /** Eight pulses without a new log: the tree has grown all it will. */
+    private boolean stalled(BlockPos rootPos, float progress) {
+        float[] s = this.stalls.get(rootPos.toLong());
+        if (s == null) {
+            this.stalls.put(rootPos.toLong(), new float[] {progress, 0});
+            return false;
+        }
+        if (Math.abs(s[0] - progress) < 1.0E-6F) {
+            s[1]++;
+        } else {
+            s[0] = progress;
+            s[1] = 0;
+        }
+        return s[1] >= 8;
     }
 
     /** Grown trees whose decorators have run (or that had them already). */
@@ -347,15 +431,20 @@ final class BackportSpecies extends Species {
 
     /** What the vanilla tree adds besides logs and leaves: the mangrove's prop roots, flowering azalea leaves. */
     private void extras(World world, BlockPos rootPos, Plan plan, Random random, boolean worldgen, SafeChunkBounds bounds) {
+        // How grown the tree is; a tree whose growth has stopped (a planned twig it can never grow) counts as grown.
+        float grown = worldgen ? 1.0F : progress(world, rootPos, plan);
+        if (!worldgen && (grown >= 0.9F || stalled(rootPos, grown))) {
+            grown = 1.0F;
+        }
         String family = this.backportFamily.def.family;
         if (!plan.foliage.isEmpty() && getLeavesProperties().getCellKit() instanceof VanillaFoliageKit) {
-            vanillaLeaves(world, rootPos, plan, worldgen ? 1.0F : progress(world, rootPos, plan), worldgen);
+            vanillaLeaves(world, rootPos, plan, grown, worldgen);
         }
         // The static tree's decorators: on a generated tree now, on a growing one once nine tenths of its shape has
         // grown (a pale oak's thick trunk can keep a planned limb from ever growing).
         if (worldgen) {
             Decorators.decorate(world, random, family, rootPos, plan, this.backportFamily.def.leaves, 2);
-        } else if (!this.decorated.contains(rootPos.toLong()) && progress(world, rootPos, plan) >= 0.9F) {
+        } else if (!this.decorated.contains(rootPos.toLong()) && grown >= 0.9F) {
             this.decorated.add(rootPos.toLong());
             if (!Decorators.decorated(world, family, rootPos, 10, 28)) {
                 Decorators.decorate(world, new Random(world.getSeed() ^ rootPos.toLong() ^ 0x64656372L), family, rootPos, plan,
@@ -372,11 +461,11 @@ final class BackportSpecies extends Species {
                 } else if (TreeHelper.isBranch(world.getBlockState(trunk.up(3)))) {
                     // The roots grow down as the branches grow up, a little ahead of them; they start once the trunk is
                     // three logs past them, as they grow through the leaves there, which a growing tip needs.
-                    MangroveRoots.grow(world, trunk, world.getSeed() ^ rootPos.toLong(), Math.min(1.0F, progress(world, rootPos, plan) * 1.6F));
+                    MangroveRoots.grow(world, trunk, world.getSeed() ^ rootPos.toLong(), Math.min(1.0F, grown * 1.6F));
                 }
             }
         } else if (family.equals("paleoak")) {
-            thicken(world, rootPos, plan, worldgen ? 1.0F : progress(world, rootPos, plan));
+            thicken(world, rootPos, plan, grown);
         } else if (family.equals("azalea") && plan.foliage.isEmpty()) {
             flower(world, rootPos, random, worldgen ? 1.0F : 0.02F);
             if (worldgen) {

@@ -22,17 +22,23 @@ final class Foliage {
      * Tries around {@code at} within two blocks across and one up or down (each offset the difference of two draws);
      * an azalea's tries each pick flowering one time in four ({@code flowering}, null for none).
      */
-    static Set<BlockPos> randomSpread(Random rand, BlockPos at, int attempts, Set<BlockPos> tree, Set<BlockPos> flowering) {
+    static Set<BlockPos> randomSpread(Random rand, BlockPos at, int attempts, Set<BlockPos> tree, Set<BlockPos> flowering, Plan plan) {
         Set<BlockPos> out = new LinkedHashSet<BlockPos>();
         for (int i = 0; i < attempts; i++) {
             BlockPos p = at.add(rand.nextInt(3) - rand.nextInt(3), rand.nextInt(2) - rand.nextInt(2), rand.nextInt(3) - rand.nextInt(3));
-            if (tree.contains(p)) {
+            // tryPlaceLeaf: never into a log; a leaf already there is placed again (an azalea's kind drawn again).
+            if (plan.has(p)) {
                 continue;
             }
             out.add(p);
             tree.add(p);
-            if (flowering != null && rand.nextInt(4) == 0) {
-                flowering.add(p);
+            if (flowering != null) {
+                // WeightedStateProvider(azalea 3, flowering 1): the last of the four.
+                if (rand.nextInt(4) == 3) {
+                    flowering.add(p);
+                } else {
+                    flowering.remove(p);
+                }
             }
         }
         return out;

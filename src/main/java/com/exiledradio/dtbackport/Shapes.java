@@ -25,6 +25,16 @@ final class Shapes {
         return min + r.nextInt(max - min + 1);
     }
 
+    /** {@code Direction.Plane.HORIZONTAL}'s order, as 1.12's {@code EnumFacing.Plane.HORIZONTAL.facings()}. */
+    static final EnumFacing[] PLANE = {EnumFacing.NORTH, EnumFacing.EAST, EnumFacing.SOUTH, EnumFacing.WEST};
+
+    /**
+     * World generation's hook into a mangrove's plan: vanilla (Wild Update Backport's static tree) lays out the roots
+     * after drawing the root offset and before the trunk, so a generated mangrove's draws line up with the static
+     * tree's only if the roots are drawn there too. Set around a worldgen plan build, null otherwise.
+     */
+    static final ThreadLocal<java.util.function.BiConsumer<Random, Integer>> ROOTS = new ThreadLocal<java.util.function.BiConsumer<Random, Integer>>();
+
     private static EnumFacing horizontal(Random r) {
         return EnumFacing.HORIZONTALS[r.nextInt(4)];
     }
@@ -51,7 +61,8 @@ final class Shapes {
         if (middle && top != null) {
             p.ends.add(top);
         }
-        EnumFacing dir = horizontal(r);
+        // Direction.Plane.HORIZONTAL.getRandomDirection: north, east, south, west (Trails & Tales Backport's order).
+        EnumFacing dir = PLANE[r.nextInt(4)];
         cherryBranch(p, r, height, o, dir, first, first < trunk - 1);
         if (both) {
             cherryBranch(p, r, height, o, dir.getOpposite(), second, second < trunk - 1);
@@ -100,6 +111,10 @@ final class Shapes {
         Plan p = new Plan();
         int height = (tall ? 4 : 2) + r.nextInt(2) + r.nextInt(tall ? 10 : 5);
         p.rootOffset = tall ? 3 + r.nextInt(5) : 1 + r.nextInt(3);
+        java.util.function.BiConsumer<Random, Integer> roots = ROOTS.get();
+        if (roots != null) {
+            roots.accept(r, p.rootOffset);
+        }
         int maxSteps = tall ? 6 : 4;
         // UpwardsBranchingTrunkPlacer's foliage attachments, in its order (Wild Update Backport's placeTrunk/placeBranch):
         // every branch log, a branch's end and two below it, and one above the trunk's top.
@@ -154,7 +169,7 @@ final class Shapes {
         java.util.Set<BlockPos> tree = new java.util.HashSet<BlockPos>();
         for (BlockPos end : attachments) {
             p.ends.add(end);
-            p.leaves(end, Foliage.randomSpread(r, end, 70, tree, null));
+            p.leaves(end, Foliage.randomSpread(r, end, 70, tree, null, p));
         }
         p.reach();
         return p;
@@ -167,8 +182,9 @@ final class Shapes {
      */
     static Plan azalea(Random r) {
         Plan p = new Plan();
-        EnumFacing dir = horizontal(r);
-        int height = 4 + r.nextInt(3);
+        // 26.3's draws in order: the height (4 + [0, 2] + [0, 0]), then a direction in Direction.Plane.HORIZONTAL's order.
+        int height = 4 + r.nextInt(3) + r.nextInt(1);
+        EnumFacing dir = new EnumFacing[] {EnumFacing.NORTH, EnumFacing.EAST, EnumFacing.SOUTH, EnumFacing.WEST}[r.nextInt(4)];
         int logHeight = height - 1;
         BlockPos cursor = Plan.base();
         BlockPos last = BlockPos.ORIGIN;
@@ -199,7 +215,7 @@ final class Shapes {
         // random_spread_foliage_placer (50 tries) at every attachment, a leaf in four flowering.
         java.util.Set<BlockPos> tree = new java.util.HashSet<BlockPos>();
         for (BlockPos end : new ArrayList<BlockPos>(p.ends)) {
-            p.leaves(end, Foliage.randomSpread(r, end, 50, tree, p.flowering));
+            p.leaves(end, Foliage.randomSpread(r, end, 50, tree, p.flowering, p));
         }
         p.reach();
         return p;
@@ -213,7 +229,7 @@ final class Shapes {
     static Plan paleOak(Random r) {
         Plan p = new Plan();
         int height = 6 + r.nextInt(3) + r.nextInt(2);
-        EnumFacing lean = horizontal(r);
+        EnumFacing lean = PLANE[r.nextInt(4)];
         int leanHeight = height - r.nextInt(4);
         int leanSteps = 2 - r.nextInt(3);
         int tx = 0;

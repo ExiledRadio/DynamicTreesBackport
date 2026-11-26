@@ -45,10 +45,47 @@ final class MangroveRoots {
         return false;
     }
 
+    /** The arms laid out while a generated mangrove's plan was built ({@link #worldgenArms}), for the tree it built. */
+    static List<List<BlockPos>> laidOut;
+    static BlockPos laidOutTrunk;
+
+    /**
+     * Wild Update Backport's {@code simulateRoots} and {@code placeRoot} draws, at the point vanilla makes them: the four
+     * arms north, east, south, west, then a moss draw for every root that would be placed (the block under the trunk
+     * first, then each arm, then its first block), mud aside.
+     */
+    static void worldgenArms(World world, Random random, BlockPos trunk) {
+        List<List<BlockPos>> arms = new ArrayList<List<BlockPos>>();
+        List<BlockPos> order = new ArrayList<BlockPos>();
+        order.add(trunk.down());
+        for (EnumFacing dir : Shapes.PLANE) {
+            BlockPos start = trunk.offset(dir);
+            List<BlockPos> arm = new ArrayList<BlockPos>();
+            if (!simulate(world, random, start, dir, trunk, arm, 0)) {
+                continue;
+            }
+            order.addAll(arm);
+            order.add(start);
+            arm.add(0, start);
+            arms.add(arm);
+        }
+        for (BlockPos p : order) {
+            Block here = world.getBlockState(p).getBlock();
+            if (!is(here, WU, "mud") && !is(here, WU, "muddy_mangrove_roots") && canPlace(world, p)) {
+                random.nextFloat();
+            }
+        }
+        laidOut = arms;
+        laidOutTrunk = trunk;
+    }
+
     /** @param trunk the trunk log the arms leave from, {@code rootOffset} above the trunk's first log */
     static void place(World world, Random random, BlockPos trunk, boolean worldgen) {
         int flags = worldgen ? 2 | 16 : 3;
-        for (List<BlockPos> arm : arms(world, random, trunk)) {
+        List<List<BlockPos>> arms = trunk.equals(laidOutTrunk) && laidOut != null ? laidOut : arms(world, random, trunk);
+        laidOut = null;
+        laidOutTrunk = null;
+        for (List<BlockPos> arm : arms) {
             for (int i = 0; i < arm.size(); i++) {
                 root(world, arm.get(i), radius(1.0F, i, arm.size()), flags);
             }
@@ -98,7 +135,7 @@ final class MangroveRoots {
     /** The four arms, each from the trunk outward (vanilla places the arm, then the block next to the trunk). */
     private static List<List<BlockPos>> arms(World world, Random random, BlockPos trunk) {
         List<List<BlockPos>> out = new ArrayList<List<BlockPos>>();
-        for (EnumFacing dir : EnumFacing.HORIZONTALS) {
+        for (EnumFacing dir : Shapes.PLANE) {
             BlockPos start = trunk.offset(dir);
             List<BlockPos> arm = new ArrayList<BlockPos>();
             if (!simulate(world, random, start, dir, trunk, arm, 0)) {
