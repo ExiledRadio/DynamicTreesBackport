@@ -24,6 +24,120 @@ final class Plan {
     private final Map<BlockPos, List<EnumFacing>> children = new LinkedHashMap<BlockPos, List<EnumFacing>>();
     /** The foliage attachments: where the vanilla placer starts a leaf cluster. Twigs grow from them. */
     final Set<BlockPos> ends = new LinkedHashSet<BlockPos>();
+    /**
+     * The vanilla foliage placer's leaves around each attachment ({@link #ends}), relative to the root: the leaves a
+     * species with {@link VanillaFoliageKit} has. Empty for the others (Dynamic Trees grows their leaves).
+     */
+    final Map<BlockPos, Set<BlockPos>> foliage = new LinkedHashMap<BlockPos, Set<BlockPos>>();
+
+    /** Adds an attachment's leaves (logs win: no leaf where the plan has a log). */
+    void leaves(BlockPos end, Set<BlockPos> leaves) {
+        Set<BlockPos> set = this.foliage.get(end);
+        if (set == null) {
+            set = new LinkedHashSet<BlockPos>();
+            this.foliage.put(end, set);
+        }
+        set.addAll(leaves);
+    }
+
+    /**
+     * Makes every planned leaf live: a Dynamic Trees leaf needs wood within {@link VanillaFoliageKit#REACH} leaves. Where
+     * a vanilla canopy reaches farther from its branch, a thin twig grows into the canopy toward it (as Dynamic Trees'
+     * own wide trees have), hidden among the leaves; a leaf no twig can reach is left out.
+     */
+    void reach() {
+        for (int round = 0; round < 64; round++) {
+            Set<BlockPos> all = allLeaves();
+            Map<BlockPos, Integer> dist = new java.util.HashMap<BlockPos, Integer>();
+            java.util.ArrayDeque<BlockPos> queue = new java.util.ArrayDeque<BlockPos>();
+            for (BlockPos log : this.children.keySet()) {
+                if (log.equals(BlockPos.ORIGIN)) {
+                    continue;
+                }
+                for (EnumFacing f : EnumFacing.VALUES) {
+                    BlockPos n = log.offset(f);
+                    if (all.contains(n) && !dist.containsKey(n)) {
+                        dist.put(n, 1);
+                        queue.add(n);
+                    }
+                }
+            }
+            while (!queue.isEmpty()) {
+                BlockPos p = queue.poll();
+                int d = dist.get(p);
+                for (EnumFacing f : EnumFacing.VALUES) {
+                    BlockPos n = p.offset(f);
+                    if (all.contains(n) && !dist.containsKey(n)) {
+                        dist.put(n, d + 1);
+                        queue.add(n);
+                    }
+                }
+            }
+            // The farthest leaf out of reach, and the twig toward it from the nearest log.
+            BlockPos worst = null;
+            int worstD = 0;
+            for (BlockPos p : all) {
+                Integer d = dist.get(p);
+                int dd = d == null ? 99 : d;
+                if (dd > VanillaFoliageKit.REACH && dd > worstD) {
+                    worst = p;
+                    worstD = dd;
+                }
+            }
+            if (worst == null) {
+                return;
+            }
+            BlockPos from = null;
+            int best = Integer.MAX_VALUE;
+            for (BlockPos log : this.children.keySet()) {
+                if (log.equals(BlockPos.ORIGIN) || log.getY() < 2) {
+                    continue;
+                }
+                int m = manhattan(log, worst);
+                if (m < best) {
+                    best = m;
+                    from = log;
+                }
+            }
+            // Stop the twig two short of the leaf: it then hangs two leaves from wood.
+            BlockPos target = from;
+            int steps = Math.max(0, best - 2);
+            BlockPos cur = from;
+            for (int i = 0; i < steps; i++) {
+                int dx = Integer.signum(worst.getX() - cur.getX());
+                int dy = Integer.signum(worst.getY() - cur.getY());
+                int dz = Integer.signum(worst.getZ() - cur.getZ());
+                // Horizontal first: a twig spreads out under the canopy.
+                cur = dx != 0 && Math.abs(worst.getX() - cur.getX()) >= Math.abs(worst.getZ() - cur.getZ()) ? cur.add(dx, 0, 0)
+                        : dz != 0 ? cur.add(0, 0, dz) : cur.add(0, dy, 0);
+                target = cur;
+            }
+            BlockPos reached = target == null || target.equals(from) ? null : to(from, target, false);
+            if (reached == null || !reached.equals(target)) {
+                // No room for a twig: the leaf goes.
+                for (Set<BlockPos> set : this.foliage.values()) {
+                    set.remove(worst);
+                }
+            }
+            for (Set<BlockPos> set : this.foliage.values()) {
+                set.removeAll(this.children.keySet());
+            }
+        }
+    }
+
+    Set<BlockPos> allLeaves() {
+        Set<BlockPos> all = new LinkedHashSet<BlockPos>();
+        for (Set<BlockPos> set : this.foliage.values()) {
+            all.addAll(set);
+        }
+        all.removeAll(this.children.keySet());
+        return all;
+    }
+
+    private static int manhattan(BlockPos a, BlockPos b) {
+        return Math.abs(a.getX() - b.getX()) + Math.abs(a.getY() - b.getY()) + Math.abs(a.getZ() - b.getZ());
+    }
+
     /** Mangroves: the height above the root where the trunk proper starts and the prop roots leave it. */
     int rootOffset;
 

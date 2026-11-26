@@ -221,9 +221,108 @@ final class BackportSpecies extends Species {
         }
     }
 
+    /** Vanilla-leaf species keep every branch: their leaves are placed, not grown, and a bare tip must not rot. */
+    @Override
+    public float rotChance(World world, BlockPos pos, Random rand, int radius) {
+        return getLeavesProperties().getCellKit() instanceof VanillaFoliageKit ? 0.0F : super.rotChance(world, pos, rand, radius);
+    }
+
+    /** The leaf tufts on a growing tree's tips, by root, to take back once the tip has grown on. */
+    private final Map<Long, java.util.Set<BlockPos>> tufts = new LinkedHashMap<Long, java.util.Set<BlockPos>>(64, 0.75F, true) {
+        @Override
+        protected boolean removeEldestEntry(Map.Entry<Long, java.util.Set<BlockPos>> eldest) {
+            return size() > 256;
+        }
+    };
+
+    /**
+     * The vanilla foliage placer's leaves ({@link Plan#foliage}): all of them on a generated tree; on a growing tree,
+     * those of every branch end it has reached, out from the end as it grows, and a small tuft on each tip still
+     * growing, so a young tree is never bare.
+     */
+    private void vanillaLeaves(World world, BlockPos rootPos, Plan plan, float progress, boolean worldgen) {
+        int flags = worldgen ? 2 : 3;
+        java.util.Set<BlockPos> want = new java.util.LinkedHashSet<BlockPos>();
+        for (Map.Entry<BlockPos, java.util.Set<BlockPos>> e : plan.foliage.entrySet()) {
+            BlockPos end = e.getKey();
+            if (!worldgen && !TreeHelper.isBranch(world.getBlockState(rootPos.add(end)))) {
+                continue;
+            }
+            BlockPos center = end.up();
+            double max = 0;
+            for (BlockPos p : e.getValue()) {
+                max = Math.max(max, Math.sqrt(p.distanceSq(center)));
+            }
+            double limit = worldgen ? Double.MAX_VALUE : 1.5D + max * Math.max(0.35F, progress);
+            for (BlockPos p : e.getValue()) {
+                if (Math.sqrt(p.distanceSq(center)) <= limit) {
+                    want.add(rootPos.add(p));
+                }
+            }
+        }
+        java.util.Set<BlockPos> tuft = new java.util.LinkedHashSet<BlockPos>();
+        if (!worldgen) {
+            for (BlockPos log : plan.logs()) {
+                List<EnumFacing> next = plan.next(log);
+                BlockPos at = rootPos.add(log);
+                if (next == null || next.isEmpty() || !TreeHelper.isBranch(world.getBlockState(at))) {
+                    continue;
+                }
+                boolean growing = false;
+                for (EnumFacing f : next) {
+                    growing |= !TreeHelper.isBranch(world.getBlockState(at.offset(f)));
+                }
+                if (growing) {
+                    // Dynamic Trees grows a branch into a leaf that has leaves around it: each planned next log gets a
+                    // leaf and leaves on every side, and the tip a tuft.
+                    for (EnumFacing f : next) {
+                        BlockPos n = at.offset(f);
+                        tuft.add(n);
+                        for (EnumFacing g : EnumFacing.VALUES) {
+                            if (!n.offset(g).equals(at)) {
+                                tuft.add(n.offset(g));
+                            }
+                        }
+                    }
+                    for (EnumFacing f : new EnumFacing[] {EnumFacing.UP, EnumFacing.NORTH, EnumFacing.SOUTH, EnumFacing.EAST, EnumFacing.WEST}) {
+                        tuft.add(at.offset(f));
+                    }
+                }
+            }
+        }
+        IBlockState leaf = getLeavesProperties().getDynamicLeavesState(VanillaFoliageKit.REACH);
+        java.util.Set<BlockPos> all = new java.util.LinkedHashSet<BlockPos>(want);
+        all.addAll(tuft);
+        for (BlockPos p : all) {
+            IBlockState here = world.getBlockState(p);
+            Block b = here.getBlock();
+            if (b instanceof BlockDynamicLeaves) {
+                continue;
+            }
+            if (b == Blocks.WATER || b == Blocks.FLOWING_WATER) {
+                com.exiledradio.backportcore.waterlog.Waterlogging.placeKeepingWater(world, p, leaf, flags);
+            } else if (b.isAir(here, world, p) || (b.isReplaceable(world, p) && !here.getMaterial().isLiquid())) {
+                world.setBlockState(p, leaf, flags);
+            }
+        }
+        if (!worldgen) {
+            java.util.Set<BlockPos> old = this.tufts.put(rootPos.toLong(), tuft);
+            if (old != null) {
+                for (BlockPos p : old) {
+                    if (!all.contains(p) && world.getBlockState(p).getBlock() instanceof BlockDynamicLeaves) {
+                        world.setBlockToAir(p);
+                    }
+                }
+            }
+        }
+    }
+
     /** What the vanilla tree adds besides logs and leaves: the mangrove's prop roots, flowering azalea leaves. */
     private void extras(World world, BlockPos rootPos, Plan plan, Random random, boolean worldgen, SafeChunkBounds bounds) {
         String family = this.backportFamily.def.family;
+        if (!plan.foliage.isEmpty() && getLeavesProperties().getCellKit() instanceof VanillaFoliageKit) {
+            vanillaLeaves(world, rootPos, plan, worldgen ? 1.0F : progress(world, rootPos, plan), worldgen);
+        }
         if (family.equals("mangrove")) {
             BlockPos trunk = rootPos.up(1 + plan.rootOffset);
             if (TreeHelper.isBranch(world.getBlockState(trunk)) && bounds.inBounds(trunk, true)) {

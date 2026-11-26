@@ -56,8 +56,13 @@ final class Shapes {
         if (both) {
             cherryBranch(p, r, height, o, dir.getOpposite(), second, second < trunk - 1);
         }
-        // CherryFoliagePlacer's radius 4 is the widest crown here: twigs out to three blocks.
-        p.twigs(r, 4, 1, 3);
+        // cherry_foliage_placer around each branch end (one above it), in vanilla's order, then twigs where it reaches
+        // past what Dynamic Trees' leaves can.
+        java.util.Set<BlockPos> tree = new java.util.HashSet<BlockPos>();
+        for (BlockPos end : new java.util.ArrayList<BlockPos>(p.ends)) {
+            p.leaves(end, Foliage.cherry(r, end.up(), tree));
+        }
+        p.reach();
         return p;
     }
 

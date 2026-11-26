@@ -125,7 +125,7 @@ public final class Trees {
 
     static {
         Def cherry = new Def("cherry", TR, "cherry_log",
-                list(new LeavesDef("cherry_leaves", 0, "deciduous", 5)),
+                list(new LeavesDef("cherry_leaves", 0, "vanilla", 5)),
                 list(new SpeciesDef("cherry", Shapes::cherry, 0)),
                 list("cherry_sapling"), Collections.<String>emptyList());
         DEFS.add(cherry);
@@ -224,8 +224,8 @@ public final class Trees {
             }
             for (int i = 0; i < def.leaves.size(); i++) {
                 LeavesDef l = def.leaves.get(i);
-                l.properties = new BackportLeavesProperties(leaves.get(i),
-                        TreeRegistry.findCellKit(new ResourceLocation("dynamictrees", l.cellKit)), l.smother);
+                l.properties = new BackportLeavesProperties(leaves.get(i), l.cellKit.equals("vanilla") ? VanillaFoliageKit.INSTANCE
+                        : TreeRegistry.findCellKit(new ResourceLocation("dynamictrees", l.cellKit)), l.smother);
                 leavesBlock(l.seq);
                 LeavesPaging.getLeavesBlockForSequence(DynamicTreesBackport.MOD_ID, l.seq, l.properties);
             }
