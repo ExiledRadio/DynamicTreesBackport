@@ -261,7 +261,9 @@ final class BackportSpecies extends Species {
             for (BlockPos p : e.getValue()) {
                 max = Math.max(max, Math.sqrt(p.distanceSq(center)));
             }
-            double limit = worldgen ? Double.MAX_VALUE : 1.5D + max * Math.max(0.35F, progress);
+            // Spreading out from the end as the tree grows; whole by nine tenths grown (a tree whose last planned twig
+            // never grows still gets its whole canopy).
+            double limit = worldgen || progress >= 0.9F ? Double.MAX_VALUE : 1.5D + max * Math.max(0.35F, progress / 0.9F);
             for (BlockPos p : e.getValue()) {
                 if (Math.sqrt(p.distanceSq(center)) <= limit) {
                     want.add(rootPos.add(p));
@@ -420,6 +422,23 @@ final class BackportSpecies extends Species {
         int extra = Math.round(MAX_EXTRA * Math.max(0.0F, progress - 0.5F) * 2.0F);
         if (extra <= 0 || trunk.isEmpty()) {
             return;
+        }
+        // Vanilla's hanging limbs (dark oak's logs under the crown's edge) are whole logs: the planned logs below the
+        // crown that are not the trunk.
+        java.util.Set<BlockPos> trunkSet = new java.util.HashSet<BlockPos>(plan.trunk());
+        int crown = 0;
+        for (BlockPos t : plan.trunk()) {
+            crown = Math.max(crown, t.getY());
+        }
+        for (BlockPos log : plan.logs()) {
+            if (!trunkSet.contains(log) && log.getY() < crown) {
+                BlockPos at = rootPos.add(log);
+                IBlockState state = world.getBlockState(at);
+                if (state.getBlock() instanceof com.ferreusveritas.dynamictrees.blocks.BlockBranch
+                        && ((com.ferreusveritas.dynamictrees.blocks.BlockBranch) state.getBlock()).getRadius(state) < 8) {
+                    getFamily().getDynamicBranch().setRadius(world, at, 8, null);
+                }
+            }
         }
         for (int i = 0; i < trunk.size(); i++) {
             BlockPos at = rootPos.add(trunk.get(i));

@@ -101,7 +101,8 @@ final class Plan {
                     from = log;
                 }
             }
-            // Stop the twig two short of the leaf: it then hangs two leaves from wood.
+            // Stop the twig two short of the leaf: it then hangs two leaves from wood. Up first, then across: the twig
+            // climbs into the canopy before it spreads, never running bare beneath it.
             BlockPos target = from;
             int steps = Math.max(0, best - 2);
             BlockPos cur = from;
@@ -109,12 +110,12 @@ final class Plan {
                 int dx = Integer.signum(worst.getX() - cur.getX());
                 int dy = Integer.signum(worst.getY() - cur.getY());
                 int dz = Integer.signum(worst.getZ() - cur.getZ());
-                // Horizontal first: a twig spreads out under the canopy.
-                cur = dx != 0 && Math.abs(worst.getX() - cur.getX()) >= Math.abs(worst.getZ() - cur.getZ()) ? cur.add(dx, 0, 0)
+                cur = dy > 0 ? cur.add(0, 1, 0)
+                        : dx != 0 && Math.abs(worst.getX() - cur.getX()) >= Math.abs(worst.getZ() - cur.getZ()) ? cur.add(dx, 0, 0)
                         : dz != 0 ? cur.add(0, 0, dz) : cur.add(0, dy, 0);
                 target = cur;
             }
-            BlockPos reached = target == null || target.equals(from) ? null : to(from, target, false);
+            BlockPos reached = target == null || target.equals(from) ? null : to(from, target, true);
             if (reached == null || !reached.equals(target)) {
                 // No room for a twig: the leaf goes.
                 for (Set<BlockPos> set : this.foliage.values()) {
