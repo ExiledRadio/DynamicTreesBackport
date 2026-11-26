@@ -461,7 +461,7 @@ final class BackportSpecies extends Species {
                 } else if (TreeHelper.isBranch(world.getBlockState(trunk.up(3)))) {
                     // The roots grow down as the branches grow up, a little ahead of them; they start once the trunk is
                     // three logs past them, as they grow through the leaves there, which a growing tip needs.
-                    MangroveRoots.grow(world, trunk, world.getSeed() ^ rootPos.toLong(), Math.min(1.0F, grown * 1.6F));
+                    MangroveRoots.grow(world, trunk, world.getSeed() ^ rootPos.toLong(), Math.min(1.0F, grown * 1.6F), grown);
                 }
             }
         } else if (family.equals("paleoak")) {

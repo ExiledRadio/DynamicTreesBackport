@@ -99,7 +99,7 @@ final class MangroveRootBlock extends Block implements Waterloggable {
             return true;
         }
         String path = b.getRegistryName() == null ? "" : b.getRegistryName().getPath();
-        if (path.equals("muddy_mangrove_roots") || path.equals("mud")) {
+        if (path.equals("muddy_mangrove_roots") || path.equals("mud") || path.equals("mangrove_roots")) {
             return true;
         }
         // Down into whatever ground it stands on.
