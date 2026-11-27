@@ -252,19 +252,10 @@ public final class Trees {
                 k -> (BlockDynamicLeaves) new BackportLeaves().setDefaultNaming(DynamicTreesBackport.MOD_ID, "leaves" + k));
     }
 
-    /** The add-on's creative tab, made once some backport's tree exists; null without one. */
-    @Nullable
-    static BackportTab tab;
-
     @SubscribeEvent
     public void items(RegistryEvent.Register<Item> event) {
         for (Def def : DEFS) {
             if (def.treeFamily != null) {
-                ItemStack seed = def.treeFamily.getCommonSpecies().getSeedStack(1);
-                if (tab == null) {
-                    tab = new BackportTab(seed);
-                }
-                seed.getItem().setCreativeTab(tab);
                 List<Item> items = new ArrayList<Item>();
                 def.treeFamily.getRegisterableItems(items);
                 event.getRegistry().registerAll(items.toArray(new Item[0]));

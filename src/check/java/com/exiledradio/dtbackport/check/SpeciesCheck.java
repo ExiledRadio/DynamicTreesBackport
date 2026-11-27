@@ -56,7 +56,14 @@ public final class SpeciesCheck {
 
     @net.minecraftforge.fml.common.eventhandler.SubscribeEvent
     public void tick(net.minecraftforge.fml.common.gameevent.TickEvent.ServerTickEvent event) throws Exception {
-        if (event.phase != net.minecraftforge.fml.common.gameevent.TickEvent.Phase.END || this.ticks < 0 || ++this.ticks < 40) {
+        if (event.phase != net.minecraftforge.fml.common.gameevent.TickEvent.Phase.END) {
+            return;
+        }
+        if (this.potionTick >= 0) {
+            potionTick();
+            return;
+        }
+        if (this.ticks < 0 || ++this.ticks < 40) {
             return;
         }
         this.ticks = -1;
@@ -77,6 +84,12 @@ public final class SpeciesCheck {
                 }
                 // <species> <sapling modid:path|-> <soil modid:path> <water depth> <runs>
                 String[] p = line.split("\\s+");
+                if (p[0].equals("potion")) {
+                    // potion <species> <soil>: a seed grown by the Burgeoning potion's pulses, leaves counted by type
+                    i++;
+                    potion(world, p[1], p[2], new BlockPos(30000 + i * 40, 100, 30180));
+                    continue;
+                }
                 if (p[0].equals("seeds")) {
                     // seeds <species> <sapling> <soil> <water depth>
                     i++;
@@ -97,6 +110,10 @@ public final class SpeciesCheck {
             this.fail++;
             t.printStackTrace(this.out);
         } finally {
+            if (!this.potions.isEmpty() && this.potionTick < 0) {
+                this.potionTick = 0;
+                return;
+            }
             this.out.println("DONE pass=" + this.pass + " fail=" + this.fail);
             this.out.close();
             this.dump.close();
@@ -170,10 +187,7 @@ public final class SpeciesCheck {
         Species species = TreeRegistry.findSpecies(new ResourceLocation("dtbackport", name));
         net.minecraft.item.ItemStack seed = species.getSeedStack(1);
         check(name + " has a seed", seed.getItem() instanceof com.ferreusveritas.dynamictrees.items.Seed, seed.getItem().getRegistryName());
-        Object tab = net.minecraftforge.fml.common.ObfuscationReflectionHelper.getPrivateValue(net.minecraft.item.Item.class, seed.getItem(), "field_77701_a");
-        check(name + " seed is in the add-on's creative tab", tab != null
-                && "dtbackport".equals(net.minecraftforge.fml.common.ObfuscationReflectionHelper.getPrivateValue(
-                        net.minecraft.creativetab.CreativeTabs.class, (net.minecraft.creativetab.CreativeTabs) tab, "field_78034_o")), tab);
+        check(name + " seed is in Dynamic Trees' creative tab", com.ferreusveritas.dynamictrees.ModTabs.dynamicTreesTab == net.minecraftforge.fml.common.ObfuscationReflectionHelper.getPrivateValue(net.minecraft.item.Item.class, seed.getItem(), "field_77701_a"), "");
         check(name + " seed has a dirt bucket recipe", net.minecraft.item.crafting.CraftingManager.REGISTRY
                 .containsKey(new ResourceLocation("dtbackport", name + "seed")), name + "seed");
         floor(world, at, soil, water);
@@ -207,6 +221,85 @@ public final class SpeciesCheck {
         s2.getBlock().getDrops(drops, world, at2, s2, 0);
         drops.removeIf(net.minecraft.item.ItemStack::isEmpty);
         check(name + " dynamic sapling drops the seed", drops.size() == 1 && drops.get(0).getItem() == seed.getItem(), drops);
+    }
+
+    /** Trees under the Burgeoning potion: {root, name, last census}. */
+    private final java.util.List<Object[]> potions = new java.util.ArrayList<Object[]>();
+    private int potionTick = -1;
+
+    private void potion(WorldServer world, String name, String soil, BlockPos at) {
+        Species species = TreeRegistry.findSpecies(new ResourceLocation("dtbackport", name));
+        floor(world, at, soil, 0);
+        net.minecraft.item.ItemStack seed = species.getSeedStack(1);
+        ((com.ferreusveritas.dynamictrees.items.Seed) seed.getItem()).doPlanting(world, at, null, seed);
+        IBlockState sap = world.getBlockState(at);
+        ((IGrowable) sap.getBlock()).grow(world, new Random(3), at, sap);
+        BlockPos root = at.down();
+        new com.ferreusveritas.dynamictrees.systems.substances.SubstanceFertilize().setAmount(15).apply(world, root, at);
+        this.potions.add(new Object[] {root, name, ""});
+    }
+
+    /** As the potion's lingering effect: a growth pulse every 24 ticks while the soil has life; three bottles. */
+    private void potionTick() {
+        WorldServer world = DimensionManager.getWorld(0);
+        int t = this.potionTick++;
+        for (Object[] tree : this.potions) {
+            BlockPos root = (BlockPos) tree[0];
+            String name = (String) tree[1];
+            IBlockState rooty = world.getBlockState(root);
+            if (t % 24 == 0 && TreeHelper.isRooty(rooty)) {
+                if (t % 600 == 0 && t > 0 && t <= 1200) {
+                    new com.ferreusveritas.dynamictrees.systems.substances.SubstanceFertilize().setAmount(15).apply(world, root, root.up());
+                }
+                if (rooty.getValue(BlockRooty.LIFE) > 0) {
+                    TreeHelper.growPulse(world, root);
+                }
+            }
+            // Random ticks as a player nearby would give them (no player here): randomTickSpeed 12 over the tree's box.
+            Random rand = world.rand;
+            for (int k = 0; k < 70; k++) {
+                BlockPos p = root.add(rand.nextInt(25) - 12, rand.nextInt(37), rand.nextInt(25) - 12);
+                IBlockState st = world.getBlockState(p);
+                if (st.getBlock().getTickRandomly()) {
+                    st.getBlock().randomTick(world, p, st, rand);
+                }
+            }
+            if (t % 12 == 0) {
+                String now = leafCensus(world, root) + " species " + TreeHelper.getExactSpecies(world, root.up()).getRegistryName();
+                if (!now.equals(tree[2])) {
+                    this.out.println("  " + name + " tick " + t + " life " + (TreeHelper.isRooty(rooty) ? rooty.getValue(BlockRooty.LIFE) : -1) + ": " + now);
+                    this.out.flush();
+                    tree[2] = now;
+                }
+            }
+        }
+        if (t >= 2400) {
+            this.potionTick = -2;
+            for (Object[] tree : this.potions) {
+                String last = (String) tree[2];
+                String name = (String) tree[1];
+                int kinds = last.split("=").length - 1;
+                check(name + " potion-grown tree keeps its leaves", name.equals("azalea") ? !last.contains("cherry") : kinds == 1, last);
+            }
+            this.out.println("DONE pass=" + this.pass + " fail=" + this.fail);
+            this.out.close();
+            this.dump.close();
+            FMLCommonHandler.instance().getMinecraftServerInstance().initiateShutdown();
+        }
+    }
+
+    private static String leafCensus(WorldServer world, BlockPos root) {
+        java.util.Map<String, Integer> n = new java.util.TreeMap<String, Integer>();
+        for (BlockPos p : BlockPos.getAllInBox(root.add(-12, 0, -12), root.add(12, 36, 12))) {
+            IBlockState s = world.getBlockState(p);
+            if (s.getBlock() instanceof com.ferreusveritas.dynamictrees.blocks.BlockDynamicLeaves) {
+                IBlockState prim = ((com.ferreusveritas.dynamictrees.blocks.BlockDynamicLeaves) s.getBlock()).getProperties(s).getPrimitiveLeaves();
+                String k = s.getBlock().getRegistryName().getPath() + "/t" + s.getValue(com.ferreusveritas.dynamictrees.blocks.BlockDynamicLeaves.TREE)
+                        + "=" + prim.getBlock().getRegistryName().getPath();
+                n.merge(k, 1, Integer::sum);
+            }
+        }
+        return n.toString();
     }
 
     private void generated(WorldServer world, String name, String soil, int water, BlockPos at, int run) {

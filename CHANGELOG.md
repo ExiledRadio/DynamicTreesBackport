@@ -3,7 +3,6 @@
 *   Seeds for every tree (cherry, mangrove, azalea, poplar, pale oak acorn), Dynamic Trees' dirt bucket trades.
 *   A placed backport sapling becomes Dynamic Trees' sapling of its tree at once (not under water); one pale oak
     sapling grows the thick tree.
-*   A creative tab of its own, with the seeds.
 
 # 1.0.0
 
