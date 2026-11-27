@@ -37,6 +37,8 @@ import net.minecraftforge.fml.relauncher.SideOnly;
 final class MangroveRootBlock extends Block implements Waterloggable {
 
     static final PropertyInteger RADIUS = PropertyInteger.create("radius", 1, 8);
+    /** The first block of an arm, beside the trunk log it grows from: the only one that joins the tree. */
+    static final PropertyBool ORIGIN = PropertyBool.create("origin");
     private static final PropertyBool[] SIDES = new PropertyBool[6];
 
     static {
@@ -53,7 +55,7 @@ final class MangroveRootBlock extends Block implements Waterloggable {
         setResistance(0.7F * 5.0F / 3.0F);
         setSoundType(SoundType.WOOD);
         setHarvestLevel("axe", 0);
-        IBlockState s = this.blockState.getBaseState().withProperty(RADIUS, 1);
+        IBlockState s = this.blockState.getBaseState().withProperty(RADIUS, 1).withProperty(ORIGIN, false);
         for (PropertyBool p : SIDES) {
             s = s.withProperty(p, false);
         }
@@ -62,20 +64,25 @@ final class MangroveRootBlock extends Block implements Waterloggable {
 
     @Override
     protected BlockStateContainer createBlockState() {
-        IProperty<?>[] props = new IProperty<?>[7];
+        IProperty<?>[] props = new IProperty<?>[8];
         props[0] = RADIUS;
         System.arraycopy(SIDES, 0, props, 1, 6);
+        props[7] = ORIGIN;
         return new BlockStateContainer(this, props);
     }
 
     @Override
     public IBlockState getStateFromMeta(int meta) {
-        return getDefaultState().withProperty(RADIUS, (meta & 7) + 1);
+        return getDefaultState().withProperty(RADIUS, (meta & 7) + 1).withProperty(ORIGIN, (meta & 8) != 0);
     }
 
     @Override
     public int getMetaFromState(IBlockState state) {
-        return state.getValue(RADIUS) - 1;
+        return state.getValue(RADIUS) - 1 | (state.getValue(ORIGIN) ? 8 : 0);
+    }
+
+    static boolean origin(IBlockState state) {
+        return state.getValue(ORIGIN);
     }
 
     static int radius(IBlockState state) {
@@ -87,16 +94,20 @@ final class MangroveRootBlock extends Block implements Waterloggable {
     @SuppressWarnings("deprecation")
     public IBlockState getActualState(IBlockState state, IBlockAccess world, BlockPos pos) {
         for (EnumFacing f : EnumFacing.VALUES) {
-            state = state.withProperty(SIDES[f.getIndex()], joins(world, pos.offset(f), f));
+            state = state.withProperty(SIDES[f.getIndex()], joins(state, world, pos.offset(f), f));
         }
         return state;
     }
 
-    private boolean joins(IBlockAccess world, BlockPos at, EnumFacing side) {
+    private boolean joins(IBlockState state, IBlockAccess world, BlockPos at, EnumFacing side) {
         IBlockState s = world.getBlockState(at);
         Block b = s.getBlock();
-        if (b == this || b instanceof BlockBranch) {
+        if (b == this) {
             return true;
+        }
+        // The tree only where the arm leaves its trunk: a root passing the trunk lower down stays apart from it.
+        if (b instanceof BlockBranch) {
+            return state.getValue(ORIGIN) && side.getAxis() != EnumFacing.Axis.Y;
         }
         String path = b.getRegistryName() == null ? "" : b.getRegistryName().getPath();
         if (path.equals("muddy_mangrove_roots") || path.equals("mud") || path.equals("mangrove_roots")) {

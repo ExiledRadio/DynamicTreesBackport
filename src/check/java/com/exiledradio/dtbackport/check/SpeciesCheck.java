@@ -89,15 +89,21 @@ public final class SpeciesCheck {
                     // survey <x> <z> <radius>: the generated pale oaks in an area (a generated biome): trees, their size,
                     // stubs, and trunks closer than 4 blocks.
                     if (p[1].equals("find")) {
-                        // survey find <radius>: around the nearest pale garden
-                        net.minecraft.world.biome.Biome pale = ForgeRegistries.BIOMES.getValue(new ResourceLocation("trickytrialsbackport", "pale_garden"));
+                        // survey find <radius> [biome]: around the nearest pale garden (or the biome named)
+                        String id = p.length > 3 ? p[3] : "trickytrialsbackport:pale_garden";
+                        net.minecraft.world.biome.Biome pale = ForgeRegistries.BIOMES.getValue(new ResourceLocation(id));
                         BlockPos found = null;
                         for (int range = 512; found == null && range <= 8192; range *= 2) {
-                            found = world.getBiomeProvider().findBiomePosition(0, 0, range, java.util.Collections.singletonList(pale), new Random(1));
+                            found = world.getBiomeProvider().findBiomePosition(p.length > 5 ? Integer.parseInt(p[4]) : 0, p.length > 5 ? Integer.parseInt(p[5]) : 0, range, java.util.Collections.singletonList(pale), new Random(1));
                         }
-                        this.out.println("  pale garden at " + found);
+                        this.out.println("  " + id + " at " + found);
                         if (found != null) {
-                            survey(world, found.getX(), found.getZ(), Integer.parseInt(p[2]));
+                            spacing(world, found.getX(), found.getZ(), Integer.parseInt(p[2]), pale);
+                            if (id.endsWith("pale_garden")) {
+                                survey(world, found.getX(), found.getZ(), Integer.parseInt(p[2]));
+                            }
+                        } else {
+                            check("survey finds " + id, false, "none within 8192");
                         }
                         continue;
                     }
@@ -336,6 +342,69 @@ public final class SpeciesCheck {
     }
 
     /** As the potion's lingering effect: a growth pulse every 24 ticks while the soil has life; three bottles. */
+    /**
+     * Every dynamic tree generated in the biome within r of (x0, z0): how many, by species, trees per 32x32, and the
+     * distance from each to its nearest neighbor (Dynamic Trees' spacing).
+     */
+    private void spacing(WorldServer world, int x0, int z0, int r, net.minecraft.world.biome.Biome biome) {
+        for (int cx = (x0 - r) >> 4; cx <= (x0 + r) >> 4; cx++) {
+            for (int cz = (z0 - r) >> 4; cz <= (z0 + r) >> 4; cz++) {
+                world.getChunk(cx, cz);
+                world.getChunk(cx + 1, cz);
+                world.getChunk(cx, cz + 1);
+                world.getChunk(cx + 1, cz + 1);
+            }
+        }
+        List<BlockPos> roots = new java.util.ArrayList<BlockPos>();
+        java.util.Map<String, Integer> kinds = new java.util.TreeMap<String, Integer>();
+        int columns = 0;
+        for (int x = x0 - r; x <= x0 + r; x++) {
+            for (int z = z0 - r; z <= z0 + r; z++) {
+                if (world.getBiome(new BlockPos(x, 64, z)) != biome) {
+                    continue;
+                }
+                columns++;
+                for (int y = 30; y < 160; y++) {
+                    BlockPos q = new BlockPos(x, y, z);
+                    Block here = world.getBlockState(q).getBlock();
+                    String hp = here.getRegistryName() == null ? "" : here.getRegistryName().getPath();
+                    if (hp.endsWith("_log") || hp.equals("brown_mushroom") || hp.contains("shrub") || hp.contains("leaf_litter")) {
+                        kinds.merge("static " + here.getRegistryName(), 1, Integer::sum);
+                    }
+                    if (TreeHelper.isRooty(world.getBlockState(q)) && TreeHelper.isBranch(world.getBlockState(q.up()))) {
+                        roots.add(q);
+                        Block b = world.getBlockState(q.up()).getBlock();
+                        kinds.merge(b.getRegistryName() == null ? "?" : b.getRegistryName().toString(), 1, Integer::sum);
+                    }
+                }
+            }
+        }
+        List<Double> nearest = new java.util.ArrayList<Double>();
+        for (BlockPos a : roots) {
+            double best = Double.MAX_VALUE;
+            for (BlockPos b : roots) {
+                if (a != b) {
+                    best = Math.min(best, Math.sqrt(Math.pow(a.getX() - b.getX(), 2) + Math.pow(a.getZ() - b.getZ(), 2)));
+                }
+            }
+            if (best < Double.MAX_VALUE) {
+                nearest.add(best);
+            }
+        }
+        java.util.Collections.sort(nearest);
+        double mean = 0;
+        for (double d : nearest) {
+            mean += d;
+        }
+        mean = nearest.isEmpty() ? 0 : mean / nearest.size();
+        String dist = nearest.isEmpty() ? "-" : String.format("min %.1f, 10%% %.1f, median %.1f, mean %.1f, 90%% %.1f", nearest.get(0),
+                nearest.get(nearest.size() / 10), nearest.get(nearest.size() / 2), mean, nearest.get(nearest.size() * 9 / 10));
+        double per = columns == 0 ? 0 : roots.size() * 1024.0 / columns;
+        this.out.println(String.format("  spacing %s: %d trees in %d columns (%.1f per 32x32), nearest neighbor %s; %s",
+                biome.getRegistryName(), roots.size(), columns, per, dist, kinds));
+        check("spacing " + biome.getRegistryName() + ": dynamic trees generated", roots.size() > 0, roots.size());
+    }
+
     private void survey(WorldServer world, int x0, int z0, int r) {
         for (int cx = (x0 - r) >> 4; cx <= (x0 + r) >> 4; cx++) {
             for (int cz = (z0 - r) >> 4; cz <= (z0 + r) >> 4; cz++) {

@@ -9,5 +9,36 @@
 			"multipass": true,
 			"chance": 1.0
 		}
+	},
+	{
+		"__comment": "Trails and Tales Backport's cherry grove, spaced as the pale garden: wide circles, filled in by multipass, so trees about ten blocks apart with meadow between",
+		"select": { "name": "trailsandtalesbackport:cherry_grove" },
+		"apply": {
+			"cancelvanilla": true,
+			"species": "dtbackport:cherry",
+			"density": { "math": { "div": ["noise", 3.0] } },
+			"multipass": true,
+			"chance": 1.0
+		}
+	},
+	{
+		"__comment": "Wild Update Backport's mangrove swamp: 85% tall (vanilla's mangrove_vegetation), closer than a grove as a swamp's canopy is, density 0.3-0.8, so trees 4-12 blocks apart; in water up to two deep",
+		"select": { "name": "wildupdatebackport:mangrove_swamp" },
+		"apply": {
+			"cancelvanilla": true,
+			"species": { "random": { "dtbackport:tallmangrove": 85, "dtbackport:mangrove": 15 } },
+			"density": [0.5, 0.3],
+			"chance": 1.0
+		}
+	},
+	{
+		"__comment": "Game Drops Backport's dappled forest: the three poplars and spruce in trees_dappled_forest's weights (its fallen trees stay Game Drops'), a forest with clearings, density 0.2-0.7, so trees 5-14 blocks apart",
+		"select": { "name": "gamedropsbackport:dappled_forest" },
+		"apply": {
+			"cancelvanilla": true,
+			"species": { "random": { "dtbackport:redpoplar": 200, "dtbackport:orangepoplar": 240, "dtbackport:yellowpoplar": 90, "dynamictrees:spruce": 27 } },
+			"density": [0.5, 0.2],
+			"chance": 1.0
+		}
 	}
 ]

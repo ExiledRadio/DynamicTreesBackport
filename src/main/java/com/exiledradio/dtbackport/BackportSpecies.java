@@ -229,6 +229,39 @@ final class BackportSpecies extends Species {
         return out;
     }
 
+    // --- Dynamic Trees' worldgen in water ----------------------------------------------------------------
+
+    /**
+     * Dynamic Trees' worldgen finds the ground at a water's surface. A mangrove stands on the floor under it, up to two
+     * deep as the swamp's trees grow (vanilla's surface_water_depth_filter): the floor, or null where the water is
+     * deeper; any other tree keeps the spot.
+     */
+    @Nullable
+    private BlockPos floorUnderWater(World world, BlockPos pos) {
+        if (!this.backportFamily.def.throughWater || !water(world, pos)) {
+            return pos;
+        }
+        BlockPos p = pos;
+        int depth = 0;
+        while (water(world, p) && depth <= 2) {
+            p = p.down();
+            depth++;
+        }
+        return water(world, p) ? null : p;
+    }
+
+    @Override
+    public boolean isAcceptableSoilForWorldgen(World world, BlockPos pos, IBlockState soil) {
+        BlockPos floor = floorUnderWater(world, pos);
+        return floor != null && super.isAcceptableSoilForWorldgen(world, floor, floor == pos ? soil : world.getBlockState(floor));
+    }
+
+    @Override
+    public boolean generate(World world, BlockPos rootPos, Biome biome, Random random, int radius, SafeChunkBounds bounds) {
+        BlockPos floor = floorUnderWater(world, rootPos);
+        return floor != null && super.generate(world, floor, biome, random, radius, bounds);
+    }
+
     // --- soil and seed ------------------------------------------------------------------------------
 
     @Override
@@ -769,6 +802,7 @@ final class BackportSpecies extends Species {
             }
         }
         if (family.equals("mangrove")) {
+            wholeTrunk(world, rootPos, plan, worldgen ? 1.0F : grown, worldgen ? 2 : 3);
             BlockPos trunk = rootPos.up(1 + plan.rootOffset);
             if (TreeHelper.isBranch(world.getBlockState(trunk)) && bounds.inBounds(trunk, true)) {
                 if (worldgen) {
@@ -863,6 +897,27 @@ final class BackportSpecies extends Species {
             if (here.getRadius(state) < want) {
                 // The block that is there grows (the creaking heart stays the heart).
                 here.setRadius(world, at, want, null);
+            }
+        }
+    }
+
+    /**
+     * Vanilla's mangrove trunk is whole logs: through its raised roots and two logs above them, the trunk fills out as
+     * the tree grows, to a whole log when grown, so the roots stand around wood, not around a thin pole. It never makes
+     * a branch thinner; a waterlogged log keeps its water.
+     */
+    private void wholeTrunk(World world, BlockPos rootPos, Plan plan, float grown, int flags) {
+        int want = Math.max(1, Math.min(8, Math.round(1.0F + 7.0F * grown)));
+        int top = 1 + plan.rootOffset + 2;
+        for (BlockPos t : plan.trunk()) {
+            if (t.getY() > top) {
+                break;
+            }
+            BlockPos at = rootPos.add(t);
+            IBlockState state = world.getBlockState(at);
+            if (state.getBlock() instanceof com.ferreusveritas.dynamictrees.blocks.BlockBranch
+                    && ((com.ferreusveritas.dynamictrees.blocks.BlockBranch) state.getBlock()).getRadius(state) < want) {
+                branchKeepingWater(world, at, want, flags);
             }
         }
     }

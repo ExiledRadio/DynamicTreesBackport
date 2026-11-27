@@ -44,7 +44,8 @@ final class Branches {
         protected int getSideConnectionRadius(net.minecraft.world.IBlockAccess world, BlockPos pos, int radius, EnumFacing side) {
             net.minecraft.block.state.IBlockState s = world.getBlockState(pos.offset(side));
             if (MangroveRoots.block != null && s.getBlock() == MangroveRoots.block) {
-                return Math.min(radius, MangroveRootBlock.radius(s));
+                // Only the arm that leaves this log: a root passing the trunk lower down is not joined to it.
+                return MangroveRootBlock.origin(s) && side.getAxis() != EnumFacing.Axis.Y ? Math.min(radius, MangroveRootBlock.radius(s)) : 0;
             }
             return super.getSideConnectionRadius(world, pos, radius, side);
         }

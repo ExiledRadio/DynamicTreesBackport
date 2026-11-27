@@ -93,7 +93,7 @@ final class MangroveRoots {
         laidOutTrunk = null;
         for (List<BlockPos> arm : arms) {
             for (int i = 0; i < arm.size(); i++) {
-                root(world, arm.get(i), FULL, flags);
+                root(world, arm.get(i), FULL, flags, false, i == 0);
             }
         }
         // The static tree's moss carpets, once every root is in (a root under another gets none).
@@ -136,7 +136,7 @@ final class MangroveRoots {
             for (int i = 0; i < n; i++) {
                 BlockPos p = arm.get(i);
                 boolean mossy = moss.nextFloat() < 0.5F;
-                if (root(world, p, Math.min(cap, radius(thickness, i, arm.size())), 3, true) && mossy) {
+                if (root(world, p, Math.min(cap, radius(thickness, i, arm.size())), 3, true, i == 0) && mossy) {
                     moss(world, p, 3);
                 }
             }
@@ -239,7 +239,7 @@ final class MangroveRoots {
      */
     /** @return true if this made a whole root (a moss carpet may go on it) */
     private static boolean root(World world, BlockPos pos, int radius, int flags) {
-        return root(world, pos, radius, flags, false);
+        return root(world, pos, radius, flags, false, false);
     }
 
     /** A root block already there: growing, whole, or muddy where it reached mud. */
@@ -251,7 +251,7 @@ final class MangroveRoots {
      * @param gradual a growing tree's root: a new one starts thin and an old one thickens one step a pulse, a whole
      *                block only once it is nearly one (worldgen places them at their size)
      */
-    private static boolean root(World world, BlockPos pos, int radius, int flags, boolean gradual) {
+    private static boolean root(World world, BlockPos pos, int radius, int flags, boolean gradual, boolean origin) {
         IBlockState state = world.getBlockState(pos);
         Block here = state.getBlock();
         if (is(here, WU, "mud") || is(here, WU, "muddy_mangrove_roots")) {
@@ -272,7 +272,8 @@ final class MangroveRoots {
         }
         Block whole = Trees.block(WU, "mangrove_roots");
         boolean full = radius >= FULL && whole != null;
-        IBlockState root = full ? whole.getDefaultState() : block.getDefaultState().withProperty(MangroveRootBlock.RADIUS, radius);
+        IBlockState root = full ? whole.getDefaultState() : block.getDefaultState().withProperty(MangroveRootBlock.RADIUS, radius)
+                .withProperty(MangroveRootBlock.ORIGIN, origin || here == block && MangroveRootBlock.origin(state));
         if (Waterlogging.hasWater(world, pos) || here == Blocks.WATER || here == Blocks.FLOWING_WATER) {
             Waterlogging.placeWithWater(world, pos, root, flags);
         } else {
