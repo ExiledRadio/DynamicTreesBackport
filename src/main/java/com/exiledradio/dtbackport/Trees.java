@@ -407,6 +407,16 @@ public final class Trees {
         }
     }
 
+    /**
+     * Dynamic Trees' biome table for the backports' biomes it grows itself ({@code assets/dtbackport/worldgen/default.json}):
+     * the pale garden, placed and spaced as Dynamic Trees' roofed forests.
+     */
+    @SubscribeEvent
+    public void biomeTable(com.ferreusveritas.dynamictrees.api.WorldGenRegistry.BiomeDataBasePopulatorRegistryEvent event) {
+        event.register(new com.ferreusveritas.dynamictrees.worldgen.BiomeDataBasePopulatorJson(
+                new ResourceLocation(DynamicTreesBackport.MOD_ID, "worldgen/default.json")));
+    }
+
     /** Mangrove: 85% tall, as the swamp's {@code mangrove_vegetation}; poplar: one of the three colors. */
     static int speciesIndex(Def def, Random random) {
         if (def.family.equals("mangrove")) {

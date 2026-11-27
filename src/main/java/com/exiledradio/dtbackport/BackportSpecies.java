@@ -261,12 +261,55 @@ final class BackportSpecies extends Species {
                         world.getBlockState(pos).getBlock().isReplaceable(world, pos), isClearOfNearbyBranches(world, pos, dir.getOpposite()),
                         world.getBlockState(pos));
             }
-            if (world.getBlockState(pos).getBlock().isReplaceable(world, pos) && isClearOfNearbyBranches(world, pos, dir.getOpposite())) {
+            if (placeable(world, pos) && isClearOfNearbyBranches(world, pos, dir.getOpposite())) {
                 ((BackportSpecies) species).branchKeepingWater(world, pos, (int) species.getFamily().getPrimaryThickness(), 2);
                 return false;
             }
             return true;
         }
+    }
+
+    /**
+     * Where a generated tree's wood may go: what a tree grows through, leaves included, any tree's (vanilla's trees
+     * replace leaves: {@code TreeFeature.validTreePos}). In a crowded pale garden or grove a neighbor's canopy otherwise
+     * stopped a tree's limbs, leaving a bare trunk.
+     */
+    static boolean placeable(World world, BlockPos pos) {
+        IBlockState s = world.getBlockState(pos);
+        Block b = s.getBlock();
+        // What vanilla trees grow through (pale moss and its carpet, hanging moss, leaf litter, flowers, grass, vines)
+        // never stops a tree.
+        if (b.isReplaceable(world, pos) || s.getMaterial() == Material.LEAVES || b instanceof BlockDynamicLeaves
+                || b instanceof net.minecraft.block.BlockLeaves || b == MangroveRoots.block || Canopy.replaceableByTrees(world, pos, s)) {
+            return true;
+        }
+        // 1.19's #mangrove_logs_can_grow_through: a neighbor mangrove's arching roots, propagules and moss.
+        ResourceLocation id = b.getRegistryName();
+        if (id == null) {
+            return false;
+        }
+        String path = id.getPath();
+        return path.equals("mangrove_roots") || path.equals("muddy_mangrove_roots") || path.equals("mangrove_propagule")
+                || path.equals("moss_carpet");
+    }
+
+    /** Every trunk log can go in: placeable, and beside no other tree's branch. */
+    private static boolean trunkHasRoom(World world, BlockPos rootPos, Plan plan, SafeChunkBounds bounds) {
+        for (BlockPos t : plan.trunk()) {
+            BlockPos at = rootPos.add(t);
+            if (!bounds.inBounds(at, true)) {
+                continue;
+            }
+            if (!placeable(world, at) && !water(world, at)) {
+                return false;
+            }
+            for (EnumFacing f : EnumFacing.VALUES) {
+                if (TreeHelper.isBranch(world.getBlockState(at.offset(f)))) {
+                    return false;
+                }
+            }
+        }
+        return true;
     }
 
     /** The plan's branches as they are, from the root up; a branch stops where its block is taken or out of bounds. */
@@ -301,7 +344,7 @@ final class BackportSpecies extends Species {
             BlockPos child = node.offset(f);
             BlockPos at = rootPos.add(child);
             IBlockState here = world.getBlockState(at);
-            if (!bounds.inBounds(at, true) || !(here.getBlock().isReplaceable(world, at) || TreeHelper.isBranch(here))) {
+            if (!bounds.inBounds(at, true) || !(placeable(world, at) || TreeHelper.isBranch(here))) {
                 continue;
             }
             int radius = Math.max(1, Math.min(8, 1 + (int) Math.round(Math.sqrt(carried.get(child)))));
@@ -321,6 +364,11 @@ final class BackportSpecies extends Species {
                 plan = buildPlan(random);
             } finally {
                 Shapes.ROOTS.remove();
+            }
+            // No room for the trunk (a neighbor's limb across its way, which a tree may not touch): no tree here, not a
+            // stump. The spot counts as grown, so no static tree goes in its place either.
+            if (!trunkHasRoom(world, rootPos, plan, bounds)) {
+                return true;
             }
             IBlockState before = world.getBlockState(rootPos.up());
             IBlockState soil = world.getBlockState(rootPos);
@@ -611,7 +659,10 @@ final class BackportSpecies extends Species {
         // grown, so a young tree's limbs are never in the way.
         List<BlockPos> trunk = plan.trunk();
         int straight = 1;
-        while (straight < trunk.size() && trunk.get(straight).equals(trunk.get(straight - 1).up())) {
+        // The straight trunk as it stands, not as planned: a crowded tree's trunk can end short, and thickening it to its
+        // top left a bare stump.
+        while (straight < trunk.size() && trunk.get(straight).equals(trunk.get(straight - 1).up())
+                && TreeHelper.isBranch(world.getBlockState(rootPos.add(trunk.get(straight))))) {
             straight++;
         }
         trunk = trunk.subList(0, Math.max(0, straight - 2));

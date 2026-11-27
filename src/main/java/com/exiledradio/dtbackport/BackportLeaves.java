@@ -15,7 +15,18 @@ final class BackportLeaves extends BlockDynamicLeaves {
     /** Vanilla-shaped leaves never spread: this mod places each one where the vanilla foliage placer would. */
     @Override
     public boolean isLocationSuitableForNewLeaves(World world, com.ferreusveritas.dynamictrees.api.treedata.ILeavesProperties properties, BlockPos pos) {
-        return !(properties.getCellKit() instanceof VanillaFoliageKit) && super.isLocationSuitableForNewLeaves(world, properties, pos);
+        if (properties.getCellKit() instanceof VanillaFoliageKit) {
+            return false;
+        }
+        if (super.isLocationSuitableForNewLeaves(world, properties, pos)) {
+            return true;
+        }
+        // Dynamic Trees grows a leaf only into air: under a pale garden's canopy its hanging moss and moss carpets (and
+        // any plant vanilla trees grow through) stopped the leaves, and with them the branches. They give way here.
+        IBlockState here = world.getBlockState(pos);
+        IBlockState below = world.getBlockState(pos.down());
+        return !world.isAirBlock(pos) && Canopy.replaceableByTrees(world, pos, here) && here.getMaterial() != net.minecraft.block.material.Material.LEAVES
+                && !(below.getBlock() instanceof net.minecraft.block.BlockLiquid) && hasAdequateLight(here, world, properties, pos);
     }
 
     /**

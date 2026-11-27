@@ -85,6 +85,19 @@ public final class SpeciesCheck {
                 }
                 // <species> <sapling modid:path|-> <soil modid:path> <water depth> <runs>
                 String[] p = line.split("\\s+");
+                if (p[0].equals("survey")) {
+                    // survey <x> <z> <radius>: the generated pale oaks in an area (a generated biome): trees, their size,
+                    // stubs, and trunks closer than 4 blocks.
+                    survey(world, Integer.parseInt(p[1]), Integer.parseInt(p[2]), Integer.parseInt(p[3]));
+                    continue;
+                }
+                if (p[0].equals("grove")) {
+                    // grove <species> <soil> <spacing>: a 5x5 grove generated tree by tree, as a dense biome does;
+                    // each tree's height and branches, and how many end in a bare trunk stub.
+                    i++;
+                    grove(world, p[1], p[2], Integer.parseInt(p[3]), new BlockPos(30000 + i * 60, 100, 30300));
+                    continue;
+                }
                 if (p[0].equals("creaking")) {
                     // creaking: a creaking pale oak with its heart; at night with a player near, its creaking (ticked)
                     i++;
@@ -303,6 +316,136 @@ public final class SpeciesCheck {
     }
 
     /** As the potion's lingering effect: a growth pulse every 24 ticks while the soil has life; three bottles. */
+    private void survey(WorldServer world, int x0, int z0, int r) {
+        for (int cx = (x0 - r) >> 4; cx <= (x0 + r) >> 4; cx++) {
+            for (int cz = (z0 - r) >> 4; cz <= (z0 + r) >> 4; cz++) {
+                world.getChunk(cx, cz);
+                world.getChunk(cx + 1, cz);
+                world.getChunk(cx, cz + 1);
+                world.getChunk(cx + 1, cz + 1);
+            }
+        }
+        List<BlockPos> roots = new java.util.ArrayList<BlockPos>();
+        for (int x = x0 - r; x <= x0 + r; x++) {
+            for (int z = z0 - r; z <= z0 + r; z++) {
+                for (int y = 40; y < 140; y++) {
+                    BlockPos p = new BlockPos(x, y, z);
+                    IBlockState s = world.getBlockState(p);
+                    if (TreeHelper.isRooty(s)) {
+                        IBlockState up = world.getBlockState(p.up());
+                        String path = up.getBlock().getRegistryName() == null ? "" : up.getBlock().getRegistryName().getPath();
+                        if (path.startsWith("paleoakbranch") || path.startsWith("creakingheart")) {
+                            roots.add(p);
+                        }
+                    }
+                }
+            }
+        }
+        int stubs = 0;
+        int close = 0;
+        int hearts = 0;
+        java.util.Map<Integer, Integer> tops = new java.util.TreeMap<Integer, Integer>();
+        for (BlockPos root : roots) {
+            BlockPos up = root.up();
+            while (TreeHelper.isBranch(world.getBlockState(up.up()))) {
+                up = up.up();
+            }
+            int top = up.getY() - root.getY();
+            tops.merge(top, 1, Integer::sum);
+            int around = 0;
+            for (net.minecraft.util.EnumFacing f : net.minecraft.util.EnumFacing.HORIZONTALS) {
+                around += TreeHelper.isBranch(world.getBlockState(up.offset(f))) ? 1 : 0;
+            }
+            IBlockState ts = world.getBlockState(up);
+            if (around == 0 && TreeHelper.getTreePart(ts).getRadius(ts) >= 6) {
+                stubs++;
+            }
+            for (BlockPos o : roots) {
+                if (o != root && Math.abs(o.getX() - root.getX()) + Math.abs(o.getZ() - root.getZ()) < 4) {
+                    close++;
+                }
+            }
+            for (BlockPos p : BlockPos.getAllInBox(root, root.up(12))) {
+                if (world.getBlockState(p).getBlock().getRegistryName().getPath().startsWith("creakingheart")) {
+                    hearts++;
+                }
+            }
+        }
+        this.out.println("  survey " + x0 + "," + z0 + " r" + r + ": " + roots.size() + " pale oaks, trunk heights " + tops + ", hearts " + hearts
+                + ", trunks closer than 4 (pairs) " + close / 2);
+        check("survey " + x0 + "," + z0 + ": pale oaks generated", roots.size() > 0, roots.size());
+        check("survey " + x0 + "," + z0 + ": no trunk ends as a thick stub", stubs == 0, stubs + " of " + roots.size());
+    }
+
+    private void grove(WorldServer world, String name, String soil, int spacing, BlockPos at) {
+        // A floor wide enough for the grove.
+        for (int cx = -5; cx <= 5; cx++) {
+            for (int cz = -5; cz <= 5; cz++) {
+                world.getChunk((at.getX() >> 4) + cx, (at.getZ() >> 4) + cz);
+            }
+        }
+        IBlockState soilState = block(soil).getDefaultState();
+        int half = spacing * 2 + 10;
+        for (BlockPos p : BlockPos.getAllInBoxMutable(at.add(-half, -2, -half), at.add(half, 30, half))) {
+            int dy = p.getY() - at.getY();
+            world.setBlockState(p, dy < -1 ? Blocks.STONE.getDefaultState() : dy == -1 ? soilState : Blocks.AIR.getDefaultState(), 2);
+        }
+        Random rand = new Random(name.hashCode());
+        int stubs = 0;
+        int trees = 0;
+        StringBuilder sb = new StringBuilder();
+        for (int gx = -2; gx <= 2; gx++) {
+            for (int gz = -2; gz <= 2; gz++) {
+                BlockPos t = at.add(gx * spacing + rand.nextInt(3) - 1, 0, gz * spacing + rand.nextInt(3) - 1);
+                if (!DynamicTrees.grow(world, t, rand, "dtbackport:" + name)) {
+                    sb.append(" x");
+                    continue;
+                }
+                trees++;
+                // This tree's own branches: those connected to its trunk.
+                java.util.Set<BlockPos> mine = new java.util.HashSet<BlockPos>();
+                java.util.ArrayDeque<BlockPos> q = new java.util.ArrayDeque<BlockPos>();
+                q.add(t);
+                while (!q.isEmpty()) {
+                    BlockPos b = q.poll();
+                    if (!mine.add(b)) {
+                        continue;
+                    }
+                    for (net.minecraft.util.EnumFacing f : net.minecraft.util.EnumFacing.VALUES) {
+                        BlockPos n = b.offset(f);
+                        if (!mine.contains(n) && n.getY() >= t.getY() && TreeHelper.isBranch(world.getBlockState(n))) {
+                            q.add(n);
+                        }
+                    }
+                }
+                mine.remove(t);
+                if (!TreeHelper.isBranch(world.getBlockState(t))) {
+                    mine.clear();
+                }
+                int top = 0;
+                for (BlockPos b : mine) {
+                    top = Math.max(top, b.getY() - t.getY());
+                }
+                // A stub: the trunk's top block has no branch above or beside it.
+                BlockPos up = t;
+                while (TreeHelper.isBranch(world.getBlockState(up.up()))) {
+                    up = up.up();
+                }
+                int around = 0;
+                for (net.minecraft.util.EnumFacing f : net.minecraft.util.EnumFacing.HORIZONTALS) {
+                    around += TreeHelper.isBranch(world.getBlockState(up.offset(f))) ? 1 : 0;
+                }
+                IBlockState topState = world.getBlockState(up);
+                int r = TreeHelper.isBranch(topState) ? TreeHelper.getTreePart(topState).getRadius(topState) : 0;
+                boolean stub = around == 0 && r >= 6;
+                stubs += stub ? 1 : 0;
+                sb.append(' ').append(mine.size()).append('/').append(top).append(stub ? "S" : "");
+            }
+        }
+        this.out.println("  grove " + name + " spacing " + spacing + ": branches/top per tree" + sb);
+        check("grove " + name + " spacing " + spacing + ": no trunk ends as a thick stub", stubs == 0, stubs + " of " + trees);
+    }
+
     // --- the creaking heart ---------------------------------------------------------------------------
 
     private BlockPos heart;
@@ -352,6 +495,11 @@ public final class SpeciesCheck {
             check("heart spawns its creaking", !c.isEmpty(), c.size() + " creaking, heart tile " + tile);
             check("the creaking is linked to the heart", tile != null
                     && com.exiledradio.trickytrialsbackport.creaking.CreakingHeartHook.creaking(tile) != null, "");
+            // Items already lying here (a reused test world) are not this tree's.
+            for (net.minecraft.entity.item.EntityItem e : world.getEntitiesWithinAABB(net.minecraft.entity.item.EntityItem.class,
+                    new net.minecraft.util.math.AxisAlignedBB(h).grow(16))) {
+                e.setDead();
+            }
             // Fell the tree from its trunk, as an axe does.
             BlockPos trunk = h.down();
             while (TreeHelper.isBranch(world.getBlockState(trunk.down()))) {
