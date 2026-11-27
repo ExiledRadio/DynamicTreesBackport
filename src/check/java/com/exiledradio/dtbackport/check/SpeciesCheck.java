@@ -278,7 +278,7 @@ public final class SpeciesCheck {
             for (Object[] tree : this.potions) {
                 String last = (String) tree[2];
                 String name = (String) tree[1];
-                int kinds = last.split("=").length - 1;
+                int kinds = last.substring(0, last.indexOf('}') + 1).split(",").length;
                 check(name + " potion-grown tree keeps its leaves", name.equals("azalea") ? !last.contains("cherry") : kinds == 1, last);
             }
             this.out.println("DONE pass=" + this.pass + " fail=" + this.fail);
