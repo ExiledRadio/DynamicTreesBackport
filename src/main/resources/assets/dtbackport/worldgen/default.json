@@ -31,12 +31,12 @@
 		}
 	},
 	{
-		"__comment": "Game Drops Backport's dappled forest: the three poplars and spruce in trees_dappled_forest's weights (its fallen trees stay Game Drops'), a forest with clearings, density 0.2-0.7, so trees 5-14 blocks apart",
+		"__comment": "Game Drops Backport's dappled forest: the three poplars and spruce in trees_dappled_forest's weights (its fallen trees stay Game Drops'), a forest with clearings, density 0.1-0.4, so trees about 10-16 blocks apart (a poplar's crown reaches 5-7), no poplar within 10 of another trunk",
 		"select": { "name": "gamedropsbackport:dappled_forest" },
 		"apply": {
 			"cancelvanilla": true,
 			"species": { "random": { "dtbackport:redpoplar": 200, "dtbackport:orangepoplar": 240, "dtbackport:yellowpoplar": 90, "dynamictrees:spruce": 27 } },
-			"density": [0.5, 0.2],
+			"density": [0.3, 0.1],
 			"chance": 1.0
 		}
 	}

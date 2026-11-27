@@ -179,6 +179,8 @@ public final class Trees {
                         new SpeciesDef("yellowpoplar", Shapes::poplar, 2)),
                 list("poplar_sapling"), Collections.<String>emptyList());
         poplar.twigLength = 4;
+        // A poplar's crown reaches 5-7 from its trunk: trunks 10 apart keep crowns from growing into each other.
+        poplar.minSpacing = 10;
         DEFS.add(poplar);
     }
 
