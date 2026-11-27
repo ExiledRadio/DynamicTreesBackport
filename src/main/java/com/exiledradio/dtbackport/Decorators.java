@@ -53,6 +53,11 @@ final class Decorators {
         }
         List<BlockPos> leaves = new ArrayList<BlockPos>();
         for (BlockPos p : BlockPos.getAllInBox(rootPos.add(minX - 6, minY, minZ - 6), rootPos.add(maxX + 6, maxY + 6, maxZ + 6))) {
+            // Only what is in the world now: reading a chunk not yet generated would generate it, populate it and
+            // grow its trees from inside this one (cascading worldgen; in the 1.18 terrain, a stack overflow).
+            if (!world.isBlockLoaded(p)) {
+                continue;
+            }
             IBlockState s = world.getBlockState(p);
             if (s.getBlock() instanceof BlockDynamicLeaves && ours.contains(((BlockDynamicLeaves) s.getBlock()).getProperties(s))) {
                 leaves.add(p);
@@ -163,6 +168,9 @@ final class Decorators {
             maxY = Math.max(maxY, p.getY());
         }
         for (BlockPos p : BlockPos.getAllInBoxMutable(rootPos.add(minX, 0, minZ), rootPos.add(maxX, maxY, maxZ))) {
+            if (!world.isBlockLoaded(p)) {
+                continue;
+            }
             Block b = world.getBlockState(p).getBlock();
             for (Block m : marks) {
                 if (m != null && b == m) {

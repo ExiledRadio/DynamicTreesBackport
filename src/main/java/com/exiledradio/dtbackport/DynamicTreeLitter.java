@@ -54,17 +54,33 @@ final class DynamicTreeLitter implements IWorldGenerator {
         }
     }
 
+    /** The trunks' blocks, found once: the pass asks this of every block down every column. */
+    private static java.util.Set<Block> trunks;
+
     private static boolean trunk(Block block) {
-        ResourceLocation id = block.getRegistryName();
-        if (id == null || !id.getNamespace().equals("dynamictrees")) {
-            return false;
-        }
-        for (String t : TRUNKS) {
-            if (id.getPath().equals(t)) {
-                return true;
+        if (trunks == null) {
+            java.util.Set<Block> set = new java.util.HashSet<Block>();
+            for (String t : TRUNKS) {
+                Block b = net.minecraftforge.fml.common.registry.ForgeRegistries.BLOCKS.getValue(new ResourceLocation("dynamictrees", t));
+                if (b != null && b != net.minecraft.init.Blocks.AIR) {
+                    set.add(b);
+                }
             }
+            trunks = set;
         }
-        return false;
+        return trunks.contains(block);
+    }
+
+    /** Tricky Trials' biome rule, asked once per biome. */
+    private final java.util.Map<Biome, Boolean> litterBiomes = new java.util.IdentityHashMap<Biome, Boolean>();
+
+    private boolean litterBiome(Biome biome) throws ReflectiveOperationException {
+        Boolean known = this.litterBiomes.get(biome);
+        if (known == null) {
+            known = (Boolean) this.hasLitterTrees.invoke(null, biome);
+            this.litterBiomes.put(biome, known);
+        }
+        return known;
     }
 
     private static boolean rooty(Block block) {
@@ -104,18 +120,20 @@ final class DynamicTreeLitter implements IWorldGenerator {
         Random rand = new Random(world.getSeed() ^ (chunkX * 341873128712L + chunkZ * 132897987541L) ^ 0x6c6974L);
         int x0 = chunkX * 16 + 8;
         int z0 = chunkZ * 16 + 8;
+        BlockPos.MutableBlockPos column = new BlockPos.MutableBlockPos();
         for (int dx = 0; dx < 16; dx++) {
             for (int dz = 0; dz < 16; dz++) {
-                BlockPos base = base(world, x0 + dx, z0 + dz);
-                if (base == null) {
-                    continue;
-                }
                 try {
-                    if ((Boolean) this.hasLitterTrees.invoke(null, world.getBiome(base))) {
+                    // The biome first: a column whose biome drops no litter is not walked down at all.
+                    if (!litterBiome(world.getBiome(column.setPos(x0 + dx, 64, z0 + dz)))) {
+                        continue;
+                    }
+                    BlockPos base = base(world, x0 + dx, z0 + dz);
+                    if (base != null && litterBiome(world.getBiome(base))) {
                         this.litter.invoke(null, world, rand, Collections.singletonList(base));
                     }
                 } catch (ReflectiveOperationException e) {
-                    DynamicTreesBackport.LOGGER.debug("Leaf litter failed at {}", base, e);
+                    DynamicTreesBackport.LOGGER.debug("Leaf litter failed near {}", column, e);
                     return;
                 }
             }

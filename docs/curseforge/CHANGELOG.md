@@ -4,6 +4,7 @@
 *   **Poplars grow like Dynamic Trees' oaks**: a short trunk with spreading, forking limbs and round crowns.
 *   Fixed: a planted poplar seed or placed sapling could show one color, then change to another.
 *   Fixed: Dynamic Trees' cactus looked wrong with Backport Core's modern textures. It now shows the 1.14 cactus, and 1.12's when the modern textures are off.
+*   Faster world generation: leaf litter under Dynamic Trees' trees checks the biome before walking each column, and tree decorations never generate a neighboring chunk.
 
 # 1.0.1
 
