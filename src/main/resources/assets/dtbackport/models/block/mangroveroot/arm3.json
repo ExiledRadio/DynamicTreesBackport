@@ -1,9 +1,10 @@
 {
  "ambientocclusion": false,
  "textures": {
-  "particle": "dtbackport:blocks/mangrove_root_grain",
-  "side": "dtbackport:blocks/mangrove_root_grain",
-  "end": "dtbackport:blocks/mangrove_root_grain_end"
+  "particle": "dtbackport:blocks/mangrove_root_strands",
+  "side": "dtbackport:blocks/mangrove_root_strands",
+  "end": "dtbackport:blocks/mangrove_root_strands_end",
+  "core": "dtbackport:blocks/mangrove_root_core"
  },
  "elements": [
   {
@@ -25,25 +26,27 @@
       11,
       11
      ],
-     "texture": "#side"
+     "texture": "#end"
     },
     "east": {
      "uv": [
+      5,
       0,
-      5,
-      5,
-      11
+      11,
+      5
      ],
-     "texture": "#side"
+     "texture": "#side",
+     "rotation": 90
     },
     "west": {
      "uv": [
+      5,
       0,
-      5,
-      5,
-      11
+      11,
+      5
      ],
-     "texture": "#side"
+     "texture": "#side",
+     "rotation": 90
     },
     "up": {
      "uv": [
@@ -52,7 +55,7 @@
       11,
       5
      ],
-     "texture": "#end"
+     "texture": "#side"
     },
     "down": {
      "uv": [
@@ -61,7 +64,66 @@
       11,
       5
      ],
-     "texture": "#end"
+     "texture": "#side"
+    }
+   }
+  },
+  {
+   "from": [
+    6,
+    6,
+    0
+   ],
+   "to": [
+    10,
+    10,
+    6
+   ],
+   "faces": {
+    "north": {
+     "uv": [
+      6,
+      6,
+      10,
+      10
+     ],
+     "texture": "#core"
+    },
+    "east": {
+     "uv": [
+      6,
+      0,
+      10,
+      6
+     ],
+     "texture": "#core"
+    },
+    "west": {
+     "uv": [
+      6,
+      0,
+      10,
+      6
+     ],
+     "texture": "#core"
+    },
+    "up": {
+     "uv": [
+      6,
+      0,
+      10,
+      6
+     ],
+     "texture": "#core"
+    },
+    "down": {
+     "uv": [
+      6,
+      0,
+      10,
+      6
+     ],
+     "texture": "#core"
     }
    }
   }

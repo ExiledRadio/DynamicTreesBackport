@@ -2,10 +2,52 @@
  "multipart": [
   {
    "when": {
-    "radius": "1"
+    "OR": [
+     {
+      "radius": "1",
+      "up": "true"
+     },
+     {
+      "radius": "1",
+      "down": "true"
+     }
+    ]
    },
    "apply": {
-    "model": "dtbackport:mangroveroot/core1"
+    "model": "dtbackport:mangroveroot/core1v"
+   }
+  },
+  {
+   "when": {
+    "OR": [
+     {
+      "radius": "1",
+      "up": "false",
+      "down": "false",
+      "north": "true"
+     },
+     {
+      "radius": "1",
+      "up": "false",
+      "down": "false",
+      "south": "true"
+     }
+    ]
+   },
+   "apply": {
+    "model": "dtbackport:mangroveroot/core1z"
+   }
+  },
+  {
+   "when": {
+    "radius": "1",
+    "up": "false",
+    "down": "false",
+    "north": "false",
+    "south": "false"
+   },
+   "apply": {
+    "model": "dtbackport:mangroveroot/core1x"
    }
   },
   {
@@ -69,10 +111,52 @@
   },
   {
    "when": {
-    "radius": "2"
+    "OR": [
+     {
+      "radius": "2",
+      "up": "true"
+     },
+     {
+      "radius": "2",
+      "down": "true"
+     }
+    ]
    },
    "apply": {
-    "model": "dtbackport:mangroveroot/core2"
+    "model": "dtbackport:mangroveroot/core2v"
+   }
+  },
+  {
+   "when": {
+    "OR": [
+     {
+      "radius": "2",
+      "up": "false",
+      "down": "false",
+      "north": "true"
+     },
+     {
+      "radius": "2",
+      "up": "false",
+      "down": "false",
+      "south": "true"
+     }
+    ]
+   },
+   "apply": {
+    "model": "dtbackport:mangroveroot/core2z"
+   }
+  },
+  {
+   "when": {
+    "radius": "2",
+    "up": "false",
+    "down": "false",
+    "north": "false",
+    "south": "false"
+   },
+   "apply": {
+    "model": "dtbackport:mangroveroot/core2x"
    }
   },
   {
@@ -136,10 +220,52 @@
   },
   {
    "when": {
-    "radius": "3"
+    "OR": [
+     {
+      "radius": "3",
+      "up": "true"
+     },
+     {
+      "radius": "3",
+      "down": "true"
+     }
+    ]
    },
    "apply": {
-    "model": "dtbackport:mangroveroot/core3"
+    "model": "dtbackport:mangroveroot/core3v"
+   }
+  },
+  {
+   "when": {
+    "OR": [
+     {
+      "radius": "3",
+      "up": "false",
+      "down": "false",
+      "north": "true"
+     },
+     {
+      "radius": "3",
+      "up": "false",
+      "down": "false",
+      "south": "true"
+     }
+    ]
+   },
+   "apply": {
+    "model": "dtbackport:mangroveroot/core3z"
+   }
+  },
+  {
+   "when": {
+    "radius": "3",
+    "up": "false",
+    "down": "false",
+    "north": "false",
+    "south": "false"
+   },
+   "apply": {
+    "model": "dtbackport:mangroveroot/core3x"
    }
   },
   {
@@ -203,10 +329,52 @@
   },
   {
    "when": {
-    "radius": "4"
+    "OR": [
+     {
+      "radius": "4",
+      "up": "true"
+     },
+     {
+      "radius": "4",
+      "down": "true"
+     }
+    ]
    },
    "apply": {
-    "model": "dtbackport:mangroveroot/core4"
+    "model": "dtbackport:mangroveroot/core4v"
+   }
+  },
+  {
+   "when": {
+    "OR": [
+     {
+      "radius": "4",
+      "up": "false",
+      "down": "false",
+      "north": "true"
+     },
+     {
+      "radius": "4",
+      "up": "false",
+      "down": "false",
+      "south": "true"
+     }
+    ]
+   },
+   "apply": {
+    "model": "dtbackport:mangroveroot/core4z"
+   }
+  },
+  {
+   "when": {
+    "radius": "4",
+    "up": "false",
+    "down": "false",
+    "north": "false",
+    "south": "false"
+   },
+   "apply": {
+    "model": "dtbackport:mangroveroot/core4x"
    }
   },
   {
@@ -270,10 +438,52 @@
   },
   {
    "when": {
-    "radius": "5"
+    "OR": [
+     {
+      "radius": "5",
+      "up": "true"
+     },
+     {
+      "radius": "5",
+      "down": "true"
+     }
+    ]
    },
    "apply": {
-    "model": "dtbackport:mangroveroot/core5"
+    "model": "dtbackport:mangroveroot/core5v"
+   }
+  },
+  {
+   "when": {
+    "OR": [
+     {
+      "radius": "5",
+      "up": "false",
+      "down": "false",
+      "north": "true"
+     },
+     {
+      "radius": "5",
+      "up": "false",
+      "down": "false",
+      "south": "true"
+     }
+    ]
+   },
+   "apply": {
+    "model": "dtbackport:mangroveroot/core5z"
+   }
+  },
+  {
+   "when": {
+    "radius": "5",
+    "up": "false",
+    "down": "false",
+    "north": "false",
+    "south": "false"
+   },
+   "apply": {
+    "model": "dtbackport:mangroveroot/core5x"
    }
   },
   {
@@ -337,10 +547,52 @@
   },
   {
    "when": {
-    "radius": "6"
+    "OR": [
+     {
+      "radius": "6",
+      "up": "true"
+     },
+     {
+      "radius": "6",
+      "down": "true"
+     }
+    ]
    },
    "apply": {
-    "model": "dtbackport:mangroveroot/core6"
+    "model": "dtbackport:mangroveroot/core6v"
+   }
+  },
+  {
+   "when": {
+    "OR": [
+     {
+      "radius": "6",
+      "up": "false",
+      "down": "false",
+      "north": "true"
+     },
+     {
+      "radius": "6",
+      "up": "false",
+      "down": "false",
+      "south": "true"
+     }
+    ]
+   },
+   "apply": {
+    "model": "dtbackport:mangroveroot/core6z"
+   }
+  },
+  {
+   "when": {
+    "radius": "6",
+    "up": "false",
+    "down": "false",
+    "north": "false",
+    "south": "false"
+   },
+   "apply": {
+    "model": "dtbackport:mangroveroot/core6x"
    }
   },
   {
@@ -404,10 +656,52 @@
   },
   {
    "when": {
-    "radius": "7"
+    "OR": [
+     {
+      "radius": "7",
+      "up": "true"
+     },
+     {
+      "radius": "7",
+      "down": "true"
+     }
+    ]
    },
    "apply": {
-    "model": "dtbackport:mangroveroot/core7"
+    "model": "dtbackport:mangroveroot/core7v"
+   }
+  },
+  {
+   "when": {
+    "OR": [
+     {
+      "radius": "7",
+      "up": "false",
+      "down": "false",
+      "north": "true"
+     },
+     {
+      "radius": "7",
+      "up": "false",
+      "down": "false",
+      "south": "true"
+     }
+    ]
+   },
+   "apply": {
+    "model": "dtbackport:mangroveroot/core7z"
+   }
+  },
+  {
+   "when": {
+    "radius": "7",
+    "up": "false",
+    "down": "false",
+    "north": "false",
+    "south": "false"
+   },
+   "apply": {
+    "model": "dtbackport:mangroveroot/core7x"
    }
   },
   {
