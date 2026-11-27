@@ -2,6 +2,6 @@
 	"parent": "dynamictrees:block/smartmodel/branch",
 	"textures": {
 		"bark": "trickytrialsbackport:block/creaking_heart_awake",
-		"rings": "trickytrialsbackport:block/creaking_heart_top_awake"
+		"rings": "trickytrialsbackport:block/pale_oak_log"
 	}
 }
