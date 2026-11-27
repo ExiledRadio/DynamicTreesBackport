@@ -204,6 +204,39 @@ final class Plan {
         return to;
     }
 
+    /**
+     * A whole path from a planned log, or nothing: every new log must fit as {@link #step} requires (and touch no
+     * other log of the path but the one before it), else none is laid. A limb that cannot finish leaves no stub.
+     *
+     * @return the path's last log, null if it was not laid
+     */
+    BlockPos path(BlockPos from, EnumFacing... dirs) {
+        if (from == null || !this.children.containsKey(from)) {
+            return null;
+        }
+        Set<BlockPos> mine = new java.util.HashSet<BlockPos>();
+        BlockPos at = from;
+        for (EnumFacing d : dirs) {
+            BlockPos next = at.offset(d);
+            if (mine.contains(next) || crowded(next, at)) {
+                return null;
+            }
+            for (EnumFacing f : EnumFacing.VALUES) {
+                BlockPos n = next.offset(f);
+                if (!n.equals(at) && mine.contains(n)) {
+                    return null;
+                }
+            }
+            mine.add(next);
+            at = next;
+        }
+        at = from;
+        for (EnumFacing d : dirs) {
+            at = step(at, d);
+        }
+        return at;
+    }
+
     /** Straight up from a planned log. */
     BlockPos up(BlockPos from, int blocks) {
         BlockPos at = from;
@@ -295,10 +328,12 @@ final class Plan {
             }
         }
         List<BlockPos> starts = new ArrayList<BlockPos>();
+        // Never off the trunk: it grows thick, and a twig there is a sliver stuck on its side.
+        Set<BlockPos> trunk = new java.util.HashSet<BlockPos>(trunk());
         for (BlockPos log : new ArrayList<BlockPos>(this.children.keySet())) {
             List<EnumFacing> out = this.children.get(log);
             EnumFacing came = in.get(log);
-            if (log.getY() < low || came == null || out.size() != 1 || out.get(0) != came || random.nextFloat() >= chance) {
+            if (trunk.contains(log) || log.getY() < low || came == null || out.size() != 1 || out.get(0) != came || random.nextFloat() >= chance) {
                 continue;
             }
             boolean near = false;

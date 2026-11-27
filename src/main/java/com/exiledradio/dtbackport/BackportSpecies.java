@@ -820,7 +820,11 @@ final class BackportSpecies extends Species {
             if (worldgen && this.def.name.equals("creakingpaleoak")) {
                 CreakingHearts.place(world, random, rootPos, plan.trunk());
             }
-        } else if (family.equals("azalea")) {
+        }
+        if (!family.equals("mangrove")) {
+            limbJoints(world, rootPos, plan, worldgen ? 2 : 3);
+        }
+        if (family.equals("azalea")) {
             flower(world, rootPos, random, worldgen ? 1.0F : 0.02F);
             if (worldgen) {
                 Block rooted = Trees.block(Trees.CC, "rooted_dirt");
@@ -830,6 +834,74 @@ final class BackportSpecies extends Species {
                 }
             }
         }
+    }
+
+    /**
+     * A limb leaves thick wood thick: where a branch carrying little (a limb with one or two tips, which Dynamic Trees'
+     * pipe model keeps a block's sliver) leaves wood more than twice as thick, it starts at half the wood's thickness
+     * and tapers a step a block. Its last two logs before a tip stay as they are, so the leaves they hold live. It never
+     * makes a branch thinner.
+     */
+    private void limbJoints(World world, BlockPos rootPos, Plan plan, int flags) {
+        for (BlockPos log : plan.logs()) {
+            IBlockState ps = world.getBlockState(rootPos.add(log));
+            List<EnumFacing> next = plan.next(log);
+            if (!TreeHelper.isBranch(ps) || next == null || next.size() == 0) {
+                continue;
+            }
+            int parent = TreeHelper.getTreePart(ps).getRadius(ps);
+            if (parent < 4) {
+                continue;
+            }
+            for (EnumFacing f : next) {
+                List<BlockPos> chain = new java.util.ArrayList<BlockPos>();
+                BlockPos cur = log.offset(f);
+                boolean tip;
+                while (true) {
+                    chain.add(cur);
+                    List<EnumFacing> on = plan.next(cur);
+                    if (on == null || on.isEmpty()) {
+                        tip = true;
+                        break;
+                    }
+                    if (on.size() > 1) {
+                        tip = false;
+                        break;
+                    }
+                    cur = cur.offset(on.get(0));
+                }
+                for (int k = 0; k < chain.size(); k++) {
+                    BlockPos at = rootPos.add(chain.get(k));
+                    IBlockState st = world.getBlockState(at);
+                    // Two more logs of the limb stand beyond it: a growing tip (and a planned tip) keeps its leaves.
+                    if (!TreeHelper.isBranch(st) || !grownAhead(world, rootPos, plan, chain.get(k), 2)) {
+                        break;
+                    }
+                    int want = Math.round(parent * 0.5F) - k;
+                    int have = TreeHelper.getTreePart(st).getRadius(st);
+                    if (want <= have) {
+                        break;
+                    }
+                    branchKeepingWater(world, at, want, flags);
+                }
+            }
+        }
+    }
+
+    /** Whether the plan goes on {@code steps} logs past a log (first way at a fork) and those logs have grown. */
+    private static boolean grownAhead(World world, BlockPos rootPos, Plan plan, BlockPos log, int steps) {
+        BlockPos at = log;
+        for (int i = 0; i < steps; i++) {
+            List<EnumFacing> on = plan.next(at);
+            if (on == null || on.isEmpty()) {
+                return false;
+            }
+            at = at.offset(on.get(0));
+            if (!TreeHelper.isBranch(world.getBlockState(rootPos.add(at)))) {
+                return false;
+            }
+        }
+        return true;
     }
 
     /**

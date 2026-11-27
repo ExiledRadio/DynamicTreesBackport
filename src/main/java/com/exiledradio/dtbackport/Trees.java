@@ -502,6 +502,18 @@ public final class Trees {
         return ((BackportSpecies) species).planFor(world, root).absolute(root);
     }
 
+    /** The vanilla foliage placer's leaves for a tree (absolute), for the check; null for a dark oak. */
+    public static java.util.Set<BlockPos> plannedLeaves(World world, BlockPos root, Species species) {
+        if (!(species instanceof BackportSpecies) || ((BackportSpecies) species).dark()) {
+            return null;
+        }
+        java.util.Set<BlockPos> out = new java.util.LinkedHashSet<BlockPos>();
+        for (BlockPos p : ((BackportSpecies) species).planFor(world, root).allLeaves()) {
+            out.add(root.add(p));
+        }
+        return out;
+    }
+
     static LeavesProperties leaves(Def def, int index) {
         return def.leaves.get(index).properties;
     }

@@ -123,6 +123,15 @@ public final class SpeciesCheck {
                     creakingSetup(world, new BlockPos(30000 + i * 40, 100, 30240));
                     continue;
                 }
+                if (p[0].equals("canopy")) {
+                    // canopy <species> <soil> <runs>: generated trees and seed-grown ones (at 60, 150 pulses and grown):
+                    // tips without leaves, bare thin wood, thin branches stuck on thick wood
+                    for (int run = 0; run < Integer.parseInt(p[3]); run++) {
+                        i++;
+                        canopy(world, p[1], p[2], new BlockPos(30000 + i * 40, 100, 30600), run);
+                    }
+                    continue;
+                }
                 if (p[0].equals("young")) {
                     // young <species> <soil>: a seed grown pulse by pulse; leaves and trunk thickness at each stage
                     i++;
@@ -489,6 +498,132 @@ public final class SpeciesCheck {
                 + ", trunks closer than 4 (pairs) " + close / 2);
         check("survey " + x0 + "," + z0 + ": pale oaks generated", roots.size() > 0, roots.size());
         check("survey " + x0 + "," + z0 + ": no trunk ends as a thick stub", stubs == 0, stubs + " of " + roots.size());
+    }
+
+    private void canopy(WorldServer world, String name, String soil, BlockPos at, int run) {
+        String id = "dtbackport:" + name;
+        floor(world, at, soil, 0);
+        if (DynamicTrees.grow(world, at, new Random(run * 17 + name.hashCode()), id)) {
+            this.out.println("  canopy " + name + " generated run " + run + ": " + census(world, at.down()) + cover(world, at.down(), id));
+        }
+        BlockPos seedAt = at.add(0, 0, 40);
+        floor(world, seedAt, soil, 0);
+        Species species = TreeRegistry.findSpecies(new ResourceLocation(id));
+        net.minecraft.item.ItemStack seed = species.getSeedStack(1);
+        ((com.ferreusveritas.dynamictrees.items.Seed) seed.getItem()).doPlanting(world, seedAt, null, seed);
+        IBlockState sap = world.getBlockState(seedAt);
+        ((IGrowable) sap.getBlock()).grow(world, new Random(3 + run), seedAt, sap);
+        BlockPos root = seedAt.down();
+        for (int pulse = 1; pulse <= 600; pulse++) {
+            if (pulse % 40 == 1) {
+                new com.ferreusveritas.dynamictrees.systems.substances.SubstanceFertilize().setAmount(15).apply(world, root, seedAt);
+            }
+            TreeHelper.growPulse(world, root);
+            if (pulse == 60 || pulse == 150 || pulse == 600) {
+                this.out.println("  canopy " + name + " seed run " + run + " pulse " + pulse + ": " + census(world, root) + cover(world, root, String.valueOf(TreeHelper.getExactSpecies(world, root.up()).getRegistryName())));
+            }
+        }
+    }
+
+    /** How much of the vanilla foliage placer's canopy the tree's leaves fill, and how many leaves lie outside it. */
+    private String cover(WorldServer world, BlockPos root, String id) {
+        Set<BlockPos> planned = Trees.plannedLeaves(world, root, TreeRegistry.findSpecies(new ResourceLocation(id)));
+        if (planned == null || planned.isEmpty()) {
+            return "";
+        }
+        int have = 0;
+        for (BlockPos p : planned) {
+            if (TreeHelper.isLeaves(world.getBlockState(p))) {
+                have++;
+            }
+        }
+        int outside = 0;
+        for (BlockPos o : BlockPos.getAllInBox(root.add(-10, 1, -10), root.add(10, 30, 10))) {
+            if (!planned.contains(o) && TreeHelper.isLeaves(world.getBlockState(o))) {
+                outside++;
+            }
+        }
+        Set<BlockPos> logs = Trees.plannedLogs(world, root, TreeRegistry.findSpecies(new ResourceLocation(id)));
+        StringBuilder miss = new StringBuilder();
+        int missing = 0;
+        for (BlockPos p : logs) {
+            if (!TreeHelper.isBranch(world.getBlockState(p))) {
+                missing++;
+                if (missing <= 6) {
+                    miss.append(' ').append(p.getX() - root.getX()).append(',').append(p.getY() - root.getY()).append(',').append(p.getZ() - root.getZ());
+                }
+            }
+        }
+        return "; planned logs " + logs.size() + " missing " + missing + miss + "; vanilla canopy " + planned.size() + ", filled " + (100 * have / planned.size()) + "%, leaves outside it " + outside;
+    }
+
+    /** One tree's wood and leaves: tips, tips with no leaf touching, thin wood with no leaf near, thin-on-thick joins. */
+    private String census(WorldServer world, BlockPos root) {
+        java.util.Set<BlockPos> wood = new java.util.HashSet<BlockPos>();
+        java.util.ArrayDeque<BlockPos> q = new java.util.ArrayDeque<BlockPos>();
+        q.add(root.up());
+        while (!q.isEmpty() && wood.size() < 4000) {
+            BlockPos b = q.poll();
+            if (!wood.contains(b) && TreeHelper.isBranch(world.getBlockState(b))) {
+                wood.add(b);
+                for (net.minecraft.util.EnumFacing f : net.minecraft.util.EnumFacing.VALUES) {
+                    q.add(b.offset(f));
+                }
+            }
+        }
+        int tips = 0, bareTips = 0, bareWood = 0, thin = 0, stubs = 0, leaves = 0, top = 0;
+        StringBuilder where = new StringBuilder();
+        for (BlockPos b : wood) {
+            IBlockState st = world.getBlockState(b);
+            int r = TreeHelper.getTreePart(st).getRadius(st);
+            top = Math.max(top, b.getY() - root.getY());
+            int n = 0;
+            boolean touching = false;
+            for (net.minecraft.util.EnumFacing f : net.minecraft.util.EnumFacing.VALUES) {
+                BlockPos o = b.offset(f);
+                IBlockState os = world.getBlockState(o);
+                if (wood.contains(o)) {
+                    n++;
+                    int orad = TreeHelper.getTreePart(os).getRadius(os);
+                    if (r <= 2 && orad >= 5 && f.getAxis().isHorizontal()) {
+                        stubs++;
+                        if (stubs <= 4) {
+                            where.append(" stub ").append(b.subtract(root)).append(" r").append(r).append(" on r").append(orad);
+                        }
+                    }
+                } else if (TreeHelper.isLeaves(os)) {
+                    touching = true;
+                }
+            }
+            if (n == 1 && !b.equals(root.up())) {
+                tips++;
+                if (!touching) {
+                    bareTips++;
+                }
+            }
+            if (r <= 3 && b.getY() - root.getY() > 2) {
+                thin++;
+                boolean near = false;
+                for (BlockPos o : BlockPos.getAllInBoxMutable(b.add(-1, -1, -1), b.add(1, 1, 1))) {
+                    near |= TreeHelper.isLeaves(world.getBlockState(o));
+                }
+                if (!near) {
+                    bareWood++;
+                    if (bareWood <= 4) {
+                        where.append(" bare ").append(b.subtract(root));
+                    }
+                }
+            }
+        }
+        for (BlockPos o : BlockPos.getAllInBoxMutable(root.add(-10, 1, -10), root.add(10, 30, 10))) {
+            if (TreeHelper.isLeaves(world.getBlockState(o))) {
+                leaves++;
+            }
+        }
+        IBlockState base = world.getBlockState(root.up());
+        int baseR = TreeHelper.isBranch(base) ? TreeHelper.getTreePart(base).getRadius(base) : 0;
+        return "wood " + wood.size() + ", base r" + baseR + ", top " + top + ", leaves " + leaves + " (" + (wood.isEmpty() ? 0 : leaves / wood.size())
+                + " per log), tips " + tips + " bare " + bareTips + ", thin wood " + thin + " bare " + bareWood + ", thin-on-thick " + stubs + where;
     }
 
     private void young(WorldServer world, String name, String soil, BlockPos at) {

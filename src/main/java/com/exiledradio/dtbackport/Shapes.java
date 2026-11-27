@@ -73,6 +73,9 @@ final class Shapes {
         for (BlockPos end : new java.util.ArrayList<BlockPos>(p.ends)) {
             p.leaves(end, Foliage.cherry(r, end.up(), tree));
         }
+        // Dynamic Trees' leaves gather round thin tips, one cluster each: arms fanning out from every branch end carry
+        // clusters across the wide, flat cherry canopy, not one ball in its middle. Drawn after the vanilla draws.
+        p.twigs(r, 4, 1, 2);
         return p;
     }
 
@@ -82,22 +85,24 @@ final class Shapes {
         boolean extend = middleUp || endY < offset;
         int distance = between(r, 2, 4) + (extend ? 1 : 0);
         BlockPos end = o.offset(dir, distance).up(endY);
-        for (int i = 0; i < (extend ? 2 : 1) && log != null; i++) {
-            log = p.step(log, dir);
-        }
+        // Off the trunk whole or not at all: no one-block stub on its side.
+        log = extend ? p.path(log, dir, dir) : p.path(log, dir);
         if (log == null) {
             return;
         }
         EnumFacing vertical = end.getY() > log.getY() ? EnumFacing.UP : EnumFacing.DOWN;
+        BlockPos last = log;
         while (log != null) {
             int left = Math.abs(end.getX() - log.getX()) + Math.abs(end.getY() - log.getY()) + Math.abs(end.getZ() - log.getZ());
             if (left == 0) {
-                p.ends.add(log);
-                return;
+                break;
             }
             float chance = (float) Math.abs(end.getY() - log.getY()) / (float) left;
+            last = log;
             log = p.step(log, r.nextFloat() < chance ? vertical : dir);
         }
+        // Its end, or where it had to stop: either way the crown of leaves sits there, never a bare branch.
+        p.ends.add(log != null ? log : last);
     }
 
     /**
@@ -297,24 +302,29 @@ final class Shapes {
         int limbs = between(r, 3, 4);
         for (int i = 0; i < limbs; i++) {
             EnumFacing dir = dirs.get(i % 4);
-            BlockPos at = i % 2 == 0 || trunk < 5 ? top : top.down();
-            // Out, curving up, then out once more toward its crown: a smooth limb, not a staircase.
-            for (int j = between(r, 1, 2); j > 0 && at != null; j--) {
-                at = p.step(at, dir);
+            BlockPos from = i % 2 == 0 || trunk < 5 ? top : top.down();
+            // Out, curving up, then out once more toward its crown: a smooth limb, not a staircase. Laid whole or not
+            // at all (one block out, the climb would touch the leader: then it reaches a block farther first).
+            BlockPos at = null;
+            for (int out = between(r, 1, 2); at == null && out <= 3; out++) {
+                EnumFacing[] way = new EnumFacing[out + 3];
+                java.util.Arrays.fill(way, 0, out, dir);
+                way[out] = EnumFacing.UP;
+                way[out + 1] = EnumFacing.UP;
+                way[out + 2] = dir;
+                at = p.path(from, way);
             }
-            at = p.up(at, 2);
-            at = p.step(at, dir);
             if (at == null) {
                 continue;
             }
             if (r.nextInt(2) == 0) {
                 EnumFacing side = r.nextBoolean() ? dir.rotateY() : dir.rotateYCCW();
-                BlockPos fork = p.step(p.step(at, side), EnumFacing.UP);
+                BlockPos fork = p.path(at, side, EnumFacing.UP);
                 if (fork != null) {
                     tips.add(fork);
                 }
             }
-            BlockPos end = p.step(at, EnumFacing.UP);
+            BlockPos end = p.path(at, EnumFacing.UP);
             tips.add(end != null ? end : at);
         }
         for (BlockPos tip : tips) {
