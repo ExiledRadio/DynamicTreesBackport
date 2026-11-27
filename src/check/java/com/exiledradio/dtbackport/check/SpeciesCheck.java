@@ -135,7 +135,8 @@ public final class SpeciesCheck {
                 if (p[0].equals("young")) {
                     // young <species> <soil>: a seed grown pulse by pulse; leaves and trunk thickness at each stage
                     i++;
-                    young(world, p[1], p[2], new BlockPos(30000 + i * 40, 100, 30540));
+                    this.potionOnce = p.length > 3 && p[3].equals("potion");
+                    young(world, p[1], p[2], new BlockPos(30000 + i * 40, 100, 30540), p.length > 3 && !this.potionOnce ? Integer.parseInt(p[3]) : 0);
                     continue;
                 }
                 if (p[0].equals("fellroots")) {
@@ -573,6 +574,42 @@ public final class SpeciesCheck {
         }
         int tips = 0, bareTips = 0, bareWood = 0, thin = 0, stubs = 0, leaves = 0, top = 0;
         StringBuilder where = new StringBuilder();
+        java.util.Map<BlockPos, Integer> dist = new java.util.HashMap<BlockPos, Integer>();
+        java.util.ArrayDeque<BlockPos> dq = new java.util.ArrayDeque<BlockPos>();
+        dist.put(root.up(), 0);
+        dq.add(root.up());
+        while (!dq.isEmpty()) {
+            BlockPos b = dq.poll();
+            for (net.minecraft.util.EnumFacing f : net.minecraft.util.EnumFacing.VALUES) {
+                BlockPos o = b.offset(f);
+                if (wood.contains(o) && !dist.containsKey(o)) {
+                    dist.put(o, dist.get(b) + 1);
+                    dq.add(o);
+                }
+            }
+        }
+        int jumps = 0;
+        StringBuilder jumpAt = new StringBuilder();
+        for (BlockPos b : wood) {
+            IBlockState st = world.getBlockState(b);
+            int r = TreeHelper.getTreePart(st).getRadius(st);
+            int best = -1;
+            for (net.minecraft.util.EnumFacing f : net.minecraft.util.EnumFacing.VALUES) {
+                BlockPos o = b.offset(f);
+                if (dist.containsKey(o) && dist.get(o) == dist.get(b) + 1) {
+                    IBlockState os = world.getBlockState(o);
+                    best = Math.max(best, TreeHelper.getTreePart(os).getRadius(os));
+                }
+            }
+            if (best > 0 && r - best >= 3) {
+                jumps++;
+                if (jumps <= 5) {
+                    jumpAt.append(' ').append(b.getX() - root.getX()).append(',').append(b.getY() - root.getY()).append(',')
+                            .append(b.getZ() - root.getZ()).append(" r").append(r).append(">r").append(best);
+                }
+            }
+        }
+        where.append(" | jumps ").append(jumps).append(jumpAt);
         for (BlockPos b : wood) {
             IBlockState st = world.getBlockState(b);
             int r = TreeHelper.getTreePart(st).getRadius(st);
@@ -626,8 +663,16 @@ public final class SpeciesCheck {
                 + " per log), tips " + tips + " bare " + bareTips + ", thin wood " + thin + " bare " + bareWood + ", thin-on-thick " + stubs + where;
     }
 
-    private void young(WorldServer world, String name, String soil, BlockPos at) {
+    private boolean potionOnce;
+
+    private void young(WorldServer world, String name, String soil, BlockPos at, int roof) {
         floor(world, at, soil, 0);
+        if (roof > 0) {
+            for (BlockPos q : BlockPos.getAllInBoxMutable(at.add(-6, roof, -6), at.add(6, roof, 6))) {
+                world.setBlockState(q, Blocks.STONE.getDefaultState(), 2);
+            }
+        }
+        int planned = 0;
         Species species = TreeRegistry.findSpecies(new ResourceLocation("dtbackport", name));
         net.minecraft.item.ItemStack seed = species.getSeedStack(1);
         ((com.ferreusveritas.dynamictrees.items.Seed) seed.getItem()).doPlanting(world, at, null, seed);
@@ -635,11 +680,14 @@ public final class SpeciesCheck {
         ((IGrowable) sap.getBlock()).grow(world, new Random(3), at, sap);
         BlockPos root = at.down();
         StringBuilder sb = new StringBuilder();
+        java.util.Set<BlockPos> plannedLogs = Trees.plannedLogs(world, root, TreeHelper.getExactSpecies(world, at));
+        planned = plannedLogs == null ? 0 : plannedLogs.size();
+        int earlyWhole = 0;
         int bare = 0;
         int fastest = 0;
         int lastBase = 0;
         for (int pulse = 1; pulse <= 400; pulse++) {
-            if (pulse % 40 == 1) {
+            if (this.potionOnce ? pulse == 1 : pulse % 40 == 1) {
                 new com.ferreusveritas.dynamictrees.systems.substances.SubstanceFertilize().setAmount(15).apply(world, root, at);
             }
             TreeHelper.growPulse(world, root);
@@ -658,15 +706,33 @@ public final class SpeciesCheck {
             if (branches > 0 && leaves == 0) {
                 bare++;
             }
-            if (pulse <= 20 && base > fastest) {
+            // A tree already grown (a small plan) has its grown trunk.
+            if (pulse <= 20 && base > fastest && (planned == 0 || branches < planned * 9 / 10)) {
                 fastest = base;
             }
+            int whole = 0;
+            if (name.contains("mangrove")) {
+                for (BlockPos q : BlockPos.getAllInBox(at.add(-8, -2, -8), at.add(8, 12, 8))) {
+                    Block qb = world.getBlockState(q).getBlock();
+                    if (qb.getRegistryName() != null && qb.getRegistryName().toString().equals("wildupdatebackport:mangrove_roots")) {
+                        whole++;
+                    }
+                }
+                if (whole > 0 && planned > 0 && branches < planned * 3 / 4) {
+                    earlyWhole++;
+                }
+            }
             if (pulse % 20 == 0 || base != lastBase && pulse % 5 == 0) {
-                sb.append(' ').append(pulse).append(':').append(branches).append('b').append(leaves).append('l').append('r').append(base);
+                sb.append(' ').append(pulse).append(':').append(branches).append('b').append(leaves).append('l').append('r').append(base)
+                        .append(whole > 0 ? "w" + whole : "");
             }
             lastBase = base;
         }
-        this.out.println("  young " + name + " (pulse:branches b, leaves l, base radius r)" + sb);
+        this.out.println("  young " + name + (this.potionOnce ? " one potion" : "") + (roof > 0 ? " roof " + roof : "") + " planned " + planned + " (pulse:branches b, leaves l, base radius r, whole roots w)" + sb);
+        if (name.contains("mangrove")) {
+            check("young " + name + (roof > 0 ? " roof " + roof : "") + " roots stay growing until the tree is mostly grown", earlyWhole == 0,
+                    earlyWhole + " pulses with whole roots under 75% of the plan");
+        }
         check("young " + name + " always has leaves while it grows", bare == 0, bare + " pulses with only branches");
         // Dynamic Trees' own thickening (measured with the whole-log step off): radius 6-7 by pulse 20.
         check("young " + name + " trunk thickens at Dynamic Trees' pace (radius by pulse 20)", fastest <= 7, fastest);

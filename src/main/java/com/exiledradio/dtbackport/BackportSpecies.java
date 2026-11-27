@@ -63,6 +63,9 @@ final class BackportSpecies extends Species {
         }
         // tapering, energy, up probability, lowest branch height, growth rate: the plan decides where to grow.
         setBasicGrowingParameters(family.def.tapering, 48.0F, 0, 0, family.def.growthRate);
+        // Soil that lasts the whole plan: Dynamic Trees takes a point of soil life about once in this many growing
+        // pulses, and a growth potion fills the soil once. At its default of 8 a mangrove spent its soil half grown.
+        setSoilLongevity(family.def.family.equals("mangrove") ? 24 : 16);
         addGenFeature(new Generate(), IGenFeature.FULLGEN);
         addGenFeature(new Grown(), IGenFeature.POSTGROW);
     }
@@ -636,7 +639,7 @@ final class BackportSpecies extends Species {
         }
     };
 
-    /** Forty pulses without a new log, past a fifth grown: the tree has grown all it will. */
+    /** Forty pulses without a new log: the tree may have grown all it will (it counts once past four fifths). */
     private boolean stalled(BlockPos rootPos, float progress) {
         float[] s = this.stalls.get(rootPos.toLong());
         if (s == null) {
@@ -650,9 +653,8 @@ final class BackportSpecies extends Species {
             s[1] = 0;
         }
         // A growing tree often goes some pulses without a new log (thickening, a tip waiting on its leaves): a tree
-        // past a fifth of its plan that has grown nothing for forty pulses has stopped (a growth potion keeps its soil
-        // fertile, so its soil never runs out).
-        return progress > 0.2F && s[1] >= 40;
+        // that has grown nothing for forty pulses has stopped.
+        return s[1] >= 40;
     }
 
     /** Grown trees whose decorators have run (or that had them already). */
@@ -780,9 +782,12 @@ final class BackportSpecies extends Species {
 
     /** @param soilLife the tree's soil life this pulse: a tree whose soil is spent has grown all it will */
     private void extras(World world, BlockPos rootPos, Plan plan, Random random, boolean worldgen, SafeChunkBounds bounds, int soilLife) {
-        // How grown the tree is; a tree whose growth has stopped (a planned twig it can never grow) counts as grown.
+        // How grown the tree is. A tree whose growth has stopped (its soil spent, a planned twig it can never grow)
+        // counts as grown only past four fifths of its shape: a young tree that stops stays young (a mangrove's roots
+        // still growing, its trunk Dynamic Trees' own), and grows on when its soil is fed again.
         float grown = worldgen ? 1.0F : progress(world, rootPos, plan);
-        if (!worldgen && (soilLife <= 1 || grown >= 0.9F || stalled(rootPos, grown))) {
+        boolean stopped = !worldgen && stalled(rootPos, grown);
+        if (!worldgen && (grown >= 0.9F || grown >= 0.8F && (soilLife <= 1 || stopped))) {
             grown = 1.0F;
         }
         String family = this.backportFamily.def.family;
@@ -839,7 +844,7 @@ final class BackportSpecies extends Species {
     /**
      * A limb leaves thick wood thick: where a branch carrying little (a limb with one or two tips, which Dynamic Trees'
      * pipe model keeps a block's sliver) leaves wood more than twice as thick, it starts at half the wood's thickness
-     * and tapers a step a block. Its last two logs before a tip stay as they are, so the leaves they hold live. It never
+     * and tapers a step a block. Its tip stays as it is, so the leaves it holds live. It never
      * makes a branch thinner.
      */
     private void limbJoints(World world, BlockPos rootPos, Plan plan, int flags) {
@@ -873,11 +878,12 @@ final class BackportSpecies extends Species {
                 for (int k = 0; k < chain.size(); k++) {
                     BlockPos at = rootPos.add(chain.get(k));
                     IBlockState st = world.getBlockState(at);
-                    // Two more logs of the limb stand beyond it: a growing tip (and a planned tip) keeps its leaves.
-                    if (!TreeHelper.isBranch(st) || !grownAhead(world, rootPos, plan, chain.get(k), 2)) {
+                    // A log of the limb stands beyond it: the tip (growing or planned) stays thin and keeps its leaves.
+                    if (!TreeHelper.isBranch(st) || !grownAhead(world, rootPos, plan, chain.get(k), 1)) {
                         break;
                     }
-                    int want = Math.round(parent * 0.5F) - k;
+                    // Never more than two thicker than the log after it: thinning a step at a time out to the tip.
+                    int want = Math.min(Math.round(parent * 0.5F) - k, 1 + 2 * grownCount(world, rootPos, plan, chain.get(k), 3));
                     int have = TreeHelper.getTreePart(st).getRadius(st);
                     if (want <= have) {
                         break;
@@ -886,6 +892,15 @@ final class BackportSpecies extends Species {
                 }
             }
         }
+    }
+
+    /** How many logs past a log (first way at a fork) have grown, up to {@code max}. */
+    private static int grownCount(World world, BlockPos rootPos, Plan plan, BlockPos log, int max) {
+        int n = 0;
+        while (n < max && grownAhead(world, rootPos, plan, log, n + 1)) {
+            n++;
+        }
+        return n;
     }
 
     /** Whether the plan goes on {@code steps} logs past a log (first way at a fork) and those logs have grown. */

@@ -73,10 +73,37 @@ final class Shapes {
         for (BlockPos end : new java.util.ArrayList<BlockPos>(p.ends)) {
             p.leaves(end, Foliage.cherry(r, end.up(), tree));
         }
-        // Dynamic Trees' leaves gather round thin tips, one cluster each: arms fanning out from every branch end carry
-        // clusters across the wide, flat cherry canopy, not one ball in its middle. Drawn after the vanilla draws.
-        p.twigs(r, 4, 1, 2);
+        // Dynamic Trees' leaves gather round thin tips, one cluster each: every branch end forks, and its forks fork
+        // again, carrying clusters across the wide, flat cherry canopy. Drawn after the vanilla draws.
+        for (BlockPos end : new java.util.ArrayList<BlockPos>(p.ends)) {
+            cherryCrown(p, r, end);
+        }
         return p;
+    }
+
+    /**
+     * A branch end's crown, as Dynamic Trees' trees fork: two arms out to opposite sides, each splitting into two or
+     * three short twigs that turn up. Wood thins a step at each fork (branch, arm, twig), never from a limb straight
+     * to a twig.
+     */
+    private static void cherryCrown(Plan p, Random r, BlockPos end) {
+        EnumFacing a = PLANE[r.nextInt(4)];
+        for (EnumFacing d : new EnumFacing[] {a, a.getOpposite()}) {
+            BlockPos arm = p.path(end, d, d);
+            if (arm == null) {
+                arm = p.path(end, d);
+            }
+            if (arm == null) {
+                continue;
+            }
+            List<EnumFacing> ways = new ArrayList<EnumFacing>(3);
+            Collections.addAll(ways, d.rotateY(), d.rotateYCCW(), d);
+            Collections.shuffle(ways, r);
+            int twigs = 2 + r.nextInt(2);
+            for (int i = 0; i < twigs; i++) {
+                p.path(arm, ways.get(i), EnumFacing.UP);
+            }
+        }
     }
 
     private static void cherryBranch(Plan p, Random r, int height, BlockPos o, EnumFacing dir, int offset, boolean middleUp) {
