@@ -5,6 +5,7 @@
 *   Fixed: a planted poplar seed or placed sapling could show one color, then change to another.
 *   **Saplings follow Dynamic Trees' replaceVanillaSapling option**, as vanilla's do: with it off (Dynamic Trees' default) a backport's sapling grows its static tree, and the seeds grow the dynamic ones; with it on, saplings become dynamic saplings when placed.
 *   **Mangroves in water**: a mangrove seed planted under water grows a propagule there, and mangrove trunks keep the water they grow through (with Fluidlogged API).
+*   **The creaking heart in dynamic pale oaks** (with Tricky Trials Backport 1.0.4): a pale garden's heart tree is a dynamic pale oak with the heart in its trunk. It wakes at night, spawns its creaking and draws the creaking's trail back to the tree. Felling the tree drops the heart with the wood, and its creaking crumbles.
 *   **Mangrove roots grow like limbs**: a block further and a little thicker every growth, instead of whole stretches at once.
 *   Fixed: Dynamic Trees' cactus looked wrong with Backport Core's modern textures. It now shows the 1.14 cactus, and 1.12's when the modern textures are off.
 *   Faster world generation: leaf litter under Dynamic Trees' trees checks the biome before walking each column, and tree decorations never generate a neighboring chunk.

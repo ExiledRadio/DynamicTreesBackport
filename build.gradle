@@ -40,6 +40,9 @@ dependencies {
     // Dynamic Trees 0.9.29 (CurseForge 252818, file 3812473), the last 1.12.2 release. Compile only: every 1.12.2
     // release needs Forge 2859+, so it cannot run here.
     deobfProvided 'curse.maven:dynamic-trees-252818:3812473'
+    // Tricky Trials Backport 1.0.4's dev jar (deps/), compile only: the creaking heart in the pale oak's trunk is a
+    // CreakingHeartHost, made only when Tricky Trials is installed.
+    compileOnly name: "TrickyTrialsBackport-${tt_version}-dev"
 }
 
 version = mod_version

@@ -29,6 +29,9 @@ public final class ClientSetup {
             if (def.treeFamily != null) {
                 ModelHelper.regModel(def.treeFamily.getDynamicBranch());
                 ModelHelper.regModel(def.treeFamily);
+                if (def.family.equals("paleoak") && net.minecraftforge.fml.common.Loader.isModLoaded("trickytrialsbackport")) {
+                    CreakingHearts.models();
+                }
                 Item seed = def.treeFamily.getCommonSpecies().getSeed();
                 ModelLoader.setCustomModelResourceLocation(seed, 0, new ModelResourceLocation(seed.getRegistryName(), "inventory"));
             }

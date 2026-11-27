@@ -142,9 +142,20 @@ final class Branches {
         }
     }
 
-    static final class Thick extends BlockBranchThick {
+    static class Thick extends BlockBranchThick {
         Thick(String name) {
             super(name);
+        }
+
+        /**
+         * A trunk block meets the one above or below it at full thickness when both are this tree's (the creaking heart
+         * is a block of its own in the pale oak's trunk): Dynamic Trees caps a join between two different blocks at a
+         * whole log, which pinched a thick trunk at the heart.
+         */
+        @Override
+        public int getRadiusForConnection(IBlockState state, net.minecraft.world.IBlockAccess world, BlockPos pos, BlockBranch from,
+                EnumFacing side, int fromRadius) {
+            return from.getFamily() == getFamily() ? getRadius(state) : super.getRadiusForConnection(state, world, pos, from, side, fromRadius);
         }
 
         @Override

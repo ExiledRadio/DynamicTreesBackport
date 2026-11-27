@@ -1,0 +1,7 @@
+{
+	"parent": "dynamictrees:block/smartmodel/branch",
+	"textures": {
+		"bark": "trickytrialsbackport:block/creaking_heart_dormant",
+		"rings": "trickytrialsbackport:block/creaking_heart_top_dormant"
+	}
+}

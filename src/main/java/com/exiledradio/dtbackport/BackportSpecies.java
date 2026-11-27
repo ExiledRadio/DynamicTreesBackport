@@ -553,6 +553,9 @@ final class BackportSpecies extends Species {
             }
         } else if (family.equals("paleoak")) {
             thicken(world, rootPos, plan, grown);
+            if (worldgen && this.def.name.equals("creakingpaleoak")) {
+                CreakingHearts.place(world, random, rootPos, plan.trunk());
+            }
         } else if (family.equals("azalea")) {
             flower(world, rootPos, random, worldgen ? 1.0F : 0.02F);
             if (worldgen) {
@@ -623,8 +626,10 @@ final class BackportSpecies extends Species {
                 break;
             }
             int want = 8 + Math.round(extra * (1.0F - 0.6F * i / Math.max(1, trunk.size() - 1)));
-            if (((com.ferreusveritas.dynamictrees.blocks.BlockBranch) state.getBlock()).getRadius(state) < want) {
-                getFamily().getDynamicBranch().setRadius(world, at, want, null);
+            com.ferreusveritas.dynamictrees.blocks.BlockBranch here = (com.ferreusveritas.dynamictrees.blocks.BlockBranch) state.getBlock();
+            if (here.getRadius(state) < want) {
+                // The block that is there grows (the creaking heart stays the heart).
+                here.setRadius(world, at, want, null);
             }
         }
     }

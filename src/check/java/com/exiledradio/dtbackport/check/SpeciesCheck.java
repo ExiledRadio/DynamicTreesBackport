@@ -25,6 +25,7 @@ import java.io.File;
 import java.io.PrintWriter;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
+import java.util.List;
 import java.util.Random;
 import java.util.Set;
 
@@ -84,6 +85,12 @@ public final class SpeciesCheck {
                 }
                 // <species> <sapling modid:path|-> <soil modid:path> <water depth> <runs>
                 String[] p = line.split("\\s+");
+                if (p[0].equals("creaking")) {
+                    // creaking: a creaking pale oak with its heart; at night with a player near, its creaking (ticked)
+                    i++;
+                    creakingSetup(world, new BlockPos(30000 + i * 40, 100, 30240));
+                    continue;
+                }
                 if (p[0].equals("summon")) {
                     // summon <entity id>: builds and spawns one (another mod's entity whose class setup can fail)
                     net.minecraft.entity.Entity e = net.minecraft.entity.EntityList.createEntityByIDFromName(new ResourceLocation(p[1]), world);
@@ -120,7 +127,7 @@ public final class SpeciesCheck {
             this.fail++;
             t.printStackTrace(this.out);
         } finally {
-            if (!this.potions.isEmpty() && this.potionTick < 0) {
+            if ((!this.potions.isEmpty() || this.heart != null) && this.potionTick < 0) {
                 this.potionTick = 0;
                 return;
             }
@@ -296,9 +303,89 @@ public final class SpeciesCheck {
     }
 
     /** As the potion's lingering effect: a growth pulse every 24 ticks while the soil has life; three bottles. */
+    // --- the creaking heart ---------------------------------------------------------------------------
+
+    private BlockPos heart;
+    private net.minecraftforge.common.util.FakePlayer near;
+
+    private void creakingSetup(WorldServer world, BlockPos at) {
+        floor(world, at, "minecraft:grass", 0);
+        boolean grown = DynamicTrees.grow(world, at, new Random(5), "dtbackport:creakingpaleoak");
+        check("creaking pale oak generates", grown, "");
+        BlockPos found = null;
+        for (BlockPos p : BlockPos.getAllInBox(at.add(-3, 0, -3), at.add(3, 12, 3))) {
+            Block b = world.getBlockState(p).getBlock();
+            if (b.getRegistryName() != null && b.getRegistryName().getPath().startsWith("creakingheart")) {
+                found = p.toImmutable();
+            }
+        }
+        net.minecraft.tileentity.TileEntity tile = found == null ? null : world.getTileEntity(found);
+        check("creaking pale oak has a heart in its trunk", found != null
+                && tile instanceof com.exiledradio.trickytrialsbackport.palegarden.TileCreakingHeart
+                && ((com.exiledradio.trickytrialsbackport.palegarden.TileCreakingHeart) tile).isNatural()
+                && TreeHelper.isBranch(world.getBlockState(found.up())), found + " " + (found == null ? null : world.getBlockState(found)) + " " + tile);
+        if (found == null) {
+            return;
+        }
+        this.heart = found;
+        // Night, monsters on, and a player 6 blocks off (no real player on this server).
+        world.setWorldTime(18000);
+        world.getWorldInfo().setDifficulty(net.minecraft.world.EnumDifficulty.NORMAL);
+        this.near = net.minecraftforge.common.util.FakePlayerFactory.getMinecraft(world);
+        this.near.setPosition(found.getX() + 6.5, found.getY() - 2, found.getZ() + 0.5);
+        world.playerEntities.add(this.near);
+    }
+
+    private void creakingTick(WorldServer world, int t) {
+        if (this.heart == null) {
+            return;
+        }
+        BlockPos h = this.heart;
+        if (t == 40) {
+            Block b = world.getBlockState(h).getBlock();
+            check("heart is awake at night", b.getRegistryName().getPath().equals("creakingheartawakebranch"), world.getBlockState(h));
+        }
+        if (t == 300) {
+            List<com.exiledradio.trickytrialsbackport.creaking.EntityCreaking> c = world.getEntitiesWithinAABB(
+                    com.exiledradio.trickytrialsbackport.creaking.EntityCreaking.class, new net.minecraft.util.math.AxisAlignedBB(h).grow(32));
+            net.minecraft.tileentity.TileEntity tile = world.getTileEntity(h);
+            check("heart spawns its creaking", !c.isEmpty(), c.size() + " creaking, heart tile " + tile);
+            check("the creaking is linked to the heart", tile != null
+                    && com.exiledradio.trickytrialsbackport.creaking.CreakingHeartHook.creaking(tile) != null, "");
+            // Fell the tree from its trunk, as an axe does.
+            BlockPos trunk = h.down();
+            while (TreeHelper.isBranch(world.getBlockState(trunk.down()))) {
+                trunk = trunk.down();
+            }
+            IBlockState st = world.getBlockState(trunk);
+            this.near.setHeldItem(net.minecraft.util.EnumHand.MAIN_HAND, new net.minecraft.item.ItemStack(net.minecraft.init.Items.DIAMOND_AXE));
+            ((com.ferreusveritas.dynamictrees.blocks.BlockBranch) st.getBlock()).futureBreak(st, world, trunk, this.near);
+        }
+        if (t == 340) {
+            int hearts = 0;
+            for (net.minecraft.entity.item.EntityItem e : world.getEntitiesWithinAABB(net.minecraft.entity.item.EntityItem.class,
+                    new net.minecraft.util.math.AxisAlignedBB(h).grow(16))) {
+                if (e.getItem().getItem().getRegistryName().getPath().equals("creaking_heart")) {
+                    hearts += e.getItem().getCount();
+                }
+            }
+            check("felled tree drops the creaking heart", hearts == 1, hearts);
+            List<com.exiledradio.trickytrialsbackport.creaking.EntityCreaking> c = world.getEntitiesWithinAABB(
+                    com.exiledradio.trickytrialsbackport.creaking.EntityCreaking.class, new net.minecraft.util.math.AxisAlignedBB(h).grow(40));
+            boolean gone = true;
+            for (com.exiledradio.trickytrialsbackport.creaking.EntityCreaking e : c) {
+                gone &= e.isDead || e.getHealth() <= 0;
+            }
+            check("its creaking goes with the heart", gone, c.size() + " left");
+            world.playerEntities.remove(this.near);
+            this.heart = null;
+        }
+    }
+
     private void potionTick() {
         WorldServer world = DimensionManager.getWorld(0);
         int t = this.potionTick++;
+        creakingTick(world, t);
         for (Object[] tree : this.potions) {
             BlockPos root = (BlockPos) tree[0];
             String name = (String) tree[1];
@@ -376,7 +463,7 @@ public final class SpeciesCheck {
                 this.out.println("  " + tree[1] + " chopped " + chopped);
             }
         }
-        if (t >= 2400) {
+        if (t >= (this.potions.isEmpty() ? 400 : 2400)) {
             this.potionTick = -2;
             for (Object[] tree : this.potions) {
                 String last = (String) tree[2];

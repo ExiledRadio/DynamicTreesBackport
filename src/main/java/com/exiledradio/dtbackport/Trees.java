@@ -156,7 +156,7 @@ public final class Trees {
 
         Def paleOak = new Def("paleoak", TT, "pale_oak_log",
                 list(new LeavesDef("pale_oak_leaves", 4, "darkoak", 3)),
-                list(new SpeciesDef("paleoak", Shapes::paleOak, 0)),
+                list(new SpeciesDef("paleoak", Shapes::paleOak, 0), new SpeciesDef("creakingpaleoak", Shapes::paleOak, 0)),
                 list("pale_oak_sapling"), Collections.<String>emptyList());
         paleOak.thick = true;
         paleOak.twoByTwo = true;
@@ -254,6 +254,9 @@ public final class Trees {
             def.treeFamily = BackportFamily.create(def, log);
             List<Block> blocks = new ArrayList<Block>();
             def.treeFamily.getRegisterableBlocks(blocks);
+            if (def.family.equals("paleoak")) {
+                CreakingHearts.create(def.treeFamily, blocks);
+            }
             if (def.family.equals("mangrove")) {
                 MangroveRoots.block = new MangroveRootBlock();
                 blocks.add(MangroveRoots.block);
@@ -408,6 +411,9 @@ public final class Trees {
     static int speciesIndex(Def def, Random random) {
         if (def.family.equals("mangrove")) {
             return random.nextFloat() < 0.85F ? 1 : 0;
+        }
+        if (def.family.equals("paleoak")) {
+            return 0; // the creaking pale oak only generates (a pale garden's heart tree), as vanilla's
         }
         return random.nextInt(def.species.size());
     }
