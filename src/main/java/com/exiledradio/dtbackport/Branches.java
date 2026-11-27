@@ -36,6 +36,14 @@ final class Branches {
             super(name);
         }
 
+        /** The leaves, then the growing prop roots of the felled trunk ({@link #fellRoots}). */
+        @Override
+        protected void destroyLeaves(World world, BlockPos cutPos, Species species, List<BlockPos> endPoints,
+                Map<BlockPos, IBlockState> destroyedLeaves, List<BlockItemStack> drops) {
+            super.destroyLeaves(world, cutPos, species, endPoints, destroyedLeaves, drops);
+            fellRoots(this, world, cutPos, destroyedLeaves, drops);
+        }
+
         /**
          * The trunk reaches out to its prop roots, as it does to its branches: a root beside it is drawn joined at the
          * root's thickness, flush with the root's arm. Only the look and the hit box; the roots stay out of the network.
@@ -56,6 +64,8 @@ final class Branches {
      * thinnest branches' tips, which a grown vanilla-shaped tree (whole logs throughout) has none of.
      */
     private static final ThreadLocal<int[]> WOOD_BOX = new ThreadLocal<int[]>();
+    /** The tree's wood from the cut, as {@link #WOOD_BOX} maps it: what the cut leaves gone is what was felled. */
+    private static final ThreadLocal<java.util.Set<BlockPos>> WOOD = new ThreadLocal<java.util.Set<BlockPos>>();
 
     static void mapWood(BlockBranch branch, World world, BlockPos cutPos) {
         int[] box = {cutPos.getX(), cutPos.getY(), cutPos.getZ(), cutPos.getX(), cutPos.getY(), cutPos.getZ()};
@@ -81,6 +91,60 @@ final class Branches {
             }
         }
         WOOD_BOX.set(box);
+        WOOD.set(seen);
+    }
+
+    /**
+     * A mangrove's growing prop roots go with the trunk they leave: an arm whose first root stood beside a felled log,
+     * as far as it is still growing roots, goes as the tree falls, its roots dropped with the tree's wood.
+     * Roots grown into whole blocks stay, as vanilla's do when a mangrove is cut.
+     */
+    static void fellRoots(BlockBranch branch, World world, BlockPos cutPos, Map<BlockPos, IBlockState> fallen,
+            List<BlockBranch.BlockItemStack> drops) {
+        java.util.Set<BlockPos> wood = WOOD.get();
+        WOOD.remove();
+        if (world.isRemote || wood == null || MangroveRoots.block == null) {
+            return;
+        }
+        java.util.Set<BlockPos> seen = new java.util.HashSet<BlockPos>();
+        java.util.ArrayDeque<BlockPos> queue = new java.util.ArrayDeque<BlockPos>();
+        for (BlockPos log : wood) {
+            if (com.ferreusveritas.dynamictrees.api.TreeHelper.isBranch(world.getBlockState(log))) {
+                continue; // still standing: not felled
+            }
+            for (EnumFacing f : EnumFacing.HORIZONTALS) {
+                BlockPos n = log.offset(f);
+                IBlockState s = world.getBlockState(n);
+                if (s.getBlock() == MangroveRoots.block && MangroveRootBlock.origin(s) && seen.add(n)) {
+                    queue.add(n);
+                }
+            }
+        }
+        net.minecraft.util.NonNullList<ItemStack> dropList = net.minecraft.util.NonNullList.create();
+        while (!queue.isEmpty() && seen.size() < 512) {
+            BlockPos at = queue.poll();
+            IBlockState state = world.getBlockState(at);
+            if (state.getBlock() != MangroveRoots.block) {
+                continue;
+            }
+            BlockPos rel = at.subtract(cutPos);
+            dropList.clear();
+            MangroveRoots.block.getDrops(dropList, world, at, state, 0);
+            boolean wet = com.exiledradio.backportcore.waterlog.Waterlogging.hasWater(world, at);
+            // Gone as the tree falls (the falling tree draws only leaves, so this is sent to the client); a root in
+            // water leaves its water. Its drops fall with the tree's.
+            world.setBlockState(at, wet ? Blocks.WATER.getDefaultState() : Blocks.AIR.getDefaultState(), 3);
+            for (ItemStack d : dropList) {
+                drops.add(branch.new BlockItemStack(d, rel));
+            }
+            for (EnumFacing f : EnumFacing.VALUES) {
+                BlockPos n = at.offset(f);
+                if (n.distanceSq(at) <= 1 && world.getBlockState(n).getBlock() == MangroveRoots.block
+                        && !MangroveRootBlock.origin(world.getBlockState(n)) && seen.add(n)) {
+                    queue.add(n);
+                }
+            }
+        }
     }
 
     /** Dynamic Trees' leaf clearing, then the leaves around the cut that no wood holds, felled with the tree. */
@@ -145,6 +209,7 @@ final class Branches {
                 return super.destroyBranchFromNode(world, cutPos, toolDir, wholeTree);
             } finally {
                 WOOD_BOX.remove();
+                WOOD.remove();
             }
         }
 
@@ -182,6 +247,7 @@ final class Branches {
                 return super.destroyBranchFromNode(world, cutPos, toolDir, wholeTree);
             } finally {
                 WOOD_BOX.remove();
+                WOOD.remove();
             }
         }
 

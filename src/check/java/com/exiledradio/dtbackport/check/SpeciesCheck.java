@@ -123,6 +123,18 @@ public final class SpeciesCheck {
                     creakingSetup(world, new BlockPos(30000 + i * 40, 100, 30240));
                     continue;
                 }
+                if (p[0].equals("young")) {
+                    // young <species> <soil>: a seed grown pulse by pulse; leaves and trunk thickness at each stage
+                    i++;
+                    young(world, p[1], p[2], new BlockPos(30000 + i * 40, 100, 30540));
+                    continue;
+                }
+                if (p[0].equals("fellroots")) {
+                    // fellroots: a mangrove grown until its prop roots are growing (not whole), felled at the base
+                    i++;
+                    fellRoots(world, new BlockPos(30000 + i * 40, 100, 30480));
+                    continue;
+                }
                 if (p[0].equals("propagule")) {
                     // propagule: a grown hanging propagule broken drops Dynamic Trees' mangrove seed
                     i++;
@@ -477,6 +489,100 @@ public final class SpeciesCheck {
                 + ", trunks closer than 4 (pairs) " + close / 2);
         check("survey " + x0 + "," + z0 + ": pale oaks generated", roots.size() > 0, roots.size());
         check("survey " + x0 + "," + z0 + ": no trunk ends as a thick stub", stubs == 0, stubs + " of " + roots.size());
+    }
+
+    private void young(WorldServer world, String name, String soil, BlockPos at) {
+        floor(world, at, soil, 0);
+        Species species = TreeRegistry.findSpecies(new ResourceLocation("dtbackport", name));
+        net.minecraft.item.ItemStack seed = species.getSeedStack(1);
+        ((com.ferreusveritas.dynamictrees.items.Seed) seed.getItem()).doPlanting(world, at, null, seed);
+        IBlockState sap = world.getBlockState(at);
+        ((IGrowable) sap.getBlock()).grow(world, new Random(3), at, sap);
+        BlockPos root = at.down();
+        StringBuilder sb = new StringBuilder();
+        int bare = 0;
+        int fastest = 0;
+        int lastBase = 0;
+        for (int pulse = 1; pulse <= 400; pulse++) {
+            if (pulse % 40 == 1) {
+                new com.ferreusveritas.dynamictrees.systems.substances.SubstanceFertilize().setAmount(15).apply(world, root, at);
+            }
+            TreeHelper.growPulse(world, root);
+            int branches = 0;
+            int leaves = 0;
+            for (BlockPos q : BlockPos.getAllInBox(at.add(-8, 0, -8), at.add(8, 24, 8))) {
+                IBlockState s = world.getBlockState(q);
+                if (TreeHelper.isBranch(s)) {
+                    branches++;
+                } else if (TreeHelper.isLeaves(s)) {
+                    leaves++;
+                }
+            }
+            IBlockState b = world.getBlockState(at);
+            int base = TreeHelper.isBranch(b) ? TreeHelper.getTreePart(b).getRadius(b) : 0;
+            if (branches > 0 && leaves == 0) {
+                bare++;
+            }
+            if (pulse <= 20 && base > fastest) {
+                fastest = base;
+            }
+            if (pulse % 20 == 0 || base != lastBase && pulse % 5 == 0) {
+                sb.append(' ').append(pulse).append(':').append(branches).append('b').append(leaves).append('l').append('r').append(base);
+            }
+            lastBase = base;
+        }
+        this.out.println("  young " + name + " (pulse:branches b, leaves l, base radius r)" + sb);
+        check("young " + name + " always has leaves while it grows", bare == 0, bare + " pulses with only branches");
+        // Dynamic Trees' own thickening (measured with the whole-log step off): radius 6-7 by pulse 20.
+        check("young " + name + " trunk thickens at Dynamic Trees' pace (radius by pulse 20)", fastest <= 7, fastest);
+    }
+
+    private int growingRoots(WorldServer world, BlockPos at) {
+        int n = 0;
+        for (BlockPos q : BlockPos.getAllInBox(at.add(-12, -6, -12), at.add(12, 14, 12))) {
+            Block b = world.getBlockState(q).getBlock();
+            if (b.getRegistryName() != null && b.getRegistryName().toString().equals("dtbackport:mangroveroot")) {
+                n++;
+            }
+        }
+        return n;
+    }
+
+    private void fellRoots(WorldServer world, BlockPos at) {
+        floor(world, at, "wildupdatebackport:mud", 0);
+        Species species = TreeRegistry.findSpecies(new ResourceLocation("dtbackport", "mangrove"));
+        net.minecraft.item.ItemStack seed = species.getSeedStack(1);
+        ((com.ferreusveritas.dynamictrees.items.Seed) seed.getItem()).doPlanting(world, at, null, seed);
+        IBlockState sap = world.getBlockState(at);
+        ((IGrowable) sap.getBlock()).grow(world, new Random(3), at, sap);
+        BlockPos root = at.down();
+        int pulses = 0;
+        while (pulses < 3000 && growingRoots(world, at) < 4) {
+            if (pulses % 40 == 0) {
+                new com.ferreusveritas.dynamictrees.systems.substances.SubstanceFertilize().setAmount(15).apply(world, root, at);
+            }
+            TreeHelper.growPulse(world, root);
+            pulses++;
+        }
+        int before = growingRoots(world, at);
+        check("mangrove grows prop roots before they are whole", before >= 4, before + " after " + pulses + " pulses");
+        IBlockState base = world.getBlockState(at);
+        if (!(base.getBlock() instanceof com.ferreusveritas.dynamictrees.blocks.BlockBranch)) {
+            check("felled mangrove's growing roots go with it", false, "no trunk at " + at + ": " + base);
+            return;
+        }
+        com.ferreusveritas.dynamictrees.util.BranchDestructionData data = ((com.ferreusveritas.dynamictrees.blocks.BlockBranch) base.getBlock())
+                .destroyBranchFromNode(world, at, net.minecraft.util.EnumFacing.DOWN, false);
+        int after = growingRoots(world, at);
+        int dropped = 0;
+        for (com.ferreusveritas.dynamictrees.blocks.BlockBranch.BlockItemStack bis : data.leavesDrops) {
+            net.minecraft.item.ItemStack st = bis.stack;
+            if (st.getItem().getRegistryName() != null && st.getItem().getRegistryName().getPath().equals("mangrove_roots")) {
+                dropped += st.getCount();
+            }
+        }
+        check("felled mangrove's growing roots go with it", after == 0 && dropped > 0,
+                "growing roots " + before + " -> " + after + ", mangrove_roots dropped " + dropped);
     }
 
     private void propagule(WorldServer world, BlockPos at) {

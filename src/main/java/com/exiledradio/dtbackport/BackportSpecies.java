@@ -902,18 +902,26 @@ final class BackportSpecies extends Species {
     }
 
     /**
-     * Vanilla's mangrove trunk is whole logs: through its raised roots and two logs above them, the trunk fills out as
-     * the tree grows, to a whole log when grown, so the roots stand around wood, not around a thin pole. It never makes
-     * a branch thinner; a waterlogged log keeps its water.
+     * Vanilla's mangrove trunk is whole logs: through its raised roots and two logs above them, a grown tree's trunk is a
+     * whole log, so the roots stand around wood, not around a thin pole. It never makes a branch thinner; a waterlogged
+     * log keeps its water.
      */
     private void wholeTrunk(World world, BlockPos rootPos, Plan plan, float grown, int flags) {
-        int want = Math.max(1, Math.min(8, Math.round(1.0F + 7.0F * grown)));
+        // Only once grown: a growing tree keeps Dynamic Trees' own thickness, which reaches the base's whole log itself.
+        if (grown < 0.9F) {
+            return;
+        }
+        int want = 8;
         int top = 1 + plan.rootOffset + 2;
         for (BlockPos t : plan.trunk()) {
             if (t.getY() > top) {
                 break;
             }
             BlockPos at = rootPos.add(t);
+            // Only under three more logs of trunk: a branch tip (and the leaves it feeds) stays thin.
+            if (!TreeHelper.isBranch(world.getBlockState(at.up(3)))) {
+                break;
+            }
             IBlockState state = world.getBlockState(at);
             if (state.getBlock() instanceof com.ferreusveritas.dynamictrees.blocks.BlockBranch
                     && ((com.ferreusveritas.dynamictrees.blocks.BlockBranch) state.getBlock()).getRadius(state) < want) {
