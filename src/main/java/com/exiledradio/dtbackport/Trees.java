@@ -1,6 +1,8 @@
 package com.exiledradio.dtbackport;
 
+import com.ferreusveritas.dynamictrees.ModRecipes;
 import com.ferreusveritas.dynamictrees.api.TreeRegistry;
+import com.ferreusveritas.dynamictrees.blocks.BlockDynamicSapling;
 import com.ferreusveritas.dynamictrees.blocks.BlockDynamicLeaves;
 import com.ferreusveritas.dynamictrees.blocks.LeavesPaging;
 import com.ferreusveritas.dynamictrees.blocks.LeavesProperties;
@@ -11,12 +13,14 @@ import net.minecraft.block.state.IBlockState;
 import net.minecraft.init.Blocks;
 import net.minecraft.item.Item;
 import net.minecraft.item.ItemStack;
+import net.minecraft.item.crafting.IRecipe;
 import net.minecraft.util.ResourceLocation;
 import net.minecraft.util.math.BlockPos;
 import net.minecraft.world.World;
 import net.minecraftforge.common.MinecraftForge;
 import net.minecraftforge.event.RegistryEvent;
 import net.minecraftforge.event.terraingen.SaplingGrowTreeEvent;
+import net.minecraftforge.event.world.BlockEvent;
 import net.minecraftforge.fml.common.Loader;
 import net.minecraftforge.fml.common.eventhandler.Event;
 import net.minecraftforge.fml.common.eventhandler.EventPriority;
@@ -111,8 +115,8 @@ public final class Trees {
             return b == null ? null : b.getDefaultState();
         }
 
-        ItemStack seed() {
-            Item item = Item.REGISTRY.getObject(new ResourceLocation(this.owner, this.saplings.get(0)));
+        ItemStack sapling(int index) {
+            Item item = Item.REGISTRY.getObject(new ResourceLocation(this.owner, this.saplings.get(index)));
             return item == null ? ItemStack.EMPTY : new ItemStack(item);
         }
 
@@ -271,6 +275,70 @@ public final class Trees {
     }
 
     /**
+     * Dynamic Trees' trade between sapling and seed, with a dirt bucket: each backport sapling gives the tree's seed,
+     * and the seed gives the first sapling (the azalea bush, not the flowering one).
+     */
+    @SubscribeEvent
+    public void recipes(RegistryEvent.Register<IRecipe> event) {
+        for (Def def : DEFS) {
+            if (def.treeFamily == null) {
+                continue;
+            }
+            Species common = def.treeFamily.getCommonSpecies();
+            ItemStack seed = common.getSeedStack(1);
+            for (int i = 0; i < def.saplings.size(); i++) {
+                ItemStack sapling = def.sapling(i);
+                if (i == 0) {
+                    ModRecipes.createDirtBucketExchangeRecipes(sapling, seed, true);
+                } else {
+                    ModRecipes.createSaplingToSeedWithDirtBucketRecipe(sapling, seed, "seed" + i, common.getRegistryName());
+                }
+            }
+        }
+    }
+
+    /**
+     * A placed backport sapling becomes Dynamic Trees' sapling of that tree at once, as Dynamic Trees does for vanilla
+     * saplings. Where the dynamic sapling could not stand (under water, next to another sapling or a trunk), the
+     * backport's sapling stays and grows as before ({@link #sapling}).
+     */
+    @SubscribeEvent
+    public void placed(BlockEvent.PlaceEvent event) {
+        World world = event.getWorld();
+        if (world.isRemote) {
+            return;
+        }
+        IBlockState placed = event.getPlacedBlock();
+        Def def = defForSapling(placed.getBlock());
+        if (def == null) {
+            return;
+        }
+        BlockPos pos = event.getPos();
+        BackportSpecies common = def.species.get(0).species;
+        if (!BlockDynamicSapling.canSaplingStay(world, common, pos)) {
+            return;
+        }
+        world.setBlockToAir(pos);
+        if (!common.plantSapling(world, pos)) {
+            world.setBlockState(pos, placed);
+        }
+    }
+
+    @Nullable
+    private static Def defForSapling(Block block) {
+        ResourceLocation name = block.getRegistryName();
+        if (name == null) {
+            return null;
+        }
+        for (Def def : DEFS) {
+            if (def.treeFamily != null && def.owner.equals(name.getNamespace()) && def.saplings.contains(name.getPath())) {
+                return def;
+            }
+        }
+        return null;
+    }
+
+    /**
      * The backports' saplings fire Forge's sapling event before growing their static tree; with Dynamic Trees the
      * sapling becomes a dynamic tree instead (as Dynamic Trees does for vanilla saplings), which then grows on its own.
      */
@@ -307,7 +375,7 @@ public final class Trees {
     }
 
     /** Mangrove: 85% tall, as the swamp's {@code mangrove_vegetation}; poplar: one of the three colors. */
-    private static int speciesIndex(Def def, Random random) {
+    static int speciesIndex(Def def, Random random) {
         if (def.family.equals("mangrove")) {
             return random.nextFloat() < 0.85F ? 1 : 0;
         }

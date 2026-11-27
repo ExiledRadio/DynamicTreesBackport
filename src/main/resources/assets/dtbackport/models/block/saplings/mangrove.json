@@ -1,0 +1,8 @@
+{
+	"parent": "dynamictrees:block/sapling",
+	"textures": {
+		"particle": "wildupdatebackport:block/mangrove_leaves",
+		"log": "wildupdatebackport:block/mangrove_log",
+		"leaves": "wildupdatebackport:block/mangrove_leaves"
+	}
+}

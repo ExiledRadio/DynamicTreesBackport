@@ -20,7 +20,7 @@ Compatibility between [Dynamic Trees](https://www.curseforge.com/minecraft/mc-mo
 
 **Azalea** ([Caves & Cliffs Backport](https://www.curseforge.com/minecraft/mc-mods/caves-cliffs-backport)): a short oak trunk bending at the top, azalea leaves with one in four flowering, over the lush caves.
 
-**Pale oak** ([Tricky Trials Backport](https://www.curseforge.com/minecraft/mc-mods/trials-backport)): a thick trunk that leans near the top, limbs hanging from a flat crown. Grows from a 2x2 of saplings. A creaking heart's tree stays a normal tree.
+**Pale oak** ([Tricky Trials Backport](https://www.curseforge.com/minecraft/mc-mods/trials-backport)): a thick trunk that leans near the top, limbs hanging from a flat crown. Grows from one sapling or acorn. A creaking heart's tree stays a normal tree.
 
 **Poplar** ([Game Drops Backport](https://www.curseforge.com/minecraft/mc-mods/game-drops-backport)): a tall trunk with short branches near the top, in red, orange and yellow, with leaf litter around it. The dappled forest's spruces become Dynamic Trees' spruces.
 
@@ -28,7 +28,7 @@ Each tree is there only when its backport is installed.
 
 ## How it works
 
-The backports' saplings, the mangrove propagule and the azalea bush grow into dynamic trees, and the trees drop them back. Generated trees grow where the backport puts its trees, so the cherry grove, mangrove swamp, pale garden and dappled forest keep their look.
+Each tree has its own seed, drawn like Dynamic Trees' acorns: cherry, mangrove, azalea and poplar seeds and the pale oak acorn. A placed sapling, propagule or azalea bush becomes a growing dynamic sapling at once, and a dirt bucket trades saplings and seeds. Generated trees grow where the backport puts its trees, so the cherry grove, mangrove swamp, pale garden and dappled forest keep their look.
 
 Mud, muddy mangrove roots, moss, rooted dirt and pale moss are soil to every Dynamic Trees tree, as they are dirt in vanilla.
 

@@ -6,6 +6,7 @@ import com.ferreusveritas.dynamictrees.api.IPostGrowFeature;
 import com.ferreusveritas.dynamictrees.api.TreeHelper;
 import com.ferreusveritas.dynamictrees.api.treedata.ILeavesProperties;
 import com.ferreusveritas.dynamictrees.blocks.BlockDynamicLeaves;
+import com.ferreusveritas.dynamictrees.items.Seed;
 import com.ferreusveritas.dynamictrees.systems.GrowSignal;
 import com.ferreusveritas.dynamictrees.trees.Species;
 import com.ferreusveritas.dynamictrees.util.SafeChunkBounds;
@@ -18,7 +19,6 @@ import net.minecraft.item.ItemStack;
 import net.minecraft.util.EnumFacing;
 import net.minecraft.util.ResourceLocation;
 import net.minecraft.util.math.BlockPos;
-import net.minecraft.util.math.MathHelper;
 import net.minecraft.world.World;
 import net.minecraft.world.biome.Biome;
 
@@ -79,14 +79,40 @@ final class BackportSpecies extends Species {
         // Shapes come from the vanilla trunk placers (Plan), not from recorded trees.
     }
 
-    /** The backport's sapling (the mangrove propagule, the azalea bush) is this tree's seed. */
+    /** One seed per tree, the common species' ({@link BackportFamily}); the tall mangrove and the other poplars drop it too. */
     @Override
     public ItemStack getSeedStack(int qty) {
-        ItemStack stack = this.backportFamily.def.seed();
-        if (!stack.isEmpty()) {
-            stack.setCount(MathHelper.clamp(qty, 0, 64));
+        Species common = getFamily().getCommonSpecies();
+        return common == this ? super.getSeedStack(qty) : common.getSeedStack(qty);
+    }
+
+    @Override
+    public Seed getSeed() {
+        Species common = getFamily().getCommonSpecies();
+        return common == this ? super.getSeed() : common.getSeed();
+    }
+
+    /**
+     * The seed plants one of the tree's species, as the backport's sapling grows one: a mangrove is tall 85% of the
+     * time, a poplar one of the three colors.
+     */
+    @Override
+    public boolean plantSapling(World world, BlockPos pos) {
+        BackportSpecies chosen = this;
+        if (getFamily().getCommonSpecies() == this && this.backportFamily.def.species.size() > 1) {
+            chosen = this.backportFamily.def.species.get(Trees.speciesIndex(this.backportFamily.def, world.rand)).species;
         }
-        return stack;
+        return chosen.plantOwnSapling(world, pos);
+    }
+
+    private boolean plantOwnSapling(World world, BlockPos pos) {
+        return super.plantSapling(world, pos);
+    }
+
+    /** A dynamic sapling grows into this tree as the backport's sapling does ({@link #plant}). */
+    @Override
+    public boolean transitionToTree(World world, BlockPos pos) {
+        return world.isAirBlock(pos.up()) && plant(world, pos, null);
     }
 
     // --- growth ---------------------------------------------------------------------------------------

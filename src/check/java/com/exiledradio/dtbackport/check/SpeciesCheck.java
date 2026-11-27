@@ -77,6 +77,12 @@ public final class SpeciesCheck {
                 }
                 // <species> <sapling modid:path|-> <soil modid:path> <water depth> <runs>
                 String[] p = line.split("\\s+");
+                if (p[0].equals("seeds")) {
+                    // seeds <species> <sapling> <soil> <water depth>
+                    i++;
+                    seeds(world, p[1], p[2], p[3], Integer.parseInt(p[4]), new BlockPos(30000 + i * 40, 100, 30120));
+                    continue;
+                }
                 int runs = p.length > 4 ? Integer.parseInt(p[4]) : 1;
                 for (int run = 0; run < runs; run++) {
                     i++;
@@ -154,6 +160,49 @@ public final class SpeciesCheck {
             pulses++;
         }
         report(world, name + " grown", exact, root, "pulses " + pulses + ", species " + exact.getRegistryName());
+    }
+
+    /**
+     * The seed: registered, traded for the sapling with a dirt bucket, planted as Dynamic Trees' sapling of the tree;
+     * a placed backport sapling becomes that sapling at once (unless it stands in water), which grows into the tree.
+     */
+    private void seeds(WorldServer world, String name, String sapling, String soil, int water, BlockPos at) {
+        Species species = TreeRegistry.findSpecies(new ResourceLocation("dtbackport", name));
+        net.minecraft.item.ItemStack seed = species.getSeedStack(1);
+        check(name + " has a seed", seed.getItem() instanceof com.ferreusveritas.dynamictrees.items.Seed, seed.getItem().getRegistryName());
+        check(name + " seed has a dirt bucket recipe", net.minecraft.item.crafting.CraftingManager.REGISTRY
+                .containsKey(new ResourceLocation("dtbackport", name + "seed")), name + "seed");
+        floor(world, at, soil, water);
+        Block block = block(sapling);
+        net.minecraftforge.common.util.FakePlayer player = net.minecraftforge.common.util.FakePlayerFactory.getMinecraft(world);
+        world.setBlockState(at, block.getDefaultState(), 3);
+        net.minecraftforge.common.MinecraftForge.EVENT_BUS.post(new net.minecraftforge.event.world.BlockEvent.PlaceEvent(
+                net.minecraftforge.common.util.BlockSnapshot.getBlockSnapshot(world, at), world.getBlockState(at.down()), player,
+                net.minecraft.util.EnumHand.MAIN_HAND));
+        IBlockState placed = world.getBlockState(at);
+        if (water > 0) {
+            check(name + " sapling placed in water stays the backport's", placed.getBlock() == block, placed);
+            return;
+        }
+        boolean dynamic = placed.getBlock() instanceof com.ferreusveritas.dynamictrees.blocks.BlockDynamicSapling;
+        Species planted = dynamic ? com.ferreusveritas.dynamictrees.ModBlocks.blockDynamicSapling.getSpecies(world, at, placed) : null;
+        check(name + " placed sapling becomes a dynamic sapling", dynamic && planted.getFamily() == species.getFamily(),
+                placed + " " + (planted == null ? null : planted.getRegistryName()));
+        if (dynamic) {
+            ((IGrowable) placed.getBlock()).grow(world, new Random(1), at, placed);
+            check(name + " dynamic sapling grows into the tree", TreeHelper.isBranch(world.getBlockState(at))
+                    && TreeHelper.isRooty(world.getBlockState(at.down())), world.getBlockState(at));
+        }
+        BlockPos at2 = at.east(6);
+        boolean sown = ((com.ferreusveritas.dynamictrees.items.Seed) seed.getItem()).doPlanting(world, at2, player, seed);
+        IBlockState s2 = world.getBlockState(at2);
+        check(name + " seed plants a dynamic sapling", sown && s2.getBlock() instanceof com.ferreusveritas.dynamictrees.blocks.BlockDynamicSapling
+                && com.ferreusveritas.dynamictrees.ModBlocks.blockDynamicSapling.getSpecies(world, at2, s2).getFamily() == species.getFamily(),
+                s2 + " " + com.ferreusveritas.dynamictrees.ModBlocks.blockDynamicSapling.getSpecies(world, at2, s2).getRegistryName());
+        net.minecraft.util.NonNullList<net.minecraft.item.ItemStack> drops = net.minecraft.util.NonNullList.create();
+        s2.getBlock().getDrops(drops, world, at2, s2, 0);
+        drops.removeIf(net.minecraft.item.ItemStack::isEmpty);
+        check(name + " dynamic sapling drops the seed", drops.size() == 1 && drops.get(0).getItem() == seed.getItem(), drops);
     }
 
     private void generated(WorldServer world, String name, String soil, int water, BlockPos at, int run) {

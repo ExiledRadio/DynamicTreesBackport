@@ -1,3 +1,9 @@
+# 1.0.1
+
+*   **Seeds for every tree**, drawn like Dynamic Trees' acorns: the cherry seed, mangrove seed, azalea seed, pale oak acorn and poplar seed. Leaves drop them, and a dirt bucket trades them for the backport's sapling and back.
+*   **A placed sapling becomes a dynamic sapling at once**, as Dynamic Trees does for vanilla saplings: the cherry sapling, mangrove propagule, azalea bushes, pale oak sapling and poplar sapling. A mangrove propagule placed under water stays the propagule and grows as before.
+*   A pale oak grows from one sapling or acorn, as Dynamic Trees' dark oak does.
+
 # 1.0.0
 
 First release.

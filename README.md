@@ -10,11 +10,11 @@ the Backport family. The family's new trees become dynamic trees, shaped like th
 | Cherry | Trails & Tales | `CherryTrunkPlacer`: one to three branches; with one, the trunk stops and the crown leans off to one side |
 | Mangrove, tall mangrove | Wild Update | `UpwardsBranchingTrunkPlacer` on a raised trunk, prop roots (`MangroveRootPlacer`) arching into mud or water |
 | Azalea | Caves & Cliffs | `BendingTrunkPlacer`: oak logs bending at the top, azalea leaves, one in four flowering, rooted dirt below |
-| Pale oak | Tricky Trials | `DarkOakTrunkPlacer`: a thick trunk leaning near the top, limbs hanging from the crown; needs a 2x2 of saplings |
+| Pale oak | Tricky Trials | `DarkOakTrunkPlacer`: a thick trunk leaning near the top, limbs hanging from the crown; grows from one sapling or acorn |
 | Poplar (red, orange, yellow) | Game Drops | 26.x `poplar_trunk_placer`: a tall trunk with short branches four from the top |
 
-Each tree exists only when its backport is installed. Saplings (the propagule, the azalea bush) grow into dynamic
-trees and are what the trees drop as seeds. Generated trees grow where the backport puts its static ones: its biome
+Each tree exists only when its backport is installed. Each tree has a seed (`dtbackport:<tree>seed`); a
+placed sapling (the propagule, the azalea bush) becomes Dynamic Trees' sapling of the tree at once. Generated trees grow where the backport puts its static ones: its biome
 decoration asks Backport Core's `DynamicTrees.grow` first. Leaves keep their backport's particles and tint.
 
 A creaking heart's pale oak stays a static tree (the heart lives in its trunk).

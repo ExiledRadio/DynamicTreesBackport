@@ -1,4 +1,10 @@
-# 1.0.0 (unreleased)
+# 1.0.1
+
+*   Seeds for every tree (cherry, mangrove, azalea, poplar, pale oak acorn), Dynamic Trees' dirt bucket trades.
+*   A placed backport sapling becomes Dynamic Trees' sapling of its tree at once (not under water); one pale oak
+    sapling grows the thick tree.
+
+# 1.0.0
 
 *   First release: dynamic cherry (Trails & Tales), mangrove and tall mangrove (Wild Update), azalea (Caves & Cliffs),
     pale oak (Tricky Trials) and red, orange and yellow poplar (Game Drops) trees, in their vanilla trees' shapes.

@@ -5,14 +5,17 @@ import com.ferreusveritas.dynamictrees.blocks.BlockDynamicLeaves;
 import com.ferreusveritas.dynamictrees.blocks.LeavesPaging;
 import net.minecraft.block.state.IBlockState;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.renderer.block.model.ModelResourceLocation;
 import net.minecraft.client.renderer.color.BlockColors;
+import net.minecraft.item.Item;
+import net.minecraftforge.client.model.ModelLoader;
 import net.minecraftforge.client.event.ModelRegistryEvent;
 import net.minecraftforge.fml.common.Mod;
 import net.minecraftforge.fml.common.eventhandler.SubscribeEvent;
 import net.minecraftforge.fml.relauncher.Side;
 import net.minecraftforge.fml.relauncher.SideOnly;
 
-/** Branch models (the backports' log textures) and leaves tints (the backports' own leaves colors). */
+/** Branch and seed models (the backports' log textures, the seeds' icons) and leaves tints (the backports' own leaves colors). */
 @SideOnly(Side.CLIENT)
 @Mod.EventBusSubscriber(modid = DynamicTreesBackport.MOD_ID, value = Side.CLIENT)
 public final class ClientSetup {
@@ -26,6 +29,8 @@ public final class ClientSetup {
             if (def.treeFamily != null) {
                 ModelHelper.regModel(def.treeFamily.getDynamicBranch());
                 ModelHelper.regModel(def.treeFamily);
+                Item seed = def.treeFamily.getCommonSpecies().getSeed();
+                ModelLoader.setCustomModelResourceLocation(seed, 0, new ModelResourceLocation(seed.getRegistryName(), "inventory"));
             }
         }
     }

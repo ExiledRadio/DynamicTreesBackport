@@ -1,0 +1,8 @@
+{
+	"parent": "dynamictrees:block/sapling",
+	"textures": {
+		"particle": "cavesandcliffsbackport:block/azalea_leaves",
+		"log": "blocks/log_oak",
+		"leaves": "cavesandcliffsbackport:block/azalea_leaves"
+	}
+}

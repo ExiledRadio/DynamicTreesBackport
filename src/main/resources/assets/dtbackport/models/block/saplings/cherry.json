@@ -1,0 +1,8 @@
+{
+	"parent": "dynamictrees:block/sapling",
+	"textures": {
+		"particle": "trailsandtalesbackport:block/cherry_leaves",
+		"log": "trailsandtalesbackport:block/cherry_log",
+		"leaves": "trailsandtalesbackport:block/cherry_leaves"
+	}
+}

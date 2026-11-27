@@ -1,8 +1,10 @@
 package com.exiledradio.dtbackport;
 
 import com.ferreusveritas.dynamictrees.api.treedata.ILeavesProperties;
+import com.ferreusveritas.dynamictrees.items.Seed;
 import com.ferreusveritas.dynamictrees.trees.TreeFamily;
 import net.minecraft.block.state.IBlockState;
+import net.minecraft.item.ItemStack;
 import net.minecraft.util.ResourceLocation;
 
 /** A backport tree's Dynamic Trees family: its branch block (thick for the pale oak), log and leaves. */
@@ -26,6 +28,8 @@ final class BackportFamily extends TreeFamily {
             s.species = new BackportSpecies(this, s);
         }
         setCommonSpecies(def.species.get(0).species);
+        // The tree's seed, drawn as Dynamic Trees draws its acorns: dtbackport:cherryseed, poplarseed and so on.
+        def.species.get(0).species.setSeedStack(new ItemStack(new Seed(DynamicTreesBackport.MOD_ID + ":" + def.family + "seed")));
         for (int i = 1; i < def.species.size(); i++) {
             def.species.get(i).species.setRequiresTileEntity(true);
         }
