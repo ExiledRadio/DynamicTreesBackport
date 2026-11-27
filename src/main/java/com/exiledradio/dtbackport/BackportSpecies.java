@@ -508,6 +508,36 @@ final class BackportSpecies extends Species {
                 || path.equals("moss_carpet");
     }
 
+    /**
+     * Another tree's trunk within the family's {@link Trees.Def#minSpacing}: Dynamic Trees' circles meet closer at chunk
+     * and biome edges, and two crowns that overlap grow into each other. Only where the world is already generated; of
+     * two close trees the later one sees the first.
+     */
+    private boolean crowded(World world, BlockPos rootPos, SafeChunkBounds bounds) {
+        int min = this.backportFamily.def.minSpacing;
+        if (min <= 0) {
+            return false;
+        }
+        BlockPos.MutableBlockPos at = new BlockPos.MutableBlockPos();
+        for (int dx = -min; dx <= min; dx++) {
+            for (int dz = -min; dz <= min; dz++) {
+                if ((dx == 0 && dz == 0) || dx * dx + dz * dz > min * min) {
+                    continue;
+                }
+                for (int dy = -16; dy <= 16; dy++) {
+                    at.setPos(rootPos.getX() + dx, rootPos.getY() + dy, rootPos.getZ() + dz);
+                    if (!bounds.inBounds(at, true)) {
+                        break;
+                    }
+                    if (TreeHelper.isRooty(world.getBlockState(at)) && TreeHelper.isBranch(world.getBlockState(at.up()))) {
+                        return true;
+                    }
+                }
+            }
+        }
+        return false;
+    }
+
     /** Every trunk log can go in: placeable, and beside no other tree's branch. */
     private static boolean trunkHasRoom(World world, BlockPos rootPos, Plan plan, SafeChunkBounds bounds) {
         for (BlockPos t : plan.trunk()) {
@@ -582,7 +612,7 @@ final class BackportSpecies extends Species {
             }
             // No room for the trunk (a neighbor's limb across its way, which a tree may not touch): no tree here, not a
             // stump. The spot counts as grown, so no static tree goes in its place either.
-            if (!trunkHasRoom(world, rootPos, plan, bounds)) {
+            if (!trunkHasRoom(world, rootPos, plan, bounds) || crowded(world, rootPos, bounds)) {
                 return true;
             }
             IBlockState before = world.getBlockState(rootPos.up());

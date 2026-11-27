@@ -89,10 +89,8 @@ final class Shapes {
     private static void cherryCrown(Plan p, Random r, BlockPos end) {
         EnumFacing a = PLANE[r.nextInt(4)];
         for (EnumFacing d : new EnumFacing[] {a, a.getOpposite()}) {
-            BlockPos arm = p.path(end, d, d);
-            if (arm == null) {
-                arm = p.path(end, d);
-            }
+            // One block out: with Dynamic Trees' leaves round the twigs the crown reaches about vanilla's four past the end.
+            BlockPos arm = p.path(end, d);
             if (arm == null) {
                 continue;
             }

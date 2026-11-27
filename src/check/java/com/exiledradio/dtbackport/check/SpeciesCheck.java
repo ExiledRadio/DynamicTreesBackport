@@ -573,6 +573,7 @@ public final class SpeciesCheck {
             }
         }
         int tips = 0, bareTips = 0, bareWood = 0, thin = 0, stubs = 0, leaves = 0, top = 0;
+        double reach = 0;
         StringBuilder where = new StringBuilder();
         java.util.Map<BlockPos, Integer> dist = new java.util.HashMap<BlockPos, Integer>();
         java.util.ArrayDeque<BlockPos> dq = new java.util.ArrayDeque<BlockPos>();
@@ -655,11 +656,12 @@ public final class SpeciesCheck {
         for (BlockPos o : BlockPos.getAllInBoxMutable(root.add(-10, 1, -10), root.add(10, 30, 10))) {
             if (TreeHelper.isLeaves(world.getBlockState(o))) {
                 leaves++;
+                reach = Math.max(reach, Math.sqrt(Math.pow(o.getX() - root.getX(), 2) + Math.pow(o.getZ() - root.getZ(), 2)));
             }
         }
         IBlockState base = world.getBlockState(root.up());
         int baseR = TreeHelper.isBranch(base) ? TreeHelper.getTreePart(base).getRadius(base) : 0;
-        return "wood " + wood.size() + ", base r" + baseR + ", top " + top + ", leaves " + leaves + " (" + (wood.isEmpty() ? 0 : leaves / wood.size())
+        return String.format("reach %.1f, ", reach) + "wood " + wood.size() + ", base r" + baseR + ", top " + top + ", leaves " + leaves + " (" + (wood.isEmpty() ? 0 : leaves / wood.size())
                 + " per log), tips " + tips + " bare " + bareTips + ", thin wood " + thin + " bare " + bareWood + ", thin-on-thick " + stubs + where;
     }
 

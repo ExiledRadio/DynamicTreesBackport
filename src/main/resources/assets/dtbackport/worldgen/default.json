@@ -11,13 +11,12 @@
 		}
 	},
 	{
-		"__comment": "Trails and Tales Backport's cherry grove, spaced as the pale garden: wide circles, filled in by multipass, so trees about ten blocks apart with meadow between",
+		"__comment": "Trails and Tales Backport's cherry grove: Dynamic Trees' widest circles and no multipass, so trees about 14-16 blocks apart; a cherry's crown reaches about 7 from its trunk and neighbors never grow into each other",
 		"select": { "name": "trailsandtalesbackport:cherry_grove" },
 		"apply": {
 			"cancelvanilla": true,
 			"species": "dtbackport:cherry",
-			"density": { "math": { "div": ["noise", 3.0] } },
-			"multipass": true,
+			"density": [0.0],
 			"chance": 1.0
 		}
 	},

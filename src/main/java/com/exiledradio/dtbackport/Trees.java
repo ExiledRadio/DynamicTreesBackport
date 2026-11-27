@@ -102,6 +102,8 @@ public final class Trees {
         /** Dynamic Trees-style twigs off the limbs ({@link Plan#limbTwigs}): the share of crown logs, their longest length. */
         float twigChance = 0.9F;
         int twigLength = 3;
+        /** World generation: no tree of this family within this many blocks of another tree's trunk (0: Dynamic Trees' spacing alone). */
+        int minSpacing;
         float growthRate = 1.0F;
         String[] logOwner;
         BackportFamily treeFamily;
@@ -141,6 +143,8 @@ public final class Trees {
                 list(new SpeciesDef("cherry", Shapes::cherry, 0)),
                 list("cherry_sapling"), Collections.<String>emptyList());
         cherry.twigLength = 4;
+        // A cherry's crown reaches about 7 from its trunk: two trunks 12 apart keep their crowns apart.
+        cherry.minSpacing = 12;
         DEFS.add(cherry);
 
         Def mangrove = new Def("mangrove", WU, "mangrove_log",
