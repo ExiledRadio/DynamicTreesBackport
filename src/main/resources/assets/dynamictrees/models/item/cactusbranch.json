@@ -1,0 +1,7 @@
+{
+	"parent": "dynamictrees:item/branch",
+	"textures": {
+		"bark": "dtbackport:blocks/cactus_branch_side",
+		"rings": "dtbackport:blocks/cactus_branch_top"
+	}
+}

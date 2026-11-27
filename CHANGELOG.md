@@ -6,6 +6,8 @@
 *   Poplar is an oak-like plan (trunk 4-6, leader, 3-4 spreading limbs that fork, round crowns).
 *   A seed's variant (tall mangrove, poplar color) is drawn from the spot, so client and server agree; placed
     saplings convert on both sides, so the client never shows the backport's sapling first.
+*   Dynamic Trees' cactus uses its own textures, the 1.14 cactus squeezed into the middle columns DT cuts from;
+    a client pack serves 1.12's cactus under those names when Core's modern textures are off.
 
 # 1.0.1
 

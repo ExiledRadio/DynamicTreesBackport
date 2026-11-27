@@ -3,6 +3,7 @@
 *   **Trees grow like Dynamic Trees' own** inside their vanilla outlines: many small twigs off the limbs, limbs that taper so only the trunk base grows thick, and leaves around the twig ends, leaving the middle of the canopy open.
 *   **Poplars grow like Dynamic Trees' oaks**: a short trunk with spreading, forking limbs and round crowns.
 *   Fixed: a planted poplar seed or placed sapling could show one color, then change to another.
+*   Fixed: Dynamic Trees' cactus looked wrong with Backport Core's modern textures. It now shows the 1.14 cactus, and 1.12's when the modern textures are off.
 
 # 1.0.1
 
