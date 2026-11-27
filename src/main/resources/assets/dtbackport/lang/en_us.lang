@@ -18,3 +18,4 @@ item.dtbackport:mangroveseed.name=Mangrove Seed
 item.dtbackport:azaleaseed.name=Azalea Seed
 item.dtbackport:paleoakseed.name=Pale Oak Acorn
 item.dtbackport:poplarseed.name=Poplar Seed
+itemGroup.dtbackport=Dynamic Trees - Backport

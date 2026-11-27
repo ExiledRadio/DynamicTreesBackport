@@ -170,6 +170,10 @@ public final class SpeciesCheck {
         Species species = TreeRegistry.findSpecies(new ResourceLocation("dtbackport", name));
         net.minecraft.item.ItemStack seed = species.getSeedStack(1);
         check(name + " has a seed", seed.getItem() instanceof com.ferreusveritas.dynamictrees.items.Seed, seed.getItem().getRegistryName());
+        Object tab = net.minecraftforge.fml.common.ObfuscationReflectionHelper.getPrivateValue(net.minecraft.item.Item.class, seed.getItem(), "field_77701_a");
+        check(name + " seed is in the add-on's creative tab", tab != null
+                && "dtbackport".equals(net.minecraftforge.fml.common.ObfuscationReflectionHelper.getPrivateValue(
+                        net.minecraft.creativetab.CreativeTabs.class, (net.minecraft.creativetab.CreativeTabs) tab, "field_78034_o")), tab);
         check(name + " seed has a dirt bucket recipe", net.minecraft.item.crafting.CraftingManager.REGISTRY
                 .containsKey(new ResourceLocation("dtbackport", name + "seed")), name + "seed");
         floor(world, at, soil, water);
