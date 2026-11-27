@@ -14,10 +14,15 @@ final class BackportFamily extends TreeFamily {
     private static Trees.Def building;
 
     final Trees.Def def;
+    /** The dark oak's surface roots, for a tree grown as Dynamic Trees' dark oak ({@link Trees.Def#darkOak}). */
+    private com.ferreusveritas.dynamictrees.blocks.BlockSurfaceRoot surfaceRoots;
 
     private BackportFamily(Trees.Def def, IBlockState log) {
         super(new ResourceLocation(DynamicTreesBackport.MOD_ID, def.family));
         this.def = def;
+        if (def.darkOak) {
+            this.surfaceRoots = new com.ferreusveritas.dynamictrees.blocks.BlockSurfaceRoot(net.minecraft.block.material.Material.WOOD, getName() + "root");
+        }
         setPrimitiveLog(log);
         for (Trees.LeavesDef l : def.leaves) {
             l.properties.setTree(this);
@@ -61,6 +66,20 @@ final class BackportFamily extends TreeFamily {
     @Override
     public com.ferreusveritas.dynamictrees.blocks.BlockBranch createBranch() {
         return Branches.create(getName() + "branch", isThick(), (this.def != null ? this.def : building).throughWater);
+    }
+
+    @Override
+    public java.util.List<net.minecraft.block.Block> getRegisterableBlocks(java.util.List<net.minecraft.block.Block> blocks) {
+        blocks = super.getRegisterableBlocks(blocks);
+        if (this.surfaceRoots != null) {
+            blocks.add(this.surfaceRoots);
+        }
+        return blocks;
+    }
+
+    @Override
+    public com.ferreusveritas.dynamictrees.blocks.BlockSurfaceRoot getSurfaceRoots() {
+        return this.surfaceRoots;
     }
 
     @Override

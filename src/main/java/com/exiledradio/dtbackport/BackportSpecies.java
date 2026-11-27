@@ -51,16 +51,182 @@ final class BackportSpecies extends Species {
         super(new ResourceLocation(DynamicTreesBackport.MOD_ID, def.name), family, Trees.leaves(family.def, def.leaves));
         this.backportFamily = family;
         this.def = def;
-        // tapering, energy, up probability, lowest branch height, growth rate: the plan decides where to grow.
-        setBasicGrowingParameters(family.def.tapering, 48.0F, 0, 0, family.def.growthRate);
         for (Trees.LeavesDef l : family.def.leaves) {
             if (l.properties != getLeavesProperties()) {
                 addValidLeavesBlocks(l.properties);
             }
         }
         setupStandardSeedDropping();
+        if (family.def.darkOak) {
+            darkOak();
+            return;
+        }
+        // tapering, energy, up probability, lowest branch height, growth rate: the plan decides where to grow.
+        setBasicGrowingParameters(family.def.tapering, 48.0F, 0, 0, family.def.growthRate);
         addGenFeature(new Generate(), IGenFeature.FULLGEN);
         addGenFeature(new Grown(), IGenFeature.POSTGROW);
+    }
+
+    /** Whether this tree grows as Dynamic Trees' dark oak ({@link Trees.Def#darkOak}); asked from Species' constructor too. */
+    boolean dark() {
+        return ((BackportFamily) getFamily()).def.darkOak;
+    }
+
+    // --- Dynamic Trees' dark oak (TreeDarkOak.SpeciesDarkOak), the pale oak's growth ----------------------------------
+
+    /** SpeciesDarkOak's constructor, less its apples and huge mushrooms (a pale oak has neither). */
+    private void darkOak() {
+        setBasicGrowingParameters(0.3F, 18.0F, 4, 6, 0.8F);
+        setGrowthLogicKit(com.ferreusveritas.dynamictrees.api.TreeRegistry.findGrowthLogicKit("darkoak"));
+        setSoilLongevity(14);
+        envFactor(net.minecraftforge.common.BiomeDictionary.Type.COLD, 0.75F);
+        envFactor(net.minecraftforge.common.BiomeDictionary.Type.HOT, 0.5F);
+        envFactor(net.minecraftforge.common.BiomeDictionary.Type.DRY, 0.25F);
+        envFactor(net.minecraftforge.common.BiomeDictionary.Type.MUSHROOM, 1.25F);
+        addGenFeature(new com.ferreusveritas.dynamictrees.systems.featuregen.FeatureGenClearVolume(6));
+        // After Dynamic Trees' clearing: the garden's hanging moss and vines where the crown goes.
+        addGenFeature(new ClearVegetation());
+        addGenFeature(new com.ferreusveritas.dynamictrees.systems.featuregen.FeatureGenFlareBottom());
+        addGenFeature(new com.ferreusveritas.dynamictrees.systems.featuregen.FeatureGenMound(5));
+        addGenFeature(new com.ferreusveritas.dynamictrees.systems.featuregen.FeatureGenRoots(13).setScaler((inRadius, trunkRadius) -> {
+            float scale = net.minecraft.util.math.MathHelper.clamp(trunkRadius >= 13 ? trunkRadius / 24.0F : 0.0F, 0.0F, 1.0F);
+            return (int) (inRadius * scale);
+        }));
+        addGenFeature(new DarkOakDecor(), IGenFeature.POSTGEN);
+        addGenFeature(new DarkOakDecor(), IGenFeature.POSTGROW);
+    }
+
+    @Override
+    public boolean isBiomePerfect(Biome biome) {
+        return dark() ? biome.getRegistryName() != null && biome.getRegistryName().toString().equals("trickytrialsbackport:pale_garden")
+                : super.isBiomePerfect(biome);
+    }
+
+    @Override
+    public float getEnergy(World world, BlockPos pos) {
+        return dark() ? super.getEnergy(world, pos) * biomeSuitability(world, pos) : super.getEnergy(world, pos);
+    }
+
+    @Override
+    public float getGrowthRate(World world, BlockPos pos) {
+        return dark() ? super.getGrowthRate(world, pos) * biomeSuitability(world, pos) : super.getGrowthRate(world, pos);
+    }
+
+    @Override
+    public boolean isThick() {
+        return dark() || super.isThick();
+    }
+
+    /** As the dark oak rots: a thick dead stump in the shade becomes a red mushroom on podzol. */
+    @Override
+    public boolean rot(World world, BlockPos pos, int neighborCount, int radius, Random random, boolean rapid) {
+        if (!super.rot(world, pos, neighborCount, radius, random, rapid)) {
+            return false;
+        }
+        if (dark() && radius > 2 && TreeHelper.isRooty(world.getBlockState(pos.down()))
+                && world.getLightFor(net.minecraft.world.EnumSkyBlock.SKY, pos) < 6) {
+            world.setBlockState(pos, Blocks.RED_MUSHROOM.getDefaultState());
+            world.setBlockState(pos.down(), Blocks.DIRT.getDefaultState().withProperty(net.minecraft.block.BlockDirt.VARIANT,
+                    net.minecraft.block.BlockDirt.DirtType.PODZOL));
+        }
+        return true;
+    }
+
+    /**
+     * Dynamic Trees places a generated tree's branches and leaves only where the block is replaceable: in a pale garden
+     * the neighbors' hanging moss (and any vine) hangs where this crown goes and would cut it short. It gives way, as
+     * vanilla trees grow through it; the ground's moss carpets and plants stay (the trunk's own spot Dynamic Trees clears).
+     */
+    private static final class ClearVegetation implements com.ferreusveritas.dynamictrees.api.IPreGenFeature {
+        @Override
+        public BlockPos preGeneration(World world, BlockPos rootPos, Species species, int radius, EnumFacing facing, SafeChunkBounds bounds,
+                JoCode joCode) {
+            int height = species.getWorldGenLeafMapHeight();
+            for (BlockPos.MutableBlockPos p : BlockPos.getAllInBoxMutable(rootPos.add(-radius, 2, -radius), rootPos.add(radius, height, radius))) {
+                if (!bounds.inBounds(p, true) || world.isAirBlock(p)) {
+                    continue;
+                }
+                IBlockState s = world.getBlockState(p);
+                if (s.getMaterial() != Material.LEAVES && !(s.getBlock() instanceof net.minecraft.block.BlockDoublePlant)
+                        && !s.getBlock().isReplaceable(world, p) && Canopy.replaceableByTrees(world, p, s)
+                        && !world.getBlockState(p.down()).isSideSolid(world, p.down(), EnumFacing.UP)) {
+                    world.setBlockState(p, Blocks.AIR.getDefaultState(), 2);
+                }
+            }
+            return rootPos;
+        }
+    }
+
+    /**
+     * The pale oak's own: the garden's pale moss on the tree (TT's {@code PaleMossDecorator}), on a generated tree now
+     * and on a grown one once its trunk is thick; and a creaking pale oak's heart in its trunk.
+     */
+    private final class DarkOakDecor implements com.ferreusveritas.dynamictrees.api.IPostGenFeature, IPostGrowFeature {
+        @Override
+        public boolean postGeneration(World world, BlockPos rootPos, Species species, Biome biome, int radius, List<BlockPos> endPoints,
+                SafeChunkBounds bounds, IBlockState initialDirtState) {
+            List<BlockPos> logs = treeLogs(world, rootPos);
+            Decorators.decorate(world, world.rand, BackportSpecies.this.backportFamily.def.family, rootPos, logs,
+                    BackportSpecies.this.backportFamily.def.leaves, 2);
+            if (BackportSpecies.this.def.name.equals("creakingpaleoak")) {
+                CreakingHearts.place(world, world.rand, rootPos, trunk(world, rootPos));
+            }
+            return true;
+        }
+
+        @Override
+        public boolean postGrow(World world, BlockPos rootPos, BlockPos treePos, Species species, int soilLife, boolean natural) {
+            IBlockState base = world.getBlockState(treePos);
+            if (!(base.getBlock() instanceof com.ferreusveritas.dynamictrees.blocks.BlockBranch)
+                    || ((com.ferreusveritas.dynamictrees.blocks.BlockBranch) base.getBlock()).getRadius(base) < GROWN_RADIUS
+                    || !BackportSpecies.this.decorated.add(rootPos.toLong())) {
+                return true;
+            }
+            List<BlockPos> logs = treeLogs(world, rootPos);
+            String family = BackportSpecies.this.backportFamily.def.family;
+            if (!Decorators.decorated(world, family, rootPos, logs, 3)) {
+                Decorators.decorate(world, new Random(world.getSeed() ^ rootPos.toLong() ^ 0x64656372L), family, rootPos, logs,
+                        BackportSpecies.this.backportFamily.def.leaves, 3);
+            }
+            return true;
+        }
+    }
+
+    /** A grown pale oak's trunk is this thick at the base (a dark oak's grows to about 13-16). */
+    private static final int GROWN_RADIUS = 11;
+
+    /** The tree's branches (relative to its root): through its own family's branches, up from the root. */
+    private List<BlockPos> treeLogs(World world, BlockPos rootPos) {
+        List<BlockPos> out = new java.util.ArrayList<BlockPos>();
+        java.util.Set<BlockPos> seen = new java.util.HashSet<BlockPos>();
+        java.util.ArrayDeque<BlockPos> queue = new java.util.ArrayDeque<BlockPos>();
+        queue.add(rootPos.up());
+        seen.add(rootPos.up());
+        while (!queue.isEmpty() && out.size() < 4096) {
+            BlockPos at = queue.poll();
+            com.ferreusveritas.dynamictrees.blocks.BlockBranch branch = TreeHelper.getBranch(world.getBlockState(at));
+            if (branch == null || branch.getFamily() != getFamily()) {
+                continue;
+            }
+            out.add(at.subtract(rootPos));
+            for (EnumFacing f : EnumFacing.VALUES) {
+                BlockPos n = at.offset(f);
+                if (n.getY() > rootPos.getY() && Math.abs(n.getX() - rootPos.getX()) <= 16 && Math.abs(n.getZ() - rootPos.getZ()) <= 16
+                        && world.isBlockLoaded(n) && seen.add(n)) {
+                    queue.add(n);
+                }
+            }
+        }
+        return out;
+    }
+
+    /** The trunk (relative to the root): straight up from the root while it is the tree's branch. */
+    private List<BlockPos> trunk(World world, BlockPos rootPos) {
+        List<BlockPos> out = new java.util.ArrayList<BlockPos>();
+        for (BlockPos at = rootPos.up(); TreeHelper.isBranch(world.getBlockState(at)) && out.size() < 64; at = at.up()) {
+            out.add(at.subtract(rootPos));
+        }
+        return out;
     }
 
     // --- soil and seed ------------------------------------------------------------------------------
@@ -76,7 +242,10 @@ final class BackportSpecies extends Species {
 
     @Override
     public void addJoCodes() {
-        // Shapes come from the vanilla trunk placers (Plan), not from recorded trees.
+        // The dark oak's recorded trees; others' shapes come from the vanilla trunk placers (Plan).
+        if (dark()) {
+            this.joCodeStore.addCodesFromFile(this, "assets/dynamictrees/trees/darkoak.txt");
+        }
     }
 
     /** One seed per tree, the common species' ({@link BackportFamily}); the tall mangrove and the other poplars drop it too. */
@@ -141,6 +310,9 @@ final class BackportSpecies extends Species {
     /** A dynamic sapling grows into this tree as the backport's sapling does ({@link #plant}). */
     @Override
     public boolean transitionToTree(World world, BlockPos pos) {
+        if (dark()) {
+            return super.transitionToTree(world, pos);
+        }
         return world.isAirBlock(pos.up()) && plant(world, pos, null);
     }
 
@@ -148,7 +320,7 @@ final class BackportSpecies extends Species {
 
     @Override
     public int getLowestBranchHeight(World world, BlockPos pos) {
-        return 0;
+        return dark() ? (int) (super.getLowestBranchHeight(world, pos) * biomeSuitability(world, pos)) : 0;
     }
 
     /** The vanilla trunk placer's logs, then Dynamic Trees-style twigs off its limbs. */
@@ -175,6 +347,9 @@ final class BackportSpecies extends Species {
 
     @Override
     protected int[] customDirectionManipulation(World world, BlockPos pos, int radius, GrowSignal signal, int[] probMap) {
+        if (dark()) {
+            return super.customDirectionManipulation(world, pos, radius, signal, probMap);
+        }
         Plan plan = planFor(world, signal.rootPos);
         List<EnumFacing> next = plan.next(signal.delta);
         if (DEBUG) {
@@ -410,6 +585,9 @@ final class BackportSpecies extends Species {
     /** Planned branches never rot: a bare tip would only grow back, the plan's twigs being where the leaves grow. */
     @Override
     public float rotChance(World world, BlockPos pos, Random rand, int radius) {
+        if (dark()) {
+            return super.rotChance(world, pos, rand, radius);
+        }
         return 0.0F;
     }
 

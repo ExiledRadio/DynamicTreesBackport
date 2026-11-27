@@ -88,6 +88,19 @@ public final class SpeciesCheck {
                 if (p[0].equals("survey")) {
                     // survey <x> <z> <radius>: the generated pale oaks in an area (a generated biome): trees, their size,
                     // stubs, and trunks closer than 4 blocks.
+                    if (p[1].equals("find")) {
+                        // survey find <radius>: around the nearest pale garden
+                        net.minecraft.world.biome.Biome pale = ForgeRegistries.BIOMES.getValue(new ResourceLocation("trickytrialsbackport", "pale_garden"));
+                        BlockPos found = null;
+                        for (int range = 512; found == null && range <= 8192; range *= 2) {
+                            found = world.getBiomeProvider().findBiomePosition(0, 0, range, java.util.Collections.singletonList(pale), new Random(1));
+                        }
+                        this.out.println("  pale garden at " + found);
+                        if (found != null) {
+                            survey(world, found.getX(), found.getZ(), Integer.parseInt(p[2]));
+                        }
+                        continue;
+                    }
                     survey(world, Integer.parseInt(p[1]), Integer.parseInt(p[2]), Integer.parseInt(p[3]));
                     continue;
                 }
@@ -102,6 +115,12 @@ public final class SpeciesCheck {
                     // creaking: a creaking pale oak with its heart; at night with a player near, its creaking (ticked)
                     i++;
                     creakingSetup(world, new BlockPos(30000 + i * 40, 100, 30240));
+                    continue;
+                }
+                if (p[0].equals("propagule")) {
+                    // propagule: a grown hanging propagule broken drops Dynamic Trees' mangrove seed
+                    i++;
+                    propagule(world, new BlockPos(30000 + i * 40, 100, 30420));
                     continue;
                 }
                 if (p[0].equals("summon")) {
@@ -341,6 +360,19 @@ public final class SpeciesCheck {
                 }
             }
         }
+        java.util.Map<String, Integer> kinds = new java.util.TreeMap<String, Integer>();
+        for (int x = x0 - r; x <= x0 + r; x += 2) {
+            for (int z = z0 - r; z <= z0 + r; z += 2) {
+                for (int y = 50; y < 120; y++) {
+                    Block b = world.getBlockState(new BlockPos(x, y, z)).getBlock();
+                    String n = b.getRegistryName() == null ? "" : b.getRegistryName().toString();
+                    if (n.contains("pale") || n.contains("rooty") || n.contains("dark") || n.contains("log")) {
+                        kinds.merge(n, 1, Integer::sum);
+                    }
+                }
+            }
+        }
+        this.out.println("  survey blocks " + kinds + " biome " + world.getBiome(new BlockPos(x0, 64, z0)).getRegistryName());
         int stubs = 0;
         int close = 0;
         int hearts = 0;
@@ -377,6 +409,41 @@ public final class SpeciesCheck {
         check("survey " + x0 + "," + z0 + ": no trunk ends as a thick stub", stubs == 0, stubs + " of " + roots.size());
     }
 
+    private void propagule(WorldServer world, BlockPos at) {
+        floor(world, at, "minecraft:grass", 0);
+        Block prop = block("wildupdatebackport:mangrove_propagule");
+        IBlockState hanging = prop.getDefaultState();
+        for (net.minecraft.block.properties.IProperty<?> pr : hanging.getPropertyKeys()) {
+            if (pr.getName().equals("hanging")) {
+                hanging = withValue(hanging, pr, "true");
+            } else if (pr.getName().equals("age")) {
+                hanging = withValue(hanging, pr, "4");
+            }
+        }
+        BlockPos leaf = at.up(5);
+        world.setBlockState(leaf, block("wildupdatebackport:mangrove_leaves").getDefaultState(), 2);
+        world.setBlockState(leaf.down(), hanging, 2);
+        for (net.minecraft.entity.item.EntityItem e : world.getEntitiesWithinAABB(net.minecraft.entity.item.EntityItem.class,
+                new net.minecraft.util.math.AxisAlignedBB(at).grow(8))) {
+            e.setDead();
+        }
+        world.destroyBlock(leaf.down(), true);
+        String got = "";
+        boolean seed = false;
+        for (net.minecraft.entity.item.EntityItem e : world.getEntitiesWithinAABB(net.minecraft.entity.item.EntityItem.class,
+                new net.minecraft.util.math.AxisAlignedBB(at).grow(8))) {
+            got += " " + e.getItem().getItem().getRegistryName();
+            seed |= e.getItem().getItem().getRegistryName().toString().equals("dtbackport:mangroveseed");
+        }
+        check("a broken hanging propagule drops the dynamic mangrove's seed", seed, got);
+    }
+
+    @SuppressWarnings({"unchecked", "rawtypes"})
+    private static IBlockState withValue(IBlockState state, net.minecraft.block.properties.IProperty p, String value) {
+        com.google.common.base.Optional v = p.parseValue(value);
+        return v.isPresent() ? state.withProperty(p, (Comparable) v.get()) : state;
+    }
+
     private void grove(WorldServer world, String name, String soil, int spacing, BlockPos at) {
         // A floor wide enough for the grove.
         for (int cx = -5; cx <= 5; cx++) {
@@ -396,12 +463,14 @@ public final class SpeciesCheck {
         StringBuilder sb = new StringBuilder();
         for (int gx = -2; gx <= 2; gx++) {
             for (int gz = -2; gz <= 2; gz++) {
-                BlockPos t = at.add(gx * spacing + rand.nextInt(3) - 1, 0, gz * spacing + rand.nextInt(3) - 1);
-                if (!DynamicTrees.grow(world, t, rand, "dtbackport:" + name)) {
+                BlockPos t0 = at.add(gx * spacing + rand.nextInt(3) - 1, 0, gz * spacing + rand.nextInt(3) - 1);
+                if (!DynamicTrees.grow(world, t0, rand, "dtbackport:" + name)) {
                     sb.append(" x");
                     continue;
                 }
                 trees++;
+                // A dark oak's mound lifts its root a block.
+                BlockPos t = TreeHelper.isBranch(world.getBlockState(t0)) || !TreeHelper.isBranch(world.getBlockState(t0.up())) ? t0 : t0.up();
                 // This tree's own branches: those connected to its trunk.
                 java.util.Set<BlockPos> mine = new java.util.HashSet<BlockPos>();
                 java.util.ArrayDeque<BlockPos> q = new java.util.ArrayDeque<BlockPos>();

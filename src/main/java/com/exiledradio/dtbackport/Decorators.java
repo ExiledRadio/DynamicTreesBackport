@@ -33,9 +33,15 @@ final class Decorators {
 
     /** The tree's logs (its planned branches that are there) and its leaves, both sorted by height as vanilla sorts them. */
     static void decorate(World world, Random rand, String family, BlockPos rootPos, Plan plan, List<Trees.LeavesDef> leavesDefs, int flags) {
+        decorate(world, rand, family, rootPos, plan.logs(), leavesDefs, flags);
+    }
+
+    /** @param treeLogs the tree's logs, relative to its root (a plan's, or a Dynamic Trees-grown tree's branches) */
+    static void decorate(World world, Random rand, String family, BlockPos rootPos, java.util.Collection<BlockPos> treeLogs,
+            List<Trees.LeavesDef> leavesDefs, int flags) {
         List<BlockPos> logs = new ArrayList<BlockPos>();
         int minX = 0, maxX = 0, minY = 0, maxY = 0, minZ = 0, maxZ = 0;
-        for (BlockPos p : plan.logs()) {
+        for (BlockPos p : treeLogs) {
             BlockPos at = rootPos.add(p);
             if (TreeHelper.isBranch(world.getBlockState(at))) {
                 logs.add(at);
@@ -147,6 +153,13 @@ final class Decorators {
      * patch spreads well past its tree.
      */
     static boolean decorated(World world, String family, BlockPos rootPos, Plan plan) {
+        java.util.Set<BlockPos> all = new java.util.HashSet<BlockPos>(plan.allLeaves());
+        all.addAll(plan.logs());
+        return decorated(world, family, rootPos, all, 0);
+    }
+
+    /** @param points the tree's blocks, relative to its root; @param pad how far its leaves reach past them */
+    static boolean decorated(World world, String family, BlockPos rootPos, java.util.Collection<BlockPos> points, int pad) {
         Block[] marks;
         if (family.equals("mangrove")) {
             marks = new Block[] {Blocks.VINE, Trees.block(Trees.WU, "mangrove_propagule")};
@@ -158,16 +171,14 @@ final class Decorators {
             return true;
         }
         int minX = 0, maxX = 0, minZ = 0, maxZ = 0, maxY = 0;
-        java.util.Set<BlockPos> all = new java.util.HashSet<BlockPos>(plan.allLeaves());
-        all.addAll(plan.logs());
-        for (BlockPos p : all) {
+        for (BlockPos p : points) {
             minX = Math.min(minX, p.getX());
             maxX = Math.max(maxX, p.getX());
             minZ = Math.min(minZ, p.getZ());
             maxZ = Math.max(maxZ, p.getZ());
             maxY = Math.max(maxY, p.getY());
         }
-        for (BlockPos p : BlockPos.getAllInBoxMutable(rootPos.add(minX, 0, minZ), rootPos.add(maxX, maxY, maxZ))) {
+        for (BlockPos p : BlockPos.getAllInBoxMutable(rootPos.add(minX - pad, 0, minZ - pad), rootPos.add(maxX + pad, maxY + pad, maxZ + pad))) {
             if (!world.isBlockLoaded(p)) {
                 continue;
             }

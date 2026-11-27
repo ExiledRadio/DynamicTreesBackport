@@ -93,6 +93,11 @@ public final class Trees {
         boolean thick;
         boolean twoByTwo;
         boolean throughWater;
+        /**
+         * Grows as Dynamic Trees' own dark oak, not from a vanilla plan: its growth logic, parameters, recorded shapes
+         * (JoCodes), root flare and surface roots ({@link BackportSpecies}). The pale oak, a pale dark oak.
+         */
+        boolean darkOak;
         float tapering = 0.3F;
         /** Dynamic Trees-style twigs off the limbs ({@link Plan#limbTwigs}): the share of crown logs, their longest length. */
         float twigChance = 0.9F;
@@ -160,9 +165,7 @@ public final class Trees {
                 list("pale_oak_sapling"), Collections.<String>emptyList());
         paleOak.thick = true;
         paleOak.twoByTwo = true;
-        paleOak.tapering = 0.8F;
-        paleOak.growthRate = 0.8F;
-        paleOak.twigChance = 0.7F;
+        paleOak.darkOak = true;
         DEFS.add(paleOak);
 
         Def poplar = new Def("poplar", GD, "poplar_log",
@@ -324,6 +327,47 @@ public final class Trees {
      * backport's sapling stays and grows as before ({@link #sapling}). On both sides, as Dynamic Trees does: the client
      * shows the dynamic sapling at once instead of the backport's sapling first, and both pick the same species.
      */
+    /**
+     * The mangrove's own fruit is Dynamic Trees' seed: a propagule hanging from the tree (and one a seed planted under
+     * water) drops the dynamic mangrove's seed, broken by hand or fallen, as every other tree gives its seed.
+     */
+    @SubscribeEvent
+    public void propaguleDrops(BlockEvent.HarvestDropsEvent event) {
+        IBlockState state = event.getState();
+        Block block = state.getBlock();
+        ResourceLocation name = block.getRegistryName();
+        if (name == null || !name.getNamespace().equals(WU) || !name.getPath().equals("mangrove_propagule") || event.getWorld().isRemote) {
+            return;
+        }
+        boolean hanging = false;
+        for (net.minecraft.block.properties.IProperty<?> p : state.getPropertyKeys()) {
+            if (p.getName().equals("hanging")) {
+                hanging = Boolean.TRUE.equals(state.getValue(p));
+            }
+        }
+        boolean seeded = SeededPropagules.take(event.getWorld(), event.getPos());
+        Def mangrove = null;
+        for (Def def : DEFS) {
+            if (def.family.equals("mangrove") && def.treeFamily != null) {
+                mangrove = def;
+            }
+        }
+        if (mangrove == null || !(hanging || seeded)) {
+            return;
+        }
+        Item propagule = Item.getItemFromBlock(block);
+        ItemStack seed = mangrove.treeFamily.getCommonSpecies().getSeedStack(1);
+        List<ItemStack> drops = event.getDrops();
+        for (int i = 0; i < drops.size(); i++) {
+            ItemStack d = drops.get(i);
+            if (d.getItem() == propagule) {
+                ItemStack s = seed.copy();
+                s.setCount(d.getCount());
+                drops.set(i, s);
+            }
+        }
+    }
+
     @SubscribeEvent
     public void placed(BlockEvent.PlaceEvent event) {
         if (!replacesSaplings()) {
@@ -450,7 +494,7 @@ public final class Trees {
      */
     @Nullable
     public static java.util.Set<BlockPos> plannedLogs(World world, BlockPos root, Species species) {
-        if (!(species instanceof BackportSpecies)) {
+        if (!(species instanceof BackportSpecies) || ((BackportSpecies) species).dark()) {
             return null;
         }
         return ((BackportSpecies) species).planFor(world, root).absolute(root);
