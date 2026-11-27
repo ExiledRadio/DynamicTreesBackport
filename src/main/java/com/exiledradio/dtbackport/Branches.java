@@ -35,6 +35,19 @@ final class Branches {
         Wet(String name) {
             super(name);
         }
+
+        /**
+         * The trunk reaches out to its prop roots, as it does to its branches: a root beside it is drawn joined at the
+         * root's thickness, flush with the root's arm. Only the look and the hit box; the roots stay out of the network.
+         */
+        @Override
+        protected int getSideConnectionRadius(net.minecraft.world.IBlockAccess world, BlockPos pos, int radius, EnumFacing side) {
+            net.minecraft.block.state.IBlockState s = world.getBlockState(pos.offset(side));
+            if (MangroveRoots.block != null && s.getBlock() == MangroveRoots.block) {
+                return Math.min(radius, MangroveRootBlock.radius(s));
+            }
+            return super.getSideConnectionRadius(world, pos, radius, side);
+        }
     }
 
     /**
