@@ -122,13 +122,23 @@ final class BackportSpecies extends Species {
         return 0;
     }
 
+    /** The vanilla trunk placer's logs, then Dynamic Trees-style twigs off its limbs. */
+    private Plan buildPlan(Random random) {
+        Plan plan = this.def.shape.build(random);
+        // Twigs, then twigs off those, twice: Dynamic Trees' branching is about three levels deep.
+        plan.limbTwigs(random, this.backportFamily.def.twigChance, this.backportFamily.def.twigLength);
+        plan.limbTwigs(random, this.backportFamily.def.twigChance * 0.8F, this.backportFamily.def.twigLength);
+        plan.limbTwigs(random, this.backportFamily.def.twigChance * 0.6F, this.backportFamily.def.twigLength);
+        return plan;
+    }
+
     /** The same plan every time for a tree: from the world seed and the tree's root. */
     Plan planFor(World world, BlockPos root) {
         long key = root.toLong();
         Plan plan = this.plans.get(key);
         if (plan == null) {
             long seed = world.getSeed() ^ key * 0x9E3779B97F4A7C15L ^ getRegistryName().hashCode();
-            plan = this.def.shape.build(new Random(seed));
+            plan = buildPlan(new Random(seed));
             this.plans.put(key, plan);
         }
         return plan;
@@ -266,7 +276,7 @@ final class BackportSpecies extends Species {
             }
             Plan plan;
             try {
-                plan = BackportSpecies.this.def.shape.build(random);
+                plan = buildPlan(random);
             } finally {
                 Shapes.ROOTS.remove();
             }
@@ -307,10 +317,10 @@ final class BackportSpecies extends Species {
         }
     }
 
-    /** Vanilla-leaf species keep every branch: their leaves are placed, not grown, and a bare tip must not rot. */
+    /** Planned branches never rot: a bare tip would only grow back, the plan's twigs being where the leaves grow. */
     @Override
     public float rotChance(World world, BlockPos pos, Random rand, int radius) {
-        return getLeavesProperties().getCellKit() instanceof VanillaFoliageKit ? 0.0F : super.rotChance(world, pos, rand, radius);
+        return 0.0F;
     }
 
     /** Per growing tree: its progress last pulse and how many pulses in a row it has not changed. */
@@ -501,7 +511,7 @@ final class BackportSpecies extends Species {
             }
         } else if (family.equals("paleoak")) {
             thicken(world, rootPos, plan, grown);
-        } else if (family.equals("azalea") && plan.foliage.isEmpty()) {
+        } else if (family.equals("azalea")) {
             flower(world, rootPos, random, worldgen ? 1.0F : 0.02F);
             if (worldgen) {
                 Block rooted = Trees.block(Trees.CC, "rooted_dirt");
@@ -563,23 +573,6 @@ final class BackportSpecies extends Species {
         int extra = Math.round(MAX_EXTRA * Math.max(0.0F, progress - 0.5F) * 2.0F);
         if (extra <= 0 || trunk.isEmpty()) {
             return;
-        }
-        // Vanilla's hanging limbs (dark oak's logs under the crown's edge) are whole logs: the planned logs below the
-        // crown that are not the trunk.
-        java.util.Set<BlockPos> trunkSet = new java.util.HashSet<BlockPos>(plan.trunk());
-        int crown = 0;
-        for (BlockPos t : plan.trunk()) {
-            crown = Math.max(crown, t.getY());
-        }
-        for (BlockPos log : plan.logs()) {
-            if (!trunkSet.contains(log) && log.getY() < crown) {
-                BlockPos at = rootPos.add(log);
-                IBlockState state = world.getBlockState(at);
-                if (state.getBlock() instanceof com.ferreusveritas.dynamictrees.blocks.BlockBranch
-                        && ((com.ferreusveritas.dynamictrees.blocks.BlockBranch) state.getBlock()).getRadius(state) < 8) {
-                    getFamily().getDynamicBranch().setRadius(world, at, 8, null);
-                }
-            }
         }
         for (int i = 0; i < trunk.size(); i++) {
             BlockPos at = rootPos.add(trunk.get(i));

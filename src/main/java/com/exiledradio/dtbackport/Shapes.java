@@ -281,50 +281,50 @@ final class Shapes {
     }
 
     /**
-     * 26.3's poplar ({@code red_poplar}, {@code orange_poplar}, {@code yellow_poplar}): {@code poplar_trunk_placer(7,
-     * 4, 0; branches 1-4 four below the top)}, {@code poplar_foliage_placer} (a tall rhombus around the upper trunk).
+     * The poplar, shaped as Dynamic Trees' oak: a short trunk, a leader on top and three or four limbs spreading out and
+     * up from the top of the trunk, some forking, each ending in a round crown that Dynamic Trees' leaves fill around
+     * the twigs.
      */
     static Plan poplar(Random r) {
         Plan p = new Plan();
-        // TreeFeature.doPlace's draws in Game Drops Backport's order: height, foliage height, leaf radius.
-        int height = 7 + r.nextInt(5) + r.nextInt(1);
-        int foliageHeight = between(r, 5, 6);
-        int i12 = r.nextInt(12);
-        int leafRadius = i12 < 5 ? 5 : i12 < 10 ? 6 : i12 < 11 ? 7 : 8;
-        int branchY = height - 4;
-        BlockPos top = p.up(BlockPos.ORIGIN, height);
-        for (int y = 0; y < height; y++) {
-            // Every level shuffles all six directions (Direction.allShuffled), whether or not it branches there.
-            List<EnumFacing> all = new ArrayList<EnumFacing>();
-            Collections.addAll(all, EnumFacing.DOWN, EnumFacing.UP, EnumFacing.NORTH, EnumFacing.SOUTH, EnumFacing.WEST, EnumFacing.EAST);
-            for (int i = all.size(); i > 1; i--) {
-                int swap = r.nextInt(i);
-                all.set(i - 1, all.set(swap, all.get(i - 1)));
-            }
-            if (branchY - 1 == y) {
-                List<EnumFacing> dirs = new ArrayList<EnumFacing>();
-                for (EnumFacing f : all) {
-                    if (f.getAxis().isHorizontal()) {
-                        dirs.add(f);
-                    }
-                }
-                int branches = between(r, 1, 4);
-                for (int i = 0; i < branches; i++) {
-                    p.step(new BlockPos(0, 1 + y, 0), dirs.get(i));
-                }
-            }
+        int trunk = between(r, 4, 6);
+        BlockPos top = p.up(BlockPos.ORIGIN, trunk);
+        if (top == null) {
+            return p;
         }
-        // poplar_foliage_placer around the attachment (branchY above the first log); its sideways logs become limbs.
-        BlockPos attachment = new BlockPos(0, 1 + branchY, 0);
-        p.ends.add(top != null ? attachment : BlockPos.ORIGIN.up());
-        java.util.Set<BlockPos> tree = new java.util.HashSet<BlockPos>();
-        java.util.Set<BlockPos> logs = new java.util.LinkedHashSet<BlockPos>();
-        p.leaves(attachment, Foliage.poplar(r, attachment, foliageHeight, leafRadius, tree, logs));
-        for (BlockPos log : logs) {
-            BlockPos from = new BlockPos(0, log.getY(), 0);
-            if (p.has(from)) {
-                p.to(from, log, false);
+        List<BlockPos> tips = new ArrayList<BlockPos>();
+        BlockPos leader = p.up(top, between(r, 2, 3));
+        tips.add(leader != null ? leader : top);
+        List<EnumFacing> dirs = new ArrayList<EnumFacing>();
+        Collections.addAll(dirs, PLANE);
+        Collections.shuffle(dirs, r);
+        int limbs = between(r, 3, 4);
+        for (int i = 0; i < limbs; i++) {
+            EnumFacing dir = dirs.get(i % 4);
+            BlockPos at = i % 2 == 0 || trunk < 5 ? top : top.down();
+            int out = between(r, 2, 3);
+            for (int j = 0; j < out && at != null; j++) {
+                at = p.step(at, dir);
+                if (at != null && r.nextInt(2) == 0) {
+                    at = p.step(at, EnumFacing.UP);
+                }
             }
+            if (at == null) {
+                continue;
+            }
+            if (r.nextInt(2) == 0) {
+                EnumFacing side = r.nextBoolean() ? dir.rotateY() : dir.rotateYCCW();
+                BlockPos fork = p.step(p.step(at, side), EnumFacing.UP);
+                if (fork != null) {
+                    tips.add(fork);
+                }
+            }
+            BlockPos end = p.step(at, EnumFacing.UP);
+            tips.add(end != null ? end : at);
+        }
+        for (BlockPos tip : tips) {
+            p.ends.add(tip);
+            p.leaves(tip, Foliage.blob(tip, 3.2D, 2.4D));
         }
         p.reach();
         return p;

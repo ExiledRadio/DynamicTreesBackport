@@ -262,6 +262,51 @@ final class Plan {
         }
     }
 
+    /**
+     * Dynamic Trees' many small branches: short twigs off the limbs and the upper trunk, inside the vanilla canopy and
+     * never touching another log. Dynamic Trees' leaves grow around thin branches, so the twigs carry the canopy while
+     * the limbs taper under them.
+     *
+     * @param chance    the share of logs in the crown that get one
+     * @param maxLength their longest length
+     */
+    void limbTwigs(Random random, float chance, int maxLength) {
+        Set<BlockPos> leaves = allLeaves();
+        if (leaves.isEmpty()) {
+            return;
+        }
+        int low = Integer.MAX_VALUE;
+        for (BlockPos p : leaves) {
+            low = Math.min(low, p.getY());
+        }
+        // A twig may reach a block past the vanilla canopy sideways or up: Dynamic Trees' leaves around it fill that out.
+        Set<BlockPos> canopy = new LinkedHashSet<BlockPos>(leaves);
+        for (BlockPos p : leaves) {
+            for (EnumFacing f : new EnumFacing[] {EnumFacing.NORTH, EnumFacing.EAST, EnumFacing.SOUTH, EnumFacing.WEST, EnumFacing.UP}) {
+                canopy.add(p.offset(f));
+            }
+        }
+        EnumFacing[] dirs = {EnumFacing.NORTH, EnumFacing.EAST, EnumFacing.SOUTH, EnumFacing.WEST, EnumFacing.UP};
+        for (BlockPos log : new ArrayList<BlockPos>(this.children.keySet())) {
+            if (log.getY() < low || random.nextFloat() >= chance) {
+                continue;
+            }
+            EnumFacing dir = dirs[random.nextInt(dirs.length)];
+            int length = 1 + random.nextInt(maxLength);
+            BlockPos at = log;
+            for (int i = 0; i < length && at != null; i++) {
+                if (!canopy.contains(at.offset(dir)) || this.children.containsKey(at.offset(dir))) {
+                    break;
+                }
+                at = step(at, dir);
+                // A twig bends upward at its end now and then, as Dynamic Trees' do.
+                if (at != null && i == 0 && dir != EnumFacing.UP && random.nextInt(3) == 0) {
+                    dir = EnumFacing.UP;
+                }
+            }
+        }
+    }
+
     /** Whether a log here would touch a planned log other than the one it grows from. */
     private boolean crowded(BlockPos pos, BlockPos from) {
         if (this.children.containsKey(pos)) {

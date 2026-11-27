@@ -91,6 +91,24 @@ final class Foliage {
 
     private static final float POPLAR_SIDE_HOLE = 0.15F;
 
+    /** A round crown around a branch end, as Dynamic Trees' oak leaves grow: wide sideways, flatter up and down. */
+    static Set<BlockPos> blob(BlockPos center, double across, double high) {
+        Set<BlockPos> out = new java.util.LinkedHashSet<BlockPos>();
+        int r = (int) Math.ceil(across);
+        int h = (int) Math.ceil(high);
+        for (int dx = -r; dx <= r; dx++) {
+            for (int dz = -r; dz <= r; dz++) {
+                for (int dy = -h + 1; dy <= h; dy++) {
+                    double d = (dx * dx + dz * dz) / (across * across) + (dy * dy) / (high * high);
+                    if (d <= 1.0D) {
+                        out.add(center.add(dx, dy, dz));
+                    }
+                }
+            }
+        }
+        return out;
+    }
+
     /** The rhombus layers around the attachment; the rows' draws in vanilla's order. Logs it sets inside are returned in {@code logs}. */
     static Set<BlockPos> poplar(Random rand, BlockPos at, int foliageHeight, int leafRadius, Set<BlockPos> tree, Set<BlockPos> logs) {
         Set<BlockPos> out = new LinkedHashSet<BlockPos>();

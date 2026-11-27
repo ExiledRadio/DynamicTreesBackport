@@ -354,10 +354,11 @@ public final class SpeciesCheck {
 
     private void generated(WorldServer world, String name, String soil, int water, BlockPos at, int run) {
         floor(world, at, soil, water);
-        boolean grown = DynamicTrees.grow(world, at, new Random(run * 17 + name.hashCode()), "dtbackport:" + name);
+        String id = name.contains(":") ? name : "dtbackport:" + name;
+        boolean grown = DynamicTrees.grow(world, at, new Random(run * 17 + name.hashCode()), id);
         check(name + " generates through Core's DynamicTrees.grow (run " + run + ")", grown, "");
         if (grown) {
-            Species species = TreeRegistry.findSpecies(new ResourceLocation("dtbackport", name));
+            Species species = TreeRegistry.findSpecies(new ResourceLocation(id));
             report(world, name + " generated", species, at.down(), "");
         }
     }
@@ -389,6 +390,36 @@ public final class SpeciesCheck {
         int topCount = 0;
         int minX = 99, maxX = -99, minZ = 99, maxZ = -99, maxY = 0;
         this.dump.println("TREE " + label + " " + extra);
+        {
+            // Shape: radius by height band (base, middle, crown), the radius histogram, and the share of leaves boxed in by
+            // leaves and wood on all six sides (Dynamic Trees' canopies are hollow, so few are).
+            java.util.Map<Integer, Integer> radii = new java.util.TreeMap<Integer, Integer>();
+            int leavesAll = 0;
+            int inner = 0;
+            int base = 0;
+            for (BlockPos p : BlockPos.getAllInBox(root.add(-12, 1, -12), root.add(12, 36, 12))) {
+                IBlockState s = world.getBlockState(p);
+                if (TreeHelper.isBranch(s)) {
+                    int r = TreeHelper.getTreePart(s).getRadius(s);
+                    radii.merge(r, 1, Integer::sum);
+                    if (p.equals(root.up())) {
+                        base = r;
+                    }
+                } else if (TreeHelper.isLeaves(s)) {
+                    leavesAll++;
+                    boolean boxed = true;
+                    for (net.minecraft.util.EnumFacing f : net.minecraft.util.EnumFacing.VALUES) {
+                        IBlockState n = world.getBlockState(p.offset(f));
+                        boxed &= TreeHelper.isLeaves(n) || TreeHelper.isBranch(n);
+                    }
+                    if (boxed) {
+                        inner++;
+                    }
+                }
+            }
+            this.out.println("  shape " + label + ": base radius " + base + ", radii " + radii + ", leaves " + leavesAll
+                    + ", boxed-in " + (leavesAll == 0 ? 0 : 100 * inner / leavesAll) + "%");
+        }
         for (BlockPos p : BlockPos.getAllInBox(root.add(-12, -4, -12), root.add(12, 36, 12))) {
             IBlockState s = world.getBlockState(p);
             Block b = s.getBlock();

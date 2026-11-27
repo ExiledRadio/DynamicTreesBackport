@@ -1,3 +1,8 @@
+# 1.0.2
+
+*   **Trees grow like Dynamic Trees' own** inside their vanilla outlines: many small twigs off the limbs, limbs that taper so only the trunk base grows thick, and leaves around the twig ends, leaving the middle of the canopy open.
+*   **Poplars grow like Dynamic Trees' oaks**: a short trunk with spreading, forking limbs and round crowns.
+
 # 1.0.1
 
 *   **Seeds for every tree**, drawn like Dynamic Trees' acorns: the cherry seed, mangrove seed, azalea seed, pale oak acorn and poplar seed. Leaves drop them, and a dirt bucket trades them for the backport's sapling and back.
