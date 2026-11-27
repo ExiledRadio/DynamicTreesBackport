@@ -4,6 +4,8 @@
     around thin branches, so canopies are hollow. Plans get three passes of twigs off the limbs inside the canopy
     outline; limbs keep Dynamic Trees' tapering (whole-log limbs are gone; the pale oak's trunk base still widens).
 *   Poplar is an oak-like plan (trunk 4-6, leader, 3-4 spreading limbs that fork, round crowns).
+*   A seed's variant (tall mangrove, poplar color) is drawn from the spot, so client and server agree; placed
+    saplings convert on both sides, so the client never shows the backport's sapling first.
 
 # 1.0.1
 

@@ -318,14 +318,12 @@ public final class Trees {
     /**
      * A placed backport sapling becomes Dynamic Trees' sapling of that tree at once, as Dynamic Trees does for vanilla
      * saplings. Where the dynamic sapling could not stand (under water, next to another sapling or a trunk), the
-     * backport's sapling stays and grows as before ({@link #sapling}).
+     * backport's sapling stays and grows as before ({@link #sapling}). On both sides, as Dynamic Trees does: the client
+     * shows the dynamic sapling at once instead of the backport's sapling first, and both pick the same species.
      */
     @SubscribeEvent
     public void placed(BlockEvent.PlaceEvent event) {
         World world = event.getWorld();
-        if (world.isRemote) {
-            return;
-        }
         IBlockState placed = event.getPlacedBlock();
         Def def = defForSapling(placed.getBlock());
         if (def == null) {

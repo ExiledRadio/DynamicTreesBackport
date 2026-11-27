@@ -94,13 +94,15 @@ final class BackportSpecies extends Species {
 
     /**
      * The seed plants one of the tree's species, as the backport's sapling grows one: a mangrove is tall 85% of the
-     * time, a poplar one of the three colors.
+     * time, a poplar one of the three colors. Drawn from the spot, not the world's random, so the client (which plants
+     * the seed too, as it predicts) and the server pick the same one and a sapling never changes color.
      */
     @Override
     public boolean plantSapling(World world, BlockPos pos) {
         BackportSpecies chosen = this;
         if (getFamily().getCommonSpecies() == this && this.backportFamily.def.species.size() > 1) {
-            chosen = this.backportFamily.def.species.get(Trees.speciesIndex(this.backportFamily.def, world.rand)).species;
+            Random spot = new Random(pos.toLong() * 0x9E3779B97F4A7C15L ^ 0x7365656473L);
+            chosen = this.backportFamily.def.species.get(Trees.speciesIndex(this.backportFamily.def, spot)).species;
         }
         return chosen.plantOwnSapling(world, pos);
     }
