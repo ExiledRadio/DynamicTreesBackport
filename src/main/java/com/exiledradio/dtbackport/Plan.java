@@ -286,24 +286,60 @@ final class Plan {
                 canopy.add(p.offset(f));
             }
         }
-        EnumFacing[] dirs = {EnumFacing.NORTH, EnumFacing.EAST, EnumFacing.SOUTH, EnumFacing.WEST, EnumFacing.UP};
+        // Which way each log was reached: a twig leaves only a straight stretch of limb, never a bend or a fork, so no
+        // stub sticks out of a corner.
+        Map<BlockPos, EnumFacing> in = new java.util.HashMap<BlockPos, EnumFacing>();
+        for (Map.Entry<BlockPos, List<EnumFacing>> e : this.children.entrySet()) {
+            for (EnumFacing f : e.getValue()) {
+                in.put(e.getKey().offset(f), f);
+            }
+        }
+        List<BlockPos> starts = new ArrayList<BlockPos>();
         for (BlockPos log : new ArrayList<BlockPos>(this.children.keySet())) {
-            if (log.getY() < low || random.nextFloat() >= chance) {
+            List<EnumFacing> out = this.children.get(log);
+            EnumFacing came = in.get(log);
+            if (log.getY() < low || came == null || out.size() != 1 || out.get(0) != came || random.nextFloat() >= chance) {
                 continue;
             }
-            EnumFacing dir = dirs[random.nextInt(dirs.length)];
-            int length = 1 + random.nextInt(maxLength);
-            BlockPos at = log;
-            for (int i = 0; i < length && at != null; i++) {
-                if (!canopy.contains(at.offset(dir)) || this.children.containsKey(at.offset(dir))) {
-                    break;
-                }
-                at = step(at, dir);
-                // A twig bends upward at its end now and then, as Dynamic Trees' do.
-                if (at != null && i == 0 && dir != EnumFacing.UP && random.nextInt(3) == 0) {
-                    dir = EnumFacing.UP;
+            boolean near = false;
+            for (BlockPos s : starts) {
+                near |= manhattan(s, log) < 3;
+            }
+            if (near) {
+                continue;
+            }
+            // Sideways to the limb; from a sideways limb, up as well.
+            List<EnumFacing> ways = new ArrayList<EnumFacing>(5);
+            for (EnumFacing f : EnumFacing.HORIZONTALS) {
+                if (f.getAxis() != came.getAxis()) {
+                    ways.add(f);
                 }
             }
+            if (came.getAxis().isHorizontal()) {
+                ways.add(EnumFacing.UP);
+            }
+            EnumFacing dir = ways.get(random.nextInt(ways.size()));
+            int length = 2 + random.nextInt(Math.max(1, maxLength - 1));
+            // The whole twig is checked before any of it is laid: inside the canopy, touching no other log.
+            List<EnumFacing> path = new ArrayList<EnumFacing>(length);
+            BlockPos at = log;
+            boolean ok = true;
+            for (int i = 0; i < length && ok; i++) {
+                // A longer twig turns up for its last block, as Dynamic Trees' do.
+                EnumFacing d = i == length - 1 && length >= 3 && dir != EnumFacing.UP ? EnumFacing.UP : dir;
+                BlockPos next = at.offset(d);
+                ok = canopy.contains(next) && !crowded(next, at);
+                path.add(d);
+                at = next;
+            }
+            if (!ok) {
+                continue;
+            }
+            at = log;
+            for (EnumFacing d : path) {
+                at = step(at, d);
+            }
+            starts.add(log);
         }
     }
 

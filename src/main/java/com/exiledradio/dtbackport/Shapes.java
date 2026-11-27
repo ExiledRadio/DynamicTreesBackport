@@ -73,7 +73,6 @@ final class Shapes {
         for (BlockPos end : new java.util.ArrayList<BlockPos>(p.ends)) {
             p.leaves(end, Foliage.cherry(r, end.up(), tree));
         }
-        p.reach();
         return p;
     }
 
@@ -171,7 +170,6 @@ final class Shapes {
             p.ends.add(end);
             p.leaves(end, Foliage.randomSpread(r, end, 70, tree, null, p));
         }
-        p.reach();
         return p;
     }
 
@@ -217,7 +215,6 @@ final class Shapes {
         for (BlockPos end : new ArrayList<BlockPos>(p.ends)) {
             p.leaves(end, Foliage.randomSpread(r, end, 50, tree, p.flowering, p));
         }
-        p.reach();
         return p;
     }
 
@@ -272,7 +269,6 @@ final class Shapes {
             p.leaves(end, Foliage.darkOak(r, end, first, tree));
             first = false;
         }
-        p.reach();
         return p;
     }
 
@@ -302,13 +298,12 @@ final class Shapes {
         for (int i = 0; i < limbs; i++) {
             EnumFacing dir = dirs.get(i % 4);
             BlockPos at = i % 2 == 0 || trunk < 5 ? top : top.down();
-            int out = between(r, 2, 3);
-            for (int j = 0; j < out && at != null; j++) {
+            // Out, curving up, then out once more toward its crown: a smooth limb, not a staircase.
+            for (int j = between(r, 1, 2); j > 0 && at != null; j--) {
                 at = p.step(at, dir);
-                if (at != null && r.nextInt(2) == 0) {
-                    at = p.step(at, EnumFacing.UP);
-                }
             }
+            at = p.up(at, 2);
+            at = p.step(at, dir);
             if (at == null) {
                 continue;
             }
@@ -326,7 +321,6 @@ final class Shapes {
             p.ends.add(tip);
             p.leaves(tip, Foliage.blob(tip, 3.2D, 2.4D));
         }
-        p.reach();
         return p;
     }
 }

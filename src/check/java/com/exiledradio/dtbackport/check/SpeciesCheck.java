@@ -84,6 +84,16 @@ public final class SpeciesCheck {
                 }
                 // <species> <sapling modid:path|-> <soil modid:path> <water depth> <runs>
                 String[] p = line.split("\\s+");
+                if (p[0].equals("summon")) {
+                    // summon <entity id>: builds and spawns one (another mod's entity whose class setup can fail)
+                    net.minecraft.entity.Entity e = net.minecraft.entity.EntityList.createEntityByIDFromName(new ResourceLocation(p[1]), world);
+                    if (e != null) {
+                        e.setPosition(0.5, 120, 0.5);
+                        world.spawnEntity(e);
+                    }
+                    check("summons " + p[1], e != null, e);
+                    continue;
+                }
                 if (p[0].equals("potion")) {
                     // potion <species> <soil>: a seed grown by the Burgeoning potion's pulses, leaves counted by type
                     i++;
