@@ -57,14 +57,23 @@ final class CreakingHearts {
         if (dormant == null || trunk.size() < 4) {
             return false;
         }
-        // From the second log to the third from the top, so there is trunk above and below it.
-        int i = 1 + random.nextInt(Math.max(1, Math.min(4, trunk.size() - 3)));
+        // From the second log to the third from the top, so there is trunk above and below it; where the trunk is no
+        // more than a block thick if it can (the heart is one block: a thicker trunk is Dynamic Trees' two-block pair).
+        int span = Math.max(1, Math.min(4, trunk.size() - 3));
+        int i = 1 + random.nextInt(span);
+        for (int k = 1; k <= Math.max(span, trunk.size() - 3); k++) {
+            IBlockState s = world.getBlockState(rootPos.add(trunk.get(k)));
+            if (s.getBlock() instanceof BlockBranch && ((BlockBranch) s.getBlock()).getRadius(s) <= MAX_RADIUS) {
+                i = k;
+                break;
+            }
+        }
         BlockPos pos = rootPos.add(trunk.get(i));
         IBlockState here = world.getBlockState(pos);
         if (!(here.getBlock() instanceof BlockBranch) || !TreeHelper.isBranch(world.getBlockState(pos.up()))) {
             return false;
         }
-        int radius = ((BlockBranch) here.getBlock()).getRadius(here);
+        int radius = Math.min(MAX_RADIUS, ((BlockBranch) here.getBlock()).getRadius(here));
         Heart heart = BlockCreakingHeart.active(world) ? awake : dormant;
         world.setBlockState(pos, heart.getStateForRadius(radius), 2);
         TileEntity tile = world.getTileEntity(pos);
@@ -87,6 +96,9 @@ final class CreakingHearts {
         }
     }
 
+    /** The thickest a heart gets: past it Dynamic Trees' thick branch is its pair block, which is no heart. */
+    static final int MAX_RADIUS = 16;
+
     /** Tricky Trials' creaking heart item, which a felled heart drops. */
     @Nullable
     static Item heartItem() {
@@ -102,6 +114,12 @@ final class CreakingHearts {
         Heart(String name, boolean isAwake) {
             super(name);
             this.isAwake = isAwake;
+        }
+
+        /** Never thicker than {@link #MAX_RADIUS}, as the trunk thickens around it. */
+        @Override
+        public IBlockState getStateForRadius(int radius) {
+            return super.getStateForRadius(Math.min(MAX_RADIUS, radius));
         }
 
         @Override

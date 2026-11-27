@@ -263,6 +263,8 @@ public final class Trees {
             if (def.family.equals("mangrove")) {
                 MangroveRoots.block = new MangroveRootBlock();
                 blocks.add(MangroveRoots.block);
+                WetSapling.block = new WetSapling();
+                blocks.add(WetSapling.block);
             }
             event.getRegistry().registerAll(blocks.toArray(new Block[0]));
         }

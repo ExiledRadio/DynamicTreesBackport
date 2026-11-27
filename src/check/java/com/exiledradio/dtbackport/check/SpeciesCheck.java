@@ -283,14 +283,15 @@ public final class SpeciesCheck {
             BlockPos wet = at.east(6);
             boolean sown = ((com.ferreusveritas.dynamictrees.items.Seed) seed.getItem()).doPlanting(world, wet, player, seed);
             IBlockState w = world.getBlockState(wet);
-            check(name + " seed in water plants a propagule holding the water", sown && w.getBlock() == block
+            Block wetSapling = block("dtbackport:mangrovewetsapling");
+            check(name + " seed in water plants a dynamic sapling holding the water", sown && w.getBlock() == wetSapling
                     && com.exiledradio.backportcore.waterlog.Waterlogging.hasWater(world, wet), w + " water "
                     + com.exiledradio.backportcore.waterlog.Waterlogging.hasWater(world, wet));
-            // The seed's propagule grows the dynamic mangrove even with replaceVanillaSapling off.
+            // The seed's sapling grows the dynamic mangrove even with replaceVanillaSapling off, by random ticks.
             com.ferreusveritas.dynamictrees.ModConfigs.replaceVanillaSapling = false;
             Random rand = new Random(7);
-            for (int i = 0; i < 12 && world.getBlockState(wet).getBlock() == block; i++) {
-                ((IGrowable) block).grow(world, rand, wet, world.getBlockState(wet));
+            for (int i = 0; i < 12 && world.getBlockState(wet).getBlock() == wetSapling; i++) {
+                wetSapling.updateTick(world, wet, world.getBlockState(wet), rand);
             }
             com.ferreusveritas.dynamictrees.ModConfigs.replaceVanillaSapling = option;
             check(name + " seeded propagule grows the dynamic tree with replaceVanillaSapling off",

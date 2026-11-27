@@ -284,11 +284,14 @@ final class BackportSpecies extends Species {
     }
 
     /**
-     * Under water a mangrove seed plants Wild Update Backport's propagule, holding the water, as vanilla's propagule
-     * grows on the swamp's floor: Dynamic Trees' sapling (one block for every tree, Dynamic Trees' own) cannot stand in
-     * water. The propagule grows into this tree ({@link Trees#sapling}).
+     * Under water a mangrove seed plants a dynamic sapling that holds the water ({@link WetSapling}), as vanilla's
+     * propagule grows on the swamp's floor; Dynamic Trees' own sapling cannot stand in water. Without it, Wild Update
+     * Backport's propagule, which grows into this tree ({@link Trees#sapling}).
      */
     private boolean plantPropagule(World world, BlockPos pos) {
+        if (WetSapling.block != null) {
+            return world.getBlockState(pos).getMaterial() == Material.WATER && WetSapling.block.plant(world, pos, this);
+        }
         Block propagule = Trees.block(Trees.WU, "mangrove_propagule");
         BlockPos below = pos.down();
         if (propagule == null || !isAcceptableSoil(world, below, world.getBlockState(below))) {
@@ -313,7 +316,8 @@ final class BackportSpecies extends Species {
         if (dark()) {
             return super.transitionToTree(world, pos);
         }
-        return world.isAirBlock(pos.up()) && plant(world, pos, null);
+        // A mangrove grows up through the water over it.
+        return (world.isAirBlock(pos.up()) || this.backportFamily.def.throughWater && water(world, pos.up())) && plant(world, pos, null);
     }
 
     // --- growth ---------------------------------------------------------------------------------------
