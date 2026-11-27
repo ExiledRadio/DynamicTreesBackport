@@ -323,6 +323,9 @@ public final class Trees {
      */
     @SubscribeEvent
     public void placed(BlockEvent.PlaceEvent event) {
+        if (!replacesSaplings()) {
+            return;
+        }
         World world = event.getWorld();
         IBlockState placed = event.getPlacedBlock();
         Def def = defForSapling(placed.getBlock());
@@ -338,6 +341,11 @@ public final class Trees {
         if (!common.plantSapling(world, pos)) {
             world.setBlockState(pos, placed);
         }
+    }
+
+    /** Dynamic Trees' {@code replaceVanillaSapling} (off by default): whether saplings become dynamic ones. */
+    static boolean replacesSaplings() {
+        return com.ferreusveritas.dynamictrees.ModConfigs.replaceVanillaSapling;
     }
 
     @Nullable
@@ -367,7 +375,13 @@ public final class Trees {
         }
         Block block = world.getBlockState(pos).getBlock();
         ResourceLocation name = block.getRegistryName();
+        // As Dynamic Trees does for vanilla's saplings: only with replaceVanillaSapling on does a backport's sapling
+        // grow the dynamic tree; a propagule a mangrove seed planted under water always does (the seed is Dynamic Trees').
         if (name == null) {
+            return;
+        }
+        boolean seeded = SeededPropagules.take(world, pos);
+        if (!replacesSaplings() && !seeded) {
             return;
         }
         for (Def def : DEFS) {

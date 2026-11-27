@@ -25,8 +25,16 @@ final class Branches {
     private Branches() {
     }
 
-    static BlockBranch create(String name, boolean thick) {
-        return thick ? new Thick(name) : new Basic(name);
+    /** @param holdsWater the mangrove's: its trunk grows up through water and keeps it (Backport Core's waterlogging) */
+    static BlockBranch create(String name, boolean thick, boolean holdsWater) {
+        return thick ? new Thick(name) : holdsWater ? new Wet(name) : new Basic(name);
+    }
+
+    /** A branch that holds water where it grows through it, as vanilla's mangrove logs do. */
+    static final class Wet extends BasicBranch implements com.exiledradio.backportcore.waterlog.Waterloggable {
+        Wet(String name) {
+            super(name);
+        }
     }
 
     /**
@@ -102,8 +110,14 @@ final class Branches {
         }
     }
 
-    static final class Basic extends BlockBranchBasic {
+    static final class Basic extends BasicBranch {
         Basic(String name) {
+            super(name);
+        }
+    }
+
+    static class BasicBranch extends BlockBranchBasic {
+        BasicBranch(String name) {
             super(name);
         }
 

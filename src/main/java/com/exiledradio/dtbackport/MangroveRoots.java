@@ -127,11 +127,16 @@ final class MangroveRoots {
                 ? ((com.ferreusveritas.dynamictrees.blocks.BlockBranch) at.getBlock()).getRadius(at) : FULL;
         Random moss = new Random(seed ^ 0x6d6f7373L);
         for (List<BlockPos> arm : arms) {
-            int n = Math.min(arm.size(), (int) Math.ceil(arm.size() * Math.min(1.0F, progress)));
+            // As a limb grows: one block further each pulse, never the whole way at once.
+            int grown = 0;
+            while (grown < arm.size() && isRoot(world.getBlockState(arm.get(grown)).getBlock())) {
+                grown++;
+            }
+            int n = Math.min(Math.min(arm.size(), grown + 1), (int) Math.ceil(arm.size() * Math.min(1.0F, progress)));
             for (int i = 0; i < n; i++) {
                 BlockPos p = arm.get(i);
                 boolean mossy = moss.nextFloat() < 0.5F;
-                if (root(world, p, Math.min(cap, radius(thickness, i, arm.size())), 3) && mossy) {
+                if (root(world, p, Math.min(cap, radius(thickness, i, arm.size())), 3, true) && mossy) {
                     moss(world, p, 3);
                 }
             }
@@ -234,6 +239,19 @@ final class MangroveRoots {
      */
     /** @return true if this made a whole root (a moss carpet may go on it) */
     private static boolean root(World world, BlockPos pos, int radius, int flags) {
+        return root(world, pos, radius, flags, false);
+    }
+
+    /** A root block already there: growing, whole, or muddy where it reached mud. */
+    private static boolean isRoot(Block b) {
+        return (block != null && b == block) || is(b, WU, "mangrove_roots") || is(b, WU, "muddy_mangrove_roots");
+    }
+
+    /**
+     * @param gradual a growing tree's root: a new one starts thin and an old one thickens one step a pulse, a whole
+     *                block only once it is nearly one (worldgen places them at their size)
+     */
+    private static boolean root(World world, BlockPos pos, int radius, int flags, boolean gradual) {
         IBlockState state = world.getBlockState(pos);
         Block here = state.getBlock();
         if (is(here, WU, "mud") || is(here, WU, "muddy_mangrove_roots")) {
@@ -248,6 +266,9 @@ final class MangroveRoots {
         }
         if (here == block && MangroveRootBlock.radius(state) >= radius) {
             return false;
+        }
+        if (gradual) {
+            radius = Math.min(radius, here == block ? MangroveRootBlock.radius(state) + 1 : 1);
         }
         Block whole = Trees.block(WU, "mangrove_roots");
         boolean full = radius >= FULL && whole != null;

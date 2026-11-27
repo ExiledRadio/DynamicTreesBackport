@@ -162,6 +162,16 @@ public final class SpeciesCheck {
     }
 
     private void sapling(WorldServer world, String name, String sapling, String soil, int water, BlockPos at, int run) {
+        boolean option = com.ferreusveritas.dynamictrees.ModConfigs.replaceVanillaSapling;
+        com.ferreusveritas.dynamictrees.ModConfigs.replaceVanillaSapling = true;
+        try {
+            saplingGrows(world, name, sapling, soil, water, at, run);
+        } finally {
+            com.ferreusveritas.dynamictrees.ModConfigs.replaceVanillaSapling = option;
+        }
+    }
+
+    private void saplingGrows(WorldServer world, String name, String sapling, String soil, int water, BlockPos at, int run) {
         Species species = TreeRegistry.findSpecies(new ResourceLocation("dtbackport", name));
         floor(world, at, soil, water);
         Block block = block(sapling);
@@ -176,6 +186,10 @@ public final class SpeciesCheck {
         BlockPos root = at.down();
         boolean planted = TreeHelper.isRooty(world.getBlockState(root)) && TreeHelper.isBranch(world.getBlockState(at));
         check(name + " sapling becomes a dynamic tree (run " + run + ")", planted, world.getBlockState(at));
+        if (planted && water > 0) {
+            check(name + " trunk keeps the water it grew in (run " + run + ")",
+                    com.exiledradio.backportcore.waterlog.Waterlogging.hasWater(world, at), world.getBlockState(at));
+        }
         if (!planted) {
             return;
         }
@@ -206,13 +220,42 @@ public final class SpeciesCheck {
         floor(world, at, soil, water);
         Block block = block(sapling);
         net.minecraftforge.common.util.FakePlayer player = net.minecraftforge.common.util.FakePlayerFactory.getMinecraft(world);
+        boolean option = com.ferreusveritas.dynamictrees.ModConfigs.replaceVanillaSapling;
+        // Dynamic Trees' default (replaceVanillaSapling off): the backport's sapling stays itself, as vanilla's do.
+        com.ferreusveritas.dynamictrees.ModConfigs.replaceVanillaSapling = false;
+        BlockPos dry = at.west(6);
+        world.setBlockState(dry, block.getDefaultState(), 3);
+        net.minecraftforge.common.MinecraftForge.EVENT_BUS.post(new net.minecraftforge.event.world.BlockEvent.PlaceEvent(
+                net.minecraftforge.common.util.BlockSnapshot.getBlockSnapshot(world, dry), world.getBlockState(dry.down()), player,
+                net.minecraft.util.EnumHand.MAIN_HAND));
+        if (water == 0) {
+            check(name + " placed sapling stays the backport's with replaceVanillaSapling off", world.getBlockState(dry).getBlock() == block,
+                    world.getBlockState(dry));
+        }
+        com.ferreusveritas.dynamictrees.ModConfigs.replaceVanillaSapling = true;
         world.setBlockState(at, block.getDefaultState(), 3);
         net.minecraftforge.common.MinecraftForge.EVENT_BUS.post(new net.minecraftforge.event.world.BlockEvent.PlaceEvent(
                 net.minecraftforge.common.util.BlockSnapshot.getBlockSnapshot(world, at), world.getBlockState(at.down()), player,
                 net.minecraft.util.EnumHand.MAIN_HAND));
+        com.ferreusveritas.dynamictrees.ModConfigs.replaceVanillaSapling = option;
         IBlockState placed = world.getBlockState(at);
         if (water > 0) {
             check(name + " sapling placed in water stays the backport's", placed.getBlock() == block, placed);
+            BlockPos wet = at.east(6);
+            boolean sown = ((com.ferreusveritas.dynamictrees.items.Seed) seed.getItem()).doPlanting(world, wet, player, seed);
+            IBlockState w = world.getBlockState(wet);
+            check(name + " seed in water plants a propagule holding the water", sown && w.getBlock() == block
+                    && com.exiledradio.backportcore.waterlog.Waterlogging.hasWater(world, wet), w + " water "
+                    + com.exiledradio.backportcore.waterlog.Waterlogging.hasWater(world, wet));
+            // The seed's propagule grows the dynamic mangrove even with replaceVanillaSapling off.
+            com.ferreusveritas.dynamictrees.ModConfigs.replaceVanillaSapling = false;
+            Random rand = new Random(7);
+            for (int i = 0; i < 12 && world.getBlockState(wet).getBlock() == block; i++) {
+                ((IGrowable) block).grow(world, rand, wet, world.getBlockState(wet));
+            }
+            com.ferreusveritas.dynamictrees.ModConfigs.replaceVanillaSapling = option;
+            check(name + " seeded propagule grows the dynamic tree with replaceVanillaSapling off",
+                    TreeHelper.isBranch(world.getBlockState(wet)), world.getBlockState(wet));
             return;
         }
         boolean dynamic = placed.getBlock() instanceof com.ferreusveritas.dynamictrees.blocks.BlockDynamicSapling;
@@ -359,7 +402,18 @@ public final class SpeciesCheck {
                 n.merge(k, 1, Integer::sum);
             }
         }
-        return n.toString();
+        // Mangrove roots: growing ones by radius, whole and muddy ones.
+        java.util.Map<String, Integer> r = new java.util.TreeMap<String, Integer>();
+        for (BlockPos p : BlockPos.getAllInBox(root.add(-12, -6, -12), root.add(12, 12, 12))) {
+            IBlockState s = world.getBlockState(p);
+            String path = s.getBlock().getRegistryName() == null ? "" : s.getBlock().getRegistryName().getPath();
+            if (path.equals("mangroveroot")) {
+                r.merge("r" + s.getBlock().getMetaFromState(s), 1, Integer::sum);
+            } else if (path.equals("mangrove_roots") || path.equals("muddy_mangrove_roots")) {
+                r.merge(path, 1, Integer::sum);
+            }
+        }
+        return n.toString() + (r.isEmpty() ? "" : " roots " + r);
     }
 
     private void generated(WorldServer world, String name, String soil, int water, BlockPos at, int run) {

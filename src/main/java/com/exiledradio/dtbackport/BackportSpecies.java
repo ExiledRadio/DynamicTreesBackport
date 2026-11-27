@@ -108,7 +108,34 @@ final class BackportSpecies extends Species {
     }
 
     private boolean plantOwnSapling(World world, BlockPos pos) {
+        if (this.backportFamily.def.throughWater && water(world, pos)) {
+            return plantPropagule(world, pos);
+        }
         return super.plantSapling(world, pos);
+    }
+
+    /**
+     * Under water a mangrove seed plants Wild Update Backport's propagule, holding the water, as vanilla's propagule
+     * grows on the swamp's floor: Dynamic Trees' sapling (one block for every tree, Dynamic Trees' own) cannot stand in
+     * water. The propagule grows into this tree ({@link Trees#sapling}).
+     */
+    private boolean plantPropagule(World world, BlockPos pos) {
+        Block propagule = Trees.block(Trees.WU, "mangrove_propagule");
+        BlockPos below = pos.down();
+        if (propagule == null || !isAcceptableSoil(world, below, world.getBlockState(below))) {
+            return false;
+        }
+        IBlockState state = propagule.getDefaultState();
+        if (!propagule.canPlaceBlockAt(world, pos) && !(propagule instanceof net.minecraft.block.BlockBush
+                && ((net.minecraft.block.BlockBush) propagule).canBlockStay(world, pos, state))) {
+            return false;
+        }
+        boolean placed = com.exiledradio.backportcore.waterlog.Waterlogging.placeWithWater(world, pos, state, 3)
+                || world.getBlockState(pos).getBlock() == propagule;
+        if (placed) {
+            SeededPropagules.add(world, pos);
+        }
+        return placed;
     }
 
     /** A dynamic sapling grows into this tree as the backport's sapling does ({@link #plant}). */
@@ -184,12 +211,12 @@ final class BackportSpecies extends Species {
             }
         }
         int thickness = (int) getFamily().getPrimaryThickness();
-        getFamily().getDynamicBranch().setRadius(world, pos, thickness, null);
+        branchKeepingWater(world, pos, thickness, 3);
         BlockPos at = pos.up();
         Plan plan = planFor(world, root);
         if (this.backportFamily.def.throughWater) {
             while (water(world, at) && plan.has(at.subtract(root)) && at.getY() - pos.getY() < 12) {
-                getFamily().getDynamicBranch().setRadius(world, at, thickness, null);
+                branchKeepingWater(world, at, thickness, 3);
                 at = at.up();
             }
         }
@@ -198,6 +225,19 @@ final class BackportSpecies extends Species {
         }
         placeRootyDirtBlock(world, root, 15);
         return true;
+    }
+
+    /**
+     * A branch here; the mangrove's keeps the water that was there (its branch block holds water, {@link Branches.Wet}),
+     * as vanilla's mangrove logs stand waterlogged in the swamp.
+     */
+    void branchKeepingWater(World world, BlockPos pos, int radius, int flags) {
+        boolean wet = this.backportFamily.def.throughWater
+                && (water(world, pos) || com.exiledradio.backportcore.waterlog.Waterlogging.hasWater(world, pos));
+        getFamily().getDynamicBranch().setRadius(world, pos, radius, null, flags);
+        if (wet && TreeHelper.isBranch(world.getBlockState(pos))) {
+            com.exiledradio.backportcore.waterlog.Waterlogging.setWater(world, pos, true, flags & 2);
+        }
     }
 
     private static boolean water(World world, BlockPos pos) {
@@ -222,7 +262,7 @@ final class BackportSpecies extends Species {
                         world.getBlockState(pos));
             }
             if (world.getBlockState(pos).getBlock().isReplaceable(world, pos) && isClearOfNearbyBranches(world, pos, dir.getOpposite())) {
-                species.getFamily().getDynamicBranch().setRadius(world, pos, (int) species.getFamily().getPrimaryThickness(), null, 2);
+                ((BackportSpecies) species).branchKeepingWater(world, pos, (int) species.getFamily().getPrimaryThickness(), 2);
                 return false;
             }
             return true;
@@ -265,7 +305,7 @@ final class BackportSpecies extends Species {
                 continue;
             }
             int radius = Math.max(1, Math.min(8, 1 + (int) Math.round(Math.sqrt(carried.get(child)))));
-            getFamily().getDynamicBranch().setRadius(world, at, radius, null, 2);
+            branchKeepingWater(world, at, radius, 2);
             place(world, rootPos, plan, child, carried, bounds);
         }
     }

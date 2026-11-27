@@ -3,6 +3,9 @@
 *   **Trees grow like Dynamic Trees' own** inside their vanilla outlines: many small twigs off the limbs, limbs that taper so only the trunk base grows thick, and leaves around the twig ends, leaving the middle of the canopy open.
 *   **Poplars grow like Dynamic Trees' oaks**: a short trunk with limbs that curve out and up, forking, and round crowns.
 *   Fixed: a planted poplar seed or placed sapling could show one color, then change to another.
+*   **Saplings follow Dynamic Trees' replaceVanillaSapling option**, as vanilla's do: with it off (Dynamic Trees' default) a backport's sapling grows its static tree, and the seeds grow the dynamic ones; with it on, saplings become dynamic saplings when placed.
+*   **Mangroves in water**: a mangrove seed planted under water grows a propagule there, and mangrove trunks keep the water they grow through (with Fluidlogged API).
+*   **Mangrove roots grow like limbs**: a block further and a little thicker every growth, instead of whole stretches at once.
 *   Fixed: Dynamic Trees' cactus looked wrong with Backport Core's modern textures. It now shows the 1.14 cactus, and 1.12's when the modern textures are off.
 *   Faster world generation: leaf litter under Dynamic Trees' trees checks the biome before walking each column, and tree decorations never generate a neighboring chunk.
 
