@@ -183,6 +183,18 @@ public final class Trees {
         return b == null || b == Blocks.AIR ? null : b;
     }
 
+    /** Once every item exists: the logs felled trees drop. */
+    static void init() {
+        for (Def def : DEFS) {
+            if (def.treeFamily != null) {
+                def.treeFamily.resolveLogDrop();
+                if (def.treeFamily.getPrimitiveLogItemStack(1).isEmpty()) {
+                    DynamicTreesBackport.LOGGER.warn("No item for the {} log: felled {} trees drop no logs.", def.family, def.family);
+                }
+            }
+        }
+    }
+
     static void preInit() {
         Trees trees = new Trees();
         MinecraftForge.EVENT_BUS.register(trees);

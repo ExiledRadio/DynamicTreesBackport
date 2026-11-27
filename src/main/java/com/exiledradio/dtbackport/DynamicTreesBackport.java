@@ -31,6 +31,7 @@ public final class DynamicTreesBackport {
 
     @Mod.EventHandler
     public void init(FMLInitializationEvent event) {
+        Trees.init();
         BeeNestTrees.init();
         DynamicTreeLitter.init();
         SaplingNests.init();

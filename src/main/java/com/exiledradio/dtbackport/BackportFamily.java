@@ -44,6 +44,14 @@ final class BackportFamily extends TreeFamily {
         }
     }
 
+    /**
+     * The log a felled tree drops. Dynamic Trees takes it from the log block's item, which the backports register after
+     * their blocks, so at construction it is still empty; set again in init.
+     */
+    void resolveLogDrop() {
+        setPrimitiveLog(getPrimitiveLog());
+    }
+
     @Override
     public boolean isThick() {
         return (this.def != null ? this.def : building).thick;

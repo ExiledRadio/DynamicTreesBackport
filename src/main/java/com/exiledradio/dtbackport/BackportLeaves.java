@@ -40,6 +40,20 @@ final class BackportLeaves extends BlockDynamicLeaves {
         return hydro;
     }
 
+    /**
+     * Another tree's leaves get no hydration from ours. Dynamic Trees reads any neighboring dynamic leaf as its own kind,
+     * so a Dynamic Trees oak touching a cherry would live off the cherry's canopy and spread over it; our branches already
+     * hold only their own family's leaves.
+     */
+    @Override
+    public com.ferreusveritas.dynamictrees.api.cells.ICell getHydrationCell(net.minecraft.world.IBlockAccess world, BlockPos pos,
+            IBlockState state, net.minecraft.util.EnumFacing dir, com.ferreusveritas.dynamictrees.api.treedata.ILeavesProperties asking) {
+        if (asking.getTree() != getProperties(state).getTree()) {
+            return com.ferreusveritas.dynamictrees.api.cells.CellNull.NULLCELL;
+        }
+        return super.getHydrationCell(world, pos, state, dir, asking);
+    }
+
     /** Vanilla leaves stay in the dark middle of a dense canopy too. */
     @Override
     public boolean hasAdequateLight(IBlockState state, World world, com.ferreusveritas.dynamictrees.api.treedata.ILeavesProperties properties, BlockPos pos) {
