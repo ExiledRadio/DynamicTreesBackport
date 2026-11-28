@@ -199,60 +199,115 @@ final class MangroveRoots {
         if (SURFACE_SCALER.apply(SURFACE_BASE, trunkRadius) < 2) {
             return;
         }
-        java.util.Set<BlockPos> own = new java.util.HashSet<BlockPos>();
-        for (List<BlockPos> arm : arms) {
-            own.addAll(arm);
+        java.util.Set<BlockPos> own = ownRoots(arms);
+        // The tree's runs are planned together, once, from the terrain and the arms' plan (not from what has grown),
+        // so they keep their paths as they grow; then each is laid as far as its prop root's thickness reaches.
+        List<Run> layout = layout(world, trunk, arms, own, bounds);
+        java.util.Set<BlockPos> mine = new java.util.HashSet<BlockPos>();
+        for (Run r : layout) {
+            mine.addAll(r.main);
+            mine.addAll(r.fork);
         }
-        for (int a = 0; a < arms.size(); a++) {
-            List<BlockPos> arm = arms.get(a);
-            BlockPos landing = landing(world, arm);
-            if (landing == null) {
-                continue;
+        for (Run r : layout) {
+            BlockPos landing = landing(world, r.arm);
+            if (landing == null || !landing.equals(r.landing)) {
+                continue; // that prop root has not landed yet
             }
-            EnumFacing out = facing(trunk, arm.get(0));
-            Random rand = new Random(world.getSeed() ^ trunk.toLong() * 31L ^ (a + 1) * 0x5DEECE66DL);
             // As thick as the prop root it leaves (a whole one: a pixel short of the block), a pixel thinner every block
             // as Dynamic Trees' roots are, so a whole prop root's run is 7 blocks long and a thin one's grows with it.
             int base = Math.min(MangroveSurfaceRoot.PROP_ROOT - 1, MangroveSurfaceRoot.propRadius(world.getBlockState(landing)));
-            // Each run heads off at an angle of its own, up to about 40 degrees either side of its arm, so a tree's
-            // runs fan out; it meanders about that line, a block aside every one to three blocks, never back toward
-            // the trunk. A fork about half the time, from a root at least 3 thick. Every draw is made the same way
-            // whatever the run's length, so a run that grows longer with its prop root keeps its path.
+            int laid = 0;
+            for (int i = 0; i < r.main.size() && base - i >= 1; i++) {
+                if (!layable(world, r.main.get(i), mine, own, trunk)) {
+                    break;
+                }
+                laid++;
+            }
+            // The side branch: only once the run goes on two blocks past it, three thinner than where it leaves.
+            int forkLaid = 0;
+            if (r.forkFrom >= 0 && r.forkFrom + 2 < laid) {
+                int fr = base - r.forkFrom - 3;
+                for (int k = 0; k < r.fork.size() && fr - k >= 1; k++) {
+                    if (!layable(world, r.fork.get(k), mine, own, trunk)) {
+                        break;
+                    }
+                    forkLaid++;
+                }
+                if (forkLaid < 2) {
+                    forkLaid = 0;
+                }
+            }
+            for (int i = 0; i < laid; i++) {
+                lay(world, r.main.get(i), roots, base - i, flags);
+            }
+            for (int k = 0; k < forkLaid; k++) {
+                lay(world, r.fork.get(k), roots, base - r.forkFrom - 3 - k, flags);
+            }
+        }
+    }
+
+    /** A planned run: from where its prop root lands, the main run and its side branch (from piece {@code forkFrom}). */
+    private static final class Run {
+        final List<BlockPos> arm;
+        final BlockPos landing;
+        final List<BlockPos> main = new ArrayList<BlockPos>();
+        final List<BlockPos> fork = new ArrayList<BlockPos>();
+        int forkFrom = -1;
+
+        Run(List<BlockPos> arm, BlockPos landing) {
+            this.arm = arm;
+            this.landing = landing;
+        }
+    }
+
+    /** A run's longest: from a whole prop root. */
+    private static final int RUN = MangroveSurfaceRoot.PROP_ROOT - 1;
+
+    /**
+     * Every run of the tree at its full length, planned in arm order. Each run heads off at an angle of its own (up to
+     * about 40 degrees either side of its arm, so the runs fan out), meanders about it a block aside every one to three
+     * blocks, never back toward the trunk, and past its first 3 to 5 blocks bends a quarter turn to the side it leans to
+     * (an L). Where the next piece would touch another run or its own run further back, it steers (the other way
+     * aside, straight on, the turn early) and stops only when no clean step is left. A prop root landing within 2
+     * blocks of a run already planned has none of its own: fewer, longer runs. Everything here comes from the seed,
+     * the terrain and the arms' plan, never from what has grown, so a run keeps its path as it grows.
+     */
+    private static List<Run> layout(World world, BlockPos trunk, List<List<BlockPos>> arms, java.util.Set<BlockPos> own, SafeChunkBounds bounds) {
+        List<Run> runs = new ArrayList<Run>();
+        java.util.Set<BlockPos> planned = new java.util.HashSet<BlockPos>();
+        for (int a = 0; a < arms.size(); a++) {
+            List<BlockPos> arm = arms.get(a);
+            BlockPos landing = plannedLanding(world, arm);
+            if (landing == null || near(planned, landing, 2)) {
+                continue;
+            }
+            Run run = new Run(arm, landing);
+            EnumFacing out = facing(trunk, arm.get(0));
+            Random rand = new Random(world.getSeed() ^ trunk.toLong() * 31L ^ (a + 1) * 0x5DEECE66DL);
             EnumFacing right = out.rotateY();
             double heading = (rand.nextDouble() * 2.0D - 1.0D) * 0.85D;
             int fork = rand.nextBoolean() ? 1 + rand.nextInt(MangroveSurfaceRoot.PROP_ROOT - 5) : -1;
-            // Past its first few blocks the run bends a quarter turn to the side it leans to and carries on that way,
-            // an L, stepping on away from the trunk now and then. A fork, if any, leaves the other way.
             int turnAt = 3 + rand.nextInt(3);
             EnumFacing turnSide = heading >= 0 ? right : right.getOpposite();
             EnumFacing forkSide = turnSide.getOpposite();
             boolean turned = false;
-            // Laid out first (the run, then its fork), then each piece checked: it may touch only its own parent and
-            // children, never another run, another prop root or a piece of its own run further along, so the roots
-            // are spokes and forks, never ladders or loops. A piece with no clean room ends its run there.
-            List<BlockPos> pos = new ArrayList<BlockPos>();
-            List<Integer> radius = new ArrayList<Integer>();
-            List<Integer> parent = new ArrayList<Integer>();
             BlockPos at = landing;
-            int forkFrom = -1;
             int outward = 0;
             int lateral = 0;
             int sinceSide = 0;
             List<EnumFacing> dirs = new ArrayList<EnumFacing>();
-            for (int i = 0; base - i >= 1; i++) {
-                // The first lies beside the prop root and level with it: the prop root holds it.
+            for (int i = 0; i < RUN; i++) {
                 EnumFacing dir = out;
                 if (i > 0) {
                     float wander = rand.nextFloat();
                     double target = heading * (outward + 1) + (rand.nextFloat() - 0.5F) * 1.4F;
-                    // The bend, once the block before it came straight out (a turn back would fold onto itself).
                     if (!turned && i >= turnAt && sinceSide >= 1 && i != fork && i != fork + 1) {
                         turned = true;
                     }
                     if (turned) {
                         dir = sinceSide == 0 && wander < 0.3F && dirs.size() >= 2 && dirs.get(dirs.size() - 2) == turnSide ? out : turnSide;
                     } else if (i == fork || i == fork + 1) {
-                        dir = out; // straight through where a fork leaves, so it leaves as a side branch
+                        dir = out; // straight through where a side branch leaves
                     } else if (sinceSide >= 1) {
                         if (target - lateral >= 0.7D) {
                             dir = right;
@@ -263,74 +318,183 @@ final class MangroveRoots {
                         }
                     }
                 }
-                BlockPos next = step(world, at, dir, i > 0);
-                if (next == null || !bounds.inBounds(next, true) || !retrace(world, next, at, base - i)) {
+                // The wanted step, else the others away from the trunk; never back onto the run (a side step right
+                // after the other way would fold onto it).
+                EnumFacing last = dirs.isEmpty() ? out : dirs.get(dirs.size() - 1);
+                // The first lies beside the prop root and level with it (the prop root holds it): out if it can, else aside.
+                EnumFacing[] tries = new EnumFacing[] {dir, out, turnSide, turnSide.getOpposite()};
+                BlockPos next = null;
+                EnumFacing took = null;
+                for (EnumFacing t : tries) {
+                    if (t == out.getOpposite() || last != out && t == last.getOpposite()) {
+                        continue;
+                    }
+                    BlockPos n = planStep(world, at, t, i > 0, own);
+                    if (n != null && bounds.inBounds(n, true) && room(n, at, run.main, planned, own, landing)) {
+                        next = n;
+                        took = t;
+                        break;
+                    }
+                }
+                if (next == null) {
                     break;
                 }
-                pos.add(next);
-                radius.add(base - i);
-                parent.add(i - 1);
-                dirs.add(dir);
-                if (dir == out) {
+                run.main.add(next);
+                dirs.add(took);
+                if (took == out) {
                     outward++;
                     sinceSide++;
                 } else {
-                    lateral += dir == right ? 1 : -1;
+                    lateral += took == right ? 1 : took == right.getOpposite() ? -1 : 0;
                     sinceSide = 0;
                 }
-                if (i == fork && base - i >= 4) {
-                    forkFrom = i;
+                if (took != dir && took != out) {
+                    turned = true; // steered aside: carry on that way, as the L would
                 }
                 at = next;
             }
-            int main = pos.size();
-            // A fork only partway along a straight stretch (the run comes to it and goes on from it outward, two blocks
-            // and more), never at the tip and never opposite a side step: a Y, not a T.
-            if (forkFrom >= 0 && (forkFrom + 2 >= main || dirs.get(forkFrom) != out || dirs.get(forkFrom + 1) != out)) {
-                forkFrom = -1;
-            }
-            if (forkFrom >= 0) {
-                // The fork leaves at an angle: two blocks aside, then out and aside by turns, a pixel thinner each block.
-                BlockPos f = pos.get(forkFrom);
-                // Two thinner than the main run's next piece: the side branch is plainly the lesser one, and shorter.
-                int fr = radius.get(forkFrom) - 3;
-                int from = forkFrom;
-                for (int k = 0; fr >= 1; k++, fr--) {
-                    BlockPos n = step(world, f, k < 2 || k % 2 == 1 ? forkSide : out, true);
-                    if (n == null || !bounds.inBounds(n, true) || pos.contains(n) || !retrace(world, n, f, fr)) {
+            // The side branch, partway along a straight stretch only (the run comes straight to it and goes on straight
+            // from it), two blocks aside, then out and aside by turns.
+            if (fork >= 1 && fork + 2 < run.main.size() && dirs.get(fork) == out && dirs.get(fork + 1) == out) {
+                BlockPos f = run.main.get(fork);
+                List<BlockPos> side = new ArrayList<BlockPos>();
+                java.util.Set<BlockPos> others = new java.util.HashSet<BlockPos>(planned);
+                for (int k = 0; k < run.main.size(); k++) {
+                    if (k != fork) {
+                        others.add(run.main.get(k));
+                    }
+                }
+                for (int k = 0; k < RUN; k++) {
+                    BlockPos n = planStep(world, f, k < 2 || k % 2 == 1 ? forkSide : out, true, own);
+                    if (n == null || !bounds.inBounds(n, true) || !room(n, f, side, others, own, landing)) {
                         break;
                     }
-                    pos.add(n);
-                    radius.add(fr);
-                    parent.add(from);
-                    from = pos.size() - 1;
+                    side.add(n);
                     f = n;
                 }
-            }
-            boolean[] ok = new boolean[pos.size()];
-            for (int n = 0; n < pos.size(); n++) {
-                int up = parent.get(n);
-                ok[n] = (up < 0 || ok[up]) && clean(world, n, pos, parent, ok, landing) && clear(world, pos.get(n), pos, own, trunk);
-            }
-            // A fork left short, or one whose run ends within two blocks of it, would be a stub or a T: none at all.
-            if (forkFrom >= 0) {
-                int forkLength = 0;
-                for (int n = main; n < pos.size(); n++) {
-                    forkLength += ok[n] ? 1 : 0;
+                if (side.size() >= 2) {
+                    run.fork.addAll(side);
+                    run.forkFrom = fork;
                 }
-                boolean goesOn = forkFrom + 2 < main && ok[forkFrom + 2];
-                if (forkLength < 2 || !goesOn) {
-                    for (int n = main; n < pos.size(); n++) {
-                        ok[n] = false;
+            }
+            planned.addAll(run.main);
+            planned.addAll(run.fork);
+            runs.add(run);
+        }
+        return runs;
+    }
+
+    /** Whether any planned piece is within {@code d} blocks of {@code p} (sideways, a block up or down). */
+    private static boolean near(java.util.Set<BlockPos> planned, BlockPos p, int d) {
+        for (BlockPos q : planned) {
+            if (Math.abs(q.getX() - p.getX()) <= d && Math.abs(q.getZ() - p.getZ()) <= d && Math.abs(q.getY() - p.getY()) <= 1) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /**
+     * Room for a planned piece: a block clear of every other run (corners and a step up or down included), touching its
+     * own run only at its parent, and beside no prop root of the tree but the one it leaves.
+     */
+    private static boolean room(BlockPos n, BlockPos parent, List<BlockPos> runSoFar, java.util.Set<BlockPos> planned, java.util.Set<BlockPos> own,
+            BlockPos landing) {
+        if (planned.contains(n) || runSoFar.contains(n) || own.contains(n)) {
+            return false;
+        }
+        for (int dx = -1; dx <= 1; dx++) {
+            for (int dz = -1; dz <= 1; dz++) {
+                for (int dy = -1; dy <= 1; dy++) {
+                    BlockPos q = n.add(dx, dy, dz);
+                    if (q.equals(n)) {
+                        continue;
                     }
-                }
-            }
-            for (int n = 0; n < pos.size(); n++) {
-                if (ok[n]) {
-                    lay(world, pos.get(n), roots, radius.get(n), flags);
+                    if (planned.contains(q)) {
+                        return false;
+                    }
+                    boolean side = dx == 0 ^ dz == 0;
+                    if (side && runSoFar.contains(q) && !q.equals(parent)) {
+                        return false;
+                    }
+                    if (side && dy == 0 && own.contains(q) && !(q.equals(landing) && parent.equals(landing))) {
+                        return false;
+                    }
                 }
             }
         }
+        return true;
+    }
+
+    /**
+     * {@link #step} for planning: the tree's own arm blocks are in the way and never ground, and its leaves (here now,
+     * gone later) are open, so the plan does not change as the tree grows.
+     */
+    private static BlockPos planStep(World world, BlockPos from, EnumFacing dir, boolean climb, java.util.Set<BlockPos> own) {
+        BlockPos level = from.offset(dir);
+        if (planFree(world, level, own)) {
+            if (planGround(world, level.down(), own)) {
+                return level;
+            }
+            BlockPos down = level.down();
+            if (climb && planAir(world, level) && planFree(world, down, own) && planGround(world, down.down(), own)) {
+                return down;
+            }
+            return null;
+        }
+        BlockPos up = level.up();
+        if (climb && planGround(world, level, own) && planAir(world, from.up()) && planAir(world, up)) {
+            return up;
+        }
+        return null;
+    }
+
+    private static boolean planFree(World world, BlockPos pos, java.util.Set<BlockPos> own) {
+        if (own.contains(pos)) {
+            return false;
+        }
+        return world.getBlockState(pos).getBlock() instanceof com.ferreusveritas.dynamictrees.blocks.BlockDynamicLeaves || free(world, pos);
+    }
+
+    private static boolean planGround(World world, BlockPos pos, java.util.Set<BlockPos> own) {
+        return !own.contains(pos) && ground(world, pos);
+    }
+
+    private static boolean planAir(World world, BlockPos pos) {
+        return world.isAirBlock(pos) || world.getBlockState(pos).getBlock() instanceof com.ferreusveritas.dynamictrees.blocks.BlockDynamicLeaves;
+    }
+
+    /**
+     * Where an arm will land, from its plan and the terrain: its lowest block not in the mud with mud or solid ground
+     * under it, the furthest out of those.
+     */
+    private static BlockPos plannedLanding(World world, List<BlockPos> arm) {
+        BlockPos found = null;
+        for (BlockPos p : arm) {
+            Block b = world.getBlockState(p).getBlock();
+            if (is(b, WU, "mud") || is(b, WU, "muddy_mangrove_roots") || !canPlan(world, p)) {
+                continue;
+            }
+            Block under = world.getBlockState(p.down()).getBlock();
+            boolean grounded = is(under, WU, "mud") || is(under, WU, "muddy_mangrove_roots") || !arm.contains(p.down()) && ground(world, p.down());
+            if (grounded && (found == null || p.getY() <= found.getY())) {
+                found = p;
+            }
+        }
+        return found;
+    }
+
+    /** At laying: the piece's place is open (or holds this tree's own surface root) with solid ground under it, and
+     * nothing of another tree's within a block. */
+    private static boolean layable(World world, BlockPos p, java.util.Set<BlockPos> mine, java.util.Set<BlockPos> own, BlockPos trunk) {
+        IBlockState here = world.getBlockState(p);
+        if (here.getBlock() == surfaceRoots ? !mine.contains(p) || !ownPiece(world, p, mine, own) : !free(world, p)) {
+            return false;
+        }
+        if (!ground(world, p.down())) {
+            return false;
+        }
+        return clear(world, p, mine, own, trunk);
     }
 
     /**
@@ -397,7 +561,39 @@ final class MangroveRoots {
      * (growing, whole or muddy) and no other tree's wood in the blocks around it, corners and a step up or down
      * included. So two trees' roots never meet.
      */
-    private static boolean clear(World world, BlockPos p, List<BlockPos> planned, java.util.Set<BlockPos> own, BlockPos trunk) {
+    /**
+     * A surface root on this tree's plan is its own (laid on an earlier pulse) if its run, followed up to its thickest
+     * piece, leaves one of this tree's prop roots; one that only lies there leaves another tree's.
+     */
+    private static boolean ownPiece(World world, BlockPos p, java.util.Collection<BlockPos> mine, java.util.Set<BlockPos> own) {
+        BlockPos c = p;
+        for (int guard = 0; guard < 16; guard++) {
+            int r = surfaceRoots.getRadius(world.getBlockState(c));
+            BlockPos up = null;
+            for (EnumFacing f : EnumFacing.HORIZONTALS) {
+                for (int dy = -1; dy <= 1; dy++) {
+                    BlockPos q = c.offset(f).up(dy);
+                    IBlockState qs = world.getBlockState(q);
+                    if (qs.getBlock() == surfaceRoots && surfaceRoots.getRadius(qs) > r) {
+                        up = q;
+                    }
+                }
+            }
+            if (up == null) {
+                break;
+            }
+            c = up;
+        }
+        for (EnumFacing f : EnumFacing.HORIZONTALS) {
+            BlockPos q = c.offset(f);
+            if (own.contains(q) && MangroveSurfaceRoot.isPropRoot(world.getBlockState(q).getBlock())) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static boolean clear(World world, BlockPos p, java.util.Collection<BlockPos> planned, java.util.Set<BlockPos> own, BlockPos trunk) {
         for (int dx = -1; dx <= 1; dx++) {
             for (int dz = -1; dz <= 1; dz++) {
                 for (int dy = -1; dy <= 1; dy++) {
@@ -407,8 +603,8 @@ final class MangroveRoots {
                     BlockPos q = p.add(dx, dy, dz);
                     IBlockState state = world.getBlockState(q);
                     Block b = state.getBlock();
-                    // This tree's arms are its own; another tree's surface root lying where an arm will grow is not.
-                    if (planned.contains(q) || own.contains(q) && b != surfaceRoots) {
+                    // This tree's arms are its own; another tree's surface root lying where an arm or run will grow is not.
+                    if (b == surfaceRoots ? planned.contains(q) && ownPiece(world, q, planned, own) : planned.contains(q) || own.contains(q)) {
                         continue;
                     }
                     if (surfaceRoots != null && b == surfaceRoots || MangroveSurfaceRoot.isPropRoot(b) || is(b, WU, "muddy_mangrove_roots")) {

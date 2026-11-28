@@ -1713,6 +1713,10 @@ public final class SpeciesCheck {
         int[] form = new int[5];
         String look = runForm(world, all, form);
         this.out.println("  form " + label + ": " + look);
+        int[] fin = new int[4];
+        String finished = runFinish(world, all, fin);
+        this.out.println("  finish " + label + ": " + finished);
+        check(label + ": runs finish (none cut short, 90% of their length, no stubs)", fin[1] == 0 && fin[2] >= 90 && fin[3] == 0, finished);
         String forks2 = forkBalance(world, all, form);
         this.out.println("  forks " + label + ": " + forks2);
         check(label + ": every fork has a plain main run (side 2 thinner, shorter)", form[0] == 0, forks2);
@@ -2091,6 +2095,67 @@ public final class SpeciesCheck {
         return "T splits " + tees + ", longest straight stretch " + longest + ", turns " + turns + " in " + runs + " runs, runs ending in an L " + ells;
     }
 
+    /**
+     * Each run from the piece beside its prop root down its main run (the thicker way at every fork): blocks, the
+     * radius it starts at (its full length, a radius a block), the radius at its tip (1 when it finished).
+     * {runs, cut short, average percent of full length, stubs of 2 or fewer blocks from a root 3 or more thick}
+     */
+    private String runFinish(WorldServer world, java.util.Set<BlockPos> all, int[] fin) {
+        com.ferreusveritas.dynamictrees.blocks.BlockSurfaceRoot sr = (com.ferreusveritas.dynamictrees.blocks.BlockSurfaceRoot) block("dtbackport:mangrovesurfaceroot");
+        int runs = 0;
+        int early = 0;
+        int stubs = 0;
+        int percent = 0;
+        StringBuilder sb = new StringBuilder();
+        for (BlockPos q : all) {
+            boolean first = false;
+            for (net.minecraft.util.EnumFacing f : net.minecraft.util.EnumFacing.HORIZONTALS) {
+                first |= isPropRoot(world.getBlockState(q.offset(f)).getBlock());
+            }
+            int r1 = sr.getRadius(world.getBlockState(q));
+            boolean thickest = true;
+            for (BlockPos m : rootNeighbors(all, q)) {
+                thickest &= sr.getRadius(world.getBlockState(m)) < r1;
+            }
+            if (!first || !thickest) {
+                continue;
+            }
+            runs++;
+            int len = 1;
+            BlockPos c = q;
+            java.util.Set<BlockPos> seen = new java.util.HashSet<BlockPos>();
+            seen.add(c);
+            while (true) {
+                BlockPos next = null;
+                for (BlockPos m : rootNeighbors(all, c)) {
+                    if (!seen.contains(m) && (next == null || sr.getRadius(world.getBlockState(m)) > sr.getRadius(world.getBlockState(next)))) {
+                        next = m;
+                    }
+                }
+                if (next == null) {
+                    break;
+                }
+                seen.add(next);
+                c = next;
+                len++;
+            }
+            int tip = sr.getRadius(world.getBlockState(c));
+            if (tip > 1) {
+                early++;
+            }
+            if (len <= 2 && r1 >= 3) {
+                stubs++;
+            }
+            percent += Math.min(100, len * 100 / r1);
+            sb.append(' ').append(len).append('/').append(r1);
+        }
+        fin[0] = runs;
+        fin[1] = early;
+        fin[2] = runs == 0 ? 100 : percent / runs;
+        fin[3] = stubs;
+        return runs + " runs (blocks/full length):" + sb + "; cut short " + early + ", average " + fin[2] + "% of full length, stubs " + stubs;
+    }
+
     /** The pieces down a branch from {@code from} (away from {@code back}), following the root graph. */
     private static int branchLength(java.util.Set<BlockPos> all, BlockPos from, BlockPos back) {
         java.util.Set<BlockPos> seen = new java.util.HashSet<BlockPos>();
@@ -2293,6 +2358,10 @@ public final class SpeciesCheck {
         String detail = String.format("%d of 9 trees grown, %.1f trees per 16x16; %d surface roots, %d within a block of another tree's:%s",
                 trunks.size(), trunks.size() / area, pieces, touching, where);
         this.out.println("  swamp " + label + ": " + detail);
+        int[] fin = new int[4];
+        String finished = runFinish(world, all, fin);
+        this.out.println("  finish " + label + ": " + finished);
+        check(label + ": runs finish (cut short only by another tree)", fin[2] >= 75 && fin[3] <= trunks.size() / 3, finished);
         check(label + ": no tree's roots meet another's", touching == 0, detail);
     }
 
