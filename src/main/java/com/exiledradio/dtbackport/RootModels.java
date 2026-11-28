@@ -40,6 +40,16 @@ public final class RootModels {
         if (model != null && !(model instanceof NoOcclusion)) {
             event.getModelRegistry().putObject(pale, new NoOcclusion(model));
         }
+        // The mangrove's trunk: the stub it reaches out to a growing prop root with is closed at the block's face.
+        ModelResourceLocation trunk = new ModelResourceLocation(new ResourceLocation(DynamicTreesBackport.MOD_ID, "mangrovebranch"), "normal");
+        IBakedModel branch = event.getModelRegistry().getObject(trunk);
+        if (branch != null && !(branch instanceof CappedTrunk)) {
+            TextureAtlasSprite bark = event.getModelManager().getTextureMap().getAtlasSprite("wildupdatebackport:block/mangrove_log");
+            if (bark == event.getModelManager().getTextureMap().getMissingSprite()) {
+                bark = branch.getParticleTexture();
+            }
+            event.getModelRegistry().putObject(trunk, new CappedTrunk(branch, bark));
+        }
         // The mangrove's are drawn as its prop roots are, from their textures.
         ModelResourceLocation mangrove = new ModelResourceLocation(new ResourceLocation(DynamicTreesBackport.MOD_ID, "mangrovesurfaceroot"), "normal");
         model = event.getModelRegistry().getObject(mangrove);
@@ -326,6 +336,102 @@ public final class RootModels {
         @Override
         public boolean isAmbientOcclusion(IBlockState state) {
             return false;
+        }
+
+        @Override
+        public boolean isGui3d() {
+            return this.inner.isGui3d();
+        }
+
+        @Override
+        public boolean isBuiltInRenderer() {
+            return this.inner.isBuiltInRenderer();
+        }
+
+        @Override
+        public TextureAtlasSprite getParticleTexture() {
+            return this.inner.getParticleTexture();
+        }
+
+        @Override
+        @SuppressWarnings("deprecation")
+        public ItemCameraTransforms getItemCameraTransforms() {
+            return this.inner.getItemCameraTransforms();
+        }
+
+        @Override
+        public ItemOverrideList getOverrides() {
+            return this.inner.getOverrides();
+        }
+    }
+
+    /**
+     * The mangrove trunk as Dynamic Trees draws it, with each sideways stub closed by a bark face where it meets the next
+     * block. The trunk reaches out to a growing prop root beside it as to a branch ({@link Branches.Wet}), and Dynamic
+     * Trees leaves that stub open at the block's face for the next branch to cover; a prop root's see-through strands do
+     * not, so the hollow trunk showed through. Between two branches the face is hidden inside the other's stub.
+     */
+    static final class CappedTrunk implements IBakedModel {
+
+        private static final net.minecraft.client.renderer.block.model.FaceBakery BAKERY = new net.minecraft.client.renderer.block.model.FaceBakery();
+
+        private final IBakedModel inner;
+        private final TextureAtlasSprite bark;
+        private final java.util.Map<Integer, BakedQuad> caps = new java.util.concurrent.ConcurrentHashMap<>();
+
+        CappedTrunk(IBakedModel inner, TextureAtlasSprite bark) {
+            this.inner = inner;
+            this.bark = bark;
+        }
+
+        @Override
+        public List<BakedQuad> getQuads(@Nullable IBlockState state, @Nullable EnumFacing side, long rand) {
+            List<BakedQuad> quads = this.inner.getQuads(state, side, rand);
+            if (side != null || !(state instanceof net.minecraftforge.common.property.IExtendedBlockState)) {
+                return quads;
+            }
+            net.minecraftforge.common.property.IExtendedBlockState ext = (net.minecraftforge.common.property.IExtendedBlockState) state;
+            List<BakedQuad> out = null;
+            for (EnumFacing f : EnumFacing.HORIZONTALS) {
+                Object v = ext.getValue(com.ferreusveritas.dynamictrees.blocks.BlockBranch.CONNECTIONS[f.getIndex()]);
+                int c = v instanceof Integer ? (Integer) v : 0;
+                if (c <= 0 || c >= 8) {
+                    continue; // none, or as wide as the block: the next block's own face meets it
+                }
+                if (out == null) {
+                    out = new java.util.ArrayList<>(quads);
+                }
+                out.add(this.caps.computeIfAbsent(f.getIndex() * 16 + c, k -> cap(f, c)));
+            }
+            return out == null ? quads : out;
+        }
+
+        /** Just outside the block's face, so it never fights a face of the trunk's own there. */
+        private static final float IN = 0.01F;
+        private static final float OUT = 16 + IN;
+
+        /** A bark face {@code 2c} square on the block's {@code f} face, facing out. */
+        private BakedQuad cap(EnumFacing f, int c) {
+            float lo = 8 - c;
+            float hi = 8 + c;
+            float x0 = f == EnumFacing.EAST ? OUT : f == EnumFacing.WEST ? -IN : lo;
+            float x1 = f == EnumFacing.EAST ? OUT : f == EnumFacing.WEST ? -IN : hi;
+            float z0 = f == EnumFacing.SOUTH ? OUT : f == EnumFacing.NORTH ? -IN : lo;
+            float z1 = f == EnumFacing.SOUTH ? OUT : f == EnumFacing.NORTH ? -IN : hi;
+            net.minecraft.client.renderer.block.model.BlockPartFace face = new net.minecraft.client.renderer.block.model.BlockPartFace(null, -1, "",
+                    new net.minecraft.client.renderer.block.model.BlockFaceUV(new float[] {lo, lo, hi, hi}, 0));
+            return BAKERY.makeBakedQuad(new org.lwjgl.util.vector.Vector3f(x0, lo, z0), new org.lwjgl.util.vector.Vector3f(x1, hi, z1), face,
+                    this.bark, f, net.minecraft.client.renderer.block.model.ModelRotation.X0_Y0, null, false, true);
+        }
+
+        @Override
+        public boolean isAmbientOcclusion() {
+            return this.inner.isAmbientOcclusion();
+        }
+
+        @Override
+        public boolean isAmbientOcclusion(IBlockState state) {
+            return this.inner.isAmbientOcclusion(state);
         }
 
         @Override
