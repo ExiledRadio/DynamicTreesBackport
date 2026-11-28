@@ -114,7 +114,8 @@
       11,
       11
      ],
-     "texture": "#core"
+     "texture": "#core",
+     "rotation": 90
     },
     "west": {
      "uv": [
@@ -123,7 +124,8 @@
       11,
       11
      ],
-     "texture": "#core"
+     "texture": "#core",
+     "rotation": 90
     },
     "up": {
      "uv": [

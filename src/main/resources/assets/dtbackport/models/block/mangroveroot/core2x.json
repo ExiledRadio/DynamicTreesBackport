@@ -98,7 +98,8 @@
       9,
       9
      ],
-     "texture": "#core"
+     "texture": "#core",
+     "rotation": 90
     },
     "south": {
      "uv": [
@@ -107,7 +108,8 @@
       9,
       9
      ],
-     "texture": "#core"
+     "texture": "#core",
+     "rotation": 90
     },
     "east": {
      "uv": [
@@ -134,7 +136,8 @@
       9,
       9
      ],
-     "texture": "#core"
+     "texture": "#core",
+     "rotation": 90
     },
     "down": {
      "uv": [
@@ -143,7 +146,8 @@
       9,
       9
      ],
-     "texture": "#core"
+     "texture": "#core",
+     "rotation": 90
     }
    }
   }
