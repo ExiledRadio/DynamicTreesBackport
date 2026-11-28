@@ -50,5 +50,16 @@ public final class ClientSetup {
                 return primitive.getBlock() == state.getBlock() ? -1 : colors.colorMultiplier(primitive, world, pos, tint);
             }, leaves);
         }
+        // The mangrove seed planted under water is our own sapling block, which Dynamic Trees' sapling tint does not
+        // cover: tinted as Dynamic Trees tints its sapling (the species' leaves color), it is no longer grey.
+        if (WetSapling.block != null) {
+            colors.registerBlockColorHandler((state, world, pos, tint) -> {
+                if (world == null || pos == null) {
+                    return -1;
+                }
+                com.ferreusveritas.dynamictrees.trees.Species species = WetSapling.block.getSpecies(world, pos, state);
+                return species == null ? -1 : species.saplingColorMultiplier(state, world, pos, tint);
+            }, WetSapling.block);
+        }
     }
 }

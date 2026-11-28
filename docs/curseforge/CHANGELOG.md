@@ -21,6 +21,7 @@
 *   Fixed: static azalea trees on sand, terracotta and snow, such as a pale garden's shore over a lush cave. The dynamic azalea grows on every ground vanilla's does.
 *   Fixed: dynamic azaleas lost the leaves along their branches as they grew, ending as a bare bent trunk under a block of leaves. They now grow as the other trees do: a thin, tapering trunk that bends at the top into forked limbs, with leaves round every twig.
 *   Fixed: an azalea grown from a sapling had almost no flowers. Once grown it flowers one leaf in four, as a generated one does.
+*   Fixed: a mangrove seed planted under water showed as a grey sapling. It has the mangrove leaves color.
 *   Fixed: static mangroves on clay. Dynamic Trees now takes clay as mangrove soil, as the propagule does.
 *   Fixed: pale gardens had pale oak leaves floating off their trees, and hanging moss with nothing above it. A generated pale oak drops the leaves its branches cannot reach, and a cleared hanging moss goes as a whole strand.
 
