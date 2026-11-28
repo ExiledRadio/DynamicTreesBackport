@@ -35,12 +35,259 @@ public final class RootModels {
     @SubscribeEvent
     public static void bake(ModelBakeEvent event) {
         // Only these keys (VintageFix bakes lazily; never walk the registry's keys).
-        for (String root : new String[] {"paleoakroot", "mangrovesurfaceroot"}) {
-            ModelResourceLocation key = new ModelResourceLocation(new ResourceLocation(DynamicTreesBackport.MOD_ID, root), "normal");
-            IBakedModel model = event.getModelRegistry().getObject(key);
-            if (model != null && !(model instanceof NoOcclusion)) {
-                event.getModelRegistry().putObject(key, new NoOcclusion(model));
+        ModelResourceLocation pale = new ModelResourceLocation(new ResourceLocation(DynamicTreesBackport.MOD_ID, "paleoakroot"), "normal");
+        IBakedModel model = event.getModelRegistry().getObject(pale);
+        if (model != null && !(model instanceof NoOcclusion)) {
+            event.getModelRegistry().putObject(pale, new NoOcclusion(model));
+        }
+        // The mangrove's are drawn as its prop roots are, from their textures.
+        ModelResourceLocation mangrove = new ModelResourceLocation(new ResourceLocation(DynamicTreesBackport.MOD_ID, "mangrovesurfaceroot"), "normal");
+        model = event.getModelRegistry().getObject(mangrove);
+        if (model != null && !(model instanceof MangroveSurfaceModel)) {
+            net.minecraft.client.renderer.texture.TextureMap atlas = event.getModelManager().getTextureMap();
+            event.getModelRegistry().putObject(mangrove, new MangroveSurfaceModel(model,
+                    atlas.getAtlasSprite(DynamicTreesBackport.MOD_ID + ":blocks/mangrove_root_strands"),
+                    atlas.getAtlasSprite(DynamicTreesBackport.MOD_ID + ":blocks/mangrove_root_strands_end"),
+                    atlas.getAtlasSprite(DynamicTreesBackport.MOD_ID + ":blocks/mangrove_root_core")));
+        }
+    }
+
+    /**
+     * The mangrove's surface roots in the prop roots' look: Dynamic Trees' shape (a root {@code 2 * radius} pixels wide
+     * and high, lying on the ground, a piece to each root beside it and a riser where the next one is a step up), built
+     * as the prop roots' models are: an outer box of see-through strands ({@code mangrove_root_strands}, the grain along
+     * the root, {@code mangrove_root_strands_end} on the ends) over a box of {@code mangrove_root_core} 1 pixel smaller.
+     * Beside a growing prop root the root reaches on into that root's block to its foot, so the two are joined.
+     */
+    static final class MangroveSurfaceModel implements IBakedModel {
+
+        private static final net.minecraft.client.renderer.block.model.FaceBakery BAKERY = new net.minecraft.client.renderer.block.model.FaceBakery();
+
+        private final IBakedModel inner;
+        private final TextureAtlasSprite side;
+        private final TextureAtlasSprite end;
+        private final TextureAtlasSprite core;
+        private final java.util.Map<Long, List<BakedQuad>> cache = new java.util.concurrent.ConcurrentHashMap<>();
+
+        MangroveSurfaceModel(IBakedModel inner, TextureAtlasSprite side, TextureAtlasSprite end, TextureAtlasSprite core) {
+            this.inner = inner;
+            this.side = side;
+            this.end = end;
+            this.core = core;
+        }
+
+        @Override
+        @SuppressWarnings("unchecked")
+        public List<BakedQuad> getQuads(@Nullable IBlockState state, @Nullable EnumFacing face, long rand) {
+            if (face != null || state == null || !(state.getBlock() instanceof MangroveSurfaceRoot)) {
+                return java.util.Collections.emptyList();
             }
+            int radius = ((MangroveSurfaceRoot) state.getBlock()).getRadius(state);
+            int[] conn = new int[4];
+            int[] level = new int[4];
+            int[] prop = new int[4];
+            if (state instanceof net.minecraftforge.common.property.IExtendedBlockState) {
+                net.minecraftforge.common.property.IExtendedBlockState ext = (net.minecraftforge.common.property.IExtendedBlockState) state;
+                for (int h = 0; h < 4; h++) {
+                    Integer c = (Integer) ext.getValue(com.ferreusveritas.dynamictrees.blocks.BlockSurfaceRoot.CONNECTIONS[h]);
+                    Object l = ext.getValue(com.ferreusveritas.dynamictrees.blocks.BlockSurfaceRoot.LEVELS[h]);
+                    Integer p = (Integer) ext.getValue((net.minecraftforge.common.property.IUnlistedProperty<Integer>) MangroveSurfaceRoot.PROPS[h]);
+                    conn[h] = c == null ? 0 : net.minecraft.util.math.MathHelper.clamp(c, 0, 8);
+                    level[h] = l == com.ferreusveritas.dynamictrees.blocks.BlockSurfaceRoot.ConnectionLevel.HIGH ? 2
+                            : l == com.ferreusveritas.dynamictrees.blocks.BlockSurfaceRoot.ConnectionLevel.LOW ? 1 : 0;
+                    prop[h] = p == null ? 0 : p;
+                }
+            }
+            long key = radius;
+            for (int h = 0; h < 4; h++) {
+                key = key << 10 | (long) conn[h] << 6 | (long) level[h] << 4 | prop[h];
+            }
+            List<BakedQuad> quads = this.cache.get(key);
+            if (quads == null) {
+                quads = build(radius, conn, level, prop);
+                this.cache.put(key, quads);
+            }
+            return quads;
+        }
+
+        private List<BakedQuad> build(int r, int[] conn, int[] level, int[] prop) {
+            List<BakedQuad> q = new java.util.ArrayList<>();
+            int h2 = 2 * r;
+            // The core lies along the thickest root beside it, as Dynamic Trees' does.
+            EnumFacing.Axis coreAxis = EnumFacing.Axis.X;
+            int best = 0;
+            java.util.EnumSet<EnumFacing> joined = java.util.EnumSet.noneOf(EnumFacing.class);
+            for (EnumFacing f : EnumFacing.HORIZONTALS) {
+                int c = Math.min(conn[f.getHorizontalIndex()], r);
+                if (c > 0) {
+                    joined.add(f);
+                    if (conn[f.getHorizontalIndex()] > best) {
+                        best = conn[f.getHorizontalIndex()];
+                        coreAxis = f.getAxis();
+                    }
+                }
+            }
+            // The core's face toward a root as thick as it is hidden by that root; a thinner one leaves it showing.
+            java.util.EnumSet<EnumFacing> skip = java.util.EnumSet.of(EnumFacing.DOWN);
+            for (EnumFacing f : joined) {
+                if (conn[f.getHorizontalIndex()] >= r) {
+                    skip.add(f);
+                }
+            }
+            root(q, new float[] {8 - r, 0, 8 - r}, new float[] {8 + r, h2, 8 + r}, coreAxis, skip);
+            for (EnumFacing f : joined) {
+                int h = f.getHorizontalIndex();
+                int c = Math.min(conn[h], r);
+                EnumFacing.Axis axis = f.getAxis();
+                boolean pos = f.getAxisDirection() == EnumFacing.AxisDirection.POSITIVE;
+                // Along the root: from the core's face to the block's edge, short of a riser there.
+                float near = pos ? 8 + r : 8 - r;
+                float edge = pos ? 16 : 0;
+                float riser = level[h] == 2 ? (pos ? Math.max(16 - 2 * c, 8 + r) : Math.min(2 * c, 8 - r)) : edge;
+                java.util.EnumSet<EnumFacing> sleeveSkip = java.util.EnumSet.of(EnumFacing.DOWN, f, f.getOpposite());
+                if (riser != near) {
+                    root(q, span(axis, near, riser, c, 0, 2 * c), span(axis, near, riser, c, 0, 2 * c, true), axis, sleeveSkip);
+                }
+                if (level[h] == 2) {
+                    // A step up: a riser at the edge, up to the root on the block above the step.
+                    java.util.EnumSet<EnumFacing> riserSkip = java.util.EnumSet.of(EnumFacing.DOWN, f);
+                    java.util.EnumSet<EnumFacing> lowSkip = java.util.EnumSet.of(EnumFacing.DOWN, EnumFacing.UP, f);
+                    root(q, span(axis, riser, edge, c, 0, 16), span(axis, riser, edge, c, 0, 16, true), EnumFacing.Axis.Y, lowSkip);
+                    root(q, span(axis, riser, edge, c, 16, 16 + 2 * c), span(axis, riser, edge, c, 16, 16 + 2 * c, true), EnumFacing.Axis.Y, riserSkip);
+                } else if (prop[h] > 0 && prop[h] < 8) {
+                    // On into the growing prop root's block, to its foot (a pixel into it, so no seam shows).
+                    float reach = 8 - prop[h] + 1;
+                    float far = pos ? 16 + reach : -reach;
+                    root(q, span(axis, edge, far, c, 0, 2 * c), span(axis, edge, far, c, 0, 2 * c, true), axis, sleeveSkip);
+                }
+            }
+            return java.util.Collections.unmodifiableList(q);
+        }
+
+        /** A box's corner: {@code a0..a1} along {@code axis}, {@code 8 +- c} across it, {@code y0..y1} high. */
+        private static float[] span(EnumFacing.Axis axis, float a0, float a1, int c, float y0, float y1) {
+            return span(axis, a0, a1, c, y0, y1, false);
+        }
+
+        private static float[] span(EnumFacing.Axis axis, float a0, float a1, int c, float y0, float y1, boolean max) {
+            float lo = Math.min(a0, a1);
+            float hi = Math.max(a0, a1);
+            float a = max ? hi : lo;
+            float across = max ? 8 + c : 8 - c;
+            float y = max ? y1 : y0;
+            return axis == EnumFacing.Axis.X ? new float[] {a, y, across} : new float[] {across, y, a};
+        }
+
+        /** One piece of root: the strands box, and the core box 1 pixel inside it where there is room. */
+        private void root(List<BakedQuad> q, float[] from, float[] to, EnumFacing.Axis grain, java.util.Set<EnumFacing> skip) {
+            box(q, from, to, grain, skip, this.side, this.end);
+            float[] f2 = from.clone();
+            float[] t2 = to.clone();
+            boolean room = true;
+            for (int i = 0; i < 3; i++) {
+                EnumFacing.Axis axis = EnumFacing.Axis.values()[i];
+                if (axis == grain) {
+                    continue; // the core runs on along the root
+                }
+                if (i == 1) {
+                    t2[1] -= 1; // on the ground: inset at the top only
+                } else {
+                    f2[i] += 1;
+                    t2[i] -= 1;
+                }
+                room &= t2[i] > f2[i];
+            }
+            if (room) {
+                box(q, f2, t2, grain, skip, this.core, this.core);
+            }
+        }
+
+        private static void box(List<BakedQuad> q, float[] from, float[] to, EnumFacing.Axis grain, java.util.Set<EnumFacing> skip,
+                TextureAtlasSprite sideSprite, TextureAtlasSprite endSprite) {
+            org.lwjgl.util.vector.Vector3f vf = new org.lwjgl.util.vector.Vector3f(from[0], from[1], from[2]);
+            org.lwjgl.util.vector.Vector3f vt = new org.lwjgl.util.vector.Vector3f(to[0], to[1], to[2]);
+            for (EnumFacing f : EnumFacing.VALUES) {
+                if (skip.contains(f)) {
+                    continue;
+                }
+                // The face's own texture axes: u, then v.
+                int u;
+                int v;
+                switch (f.getAxis()) {
+                    case Y:
+                        u = 0;
+                        v = 2;
+                        break;
+                    case Z:
+                        u = 0;
+                        v = 1;
+                        break;
+                    default:
+                        u = 2;
+                        v = 1;
+                        break;
+                }
+                int g = grain.ordinal();
+                float[] uv;
+                int rotation = 0;
+                TextureAtlasSprite sprite;
+                if (f.getAxis() == grain) {
+                    sprite = endSprite;
+                    uv = uv(from[u], to[u], from[v], to[v]);
+                } else {
+                    // The strands run along the root: across it is u, along it is v, turned when the face's u is along.
+                    sprite = sideSprite;
+                    int across = u == g ? v : u;
+                    uv = uv(from[across], to[across], from[g], to[g]);
+                    rotation = u == g ? 90 : 0;
+                }
+                net.minecraft.client.renderer.block.model.BlockPartFace part = new net.minecraft.client.renderer.block.model.BlockPartFace(null, -1, "",
+                        new net.minecraft.client.renderer.block.model.BlockFaceUV(uv, rotation));
+                q.add(BAKERY.makeBakedQuad(vf, vt, part, sprite, f, net.minecraft.client.renderer.block.model.ModelRotation.X0_Y0, null, false, true));
+            }
+        }
+
+        /** Texture coordinates for a span, moved into the texture's 16 pixels (a piece reaching into the next block). */
+        private static float[] uv(float u0, float u1, float v0, float v1) {
+            float du = (float) Math.floor(Math.min(u0, u1) / 16.0F) * 16.0F;
+            float dv = (float) Math.floor(Math.min(v0, v1) / 16.0F) * 16.0F;
+            return new float[] {u0 - du, v0 - dv, u1 - du, v1 - dv};
+        }
+
+        @Override
+        public boolean isAmbientOcclusion() {
+            return false;
+        }
+
+        @Override
+        public boolean isAmbientOcclusion(IBlockState state) {
+            return false;
+        }
+
+        @Override
+        public boolean isGui3d() {
+            return this.inner.isGui3d();
+        }
+
+        @Override
+        public boolean isBuiltInRenderer() {
+            return false;
+        }
+
+        @Override
+        public TextureAtlasSprite getParticleTexture() {
+            return this.side;
+        }
+
+        @Override
+        @SuppressWarnings("deprecation")
+        public ItemCameraTransforms getItemCameraTransforms() {
+            return this.inner.getItemCameraTransforms();
+        }
+
+        @Override
+        public ItemOverrideList getOverrides() {
+            return this.inner.getOverrides();
         }
     }
 
