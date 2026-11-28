@@ -215,40 +215,42 @@ final class Shapes {
         Plan p = new Plan();
         // 26.3's draws in order: the height (4 + [0, 2] + [0, 0]), then a direction in Direction.Plane.HORIZONTAL's order.
         int height = 4 + r.nextInt(3) + r.nextInt(1);
-        EnumFacing dir = new EnumFacing[] {EnumFacing.NORTH, EnumFacing.EAST, EnumFacing.SOUTH, EnumFacing.WEST}[r.nextInt(4)];
-        int logHeight = height - 1;
-        // Vanilla's logs, in its order: up, a diagonal step or two sideways at the top, then the bend's arm.
-        List<BlockPos> vanilla = new ArrayList<BlockPos>();
-        BlockPos cursor = Plan.base();
-        for (int i = 0; i <= logHeight; i++) {
-            if (i + 1 >= logHeight + r.nextInt(2)) {
-                cursor = cursor.offset(dir);
-            }
-            vanilla.add(cursor);
-            if (i >= 3) {
-                p.ends.add(cursor);
-            }
-            cursor = cursor.up();
+        EnumFacing dir = PLANE[r.nextInt(4)];
+        // Grown as Dynamic Trees grows its trees: a thin trunk up to vanilla's bend, the bend's arm out to one side
+        // and a shorter limb to another, each ending in a forked crown of twigs that the leaves gather round. Leaves
+        // live on the thin ends, so every fork carries its own cluster and the crown stays full as it grows.
+        BlockPos top = p.up(BlockPos.ORIGIN, height - 1);
+        if (top == null) {
+            return p;
         }
         int bend = between(r, 1, 2);
-        for (int i = 0; i <= bend; i++) {
-            vanilla.add(cursor);
-            p.ends.add(cursor);
-            cursor = cursor.offset(dir);
+        EnumFacing[] arm = new EnumFacing[bend + 1];
+        for (int i = 0; i < bend; i++) {
+            arm[i] = dir;
         }
-        // Dynamic Trees grows face to face only, so vanilla's diagonal steps become one bend: straight up to the arm's
-        // height, then sideways along it. Following each diagonal step (up, across, up, across) zigzags.
-        BlockPos tip = vanilla.get(vanilla.size() - 1);
-        BlockPos last = p.up(BlockPos.ORIGIN, tip.getY());
-        if (last != null) {
-            p.to(last, tip, false);
+        arm[bend] = EnumFacing.UP;
+        BlockPos a = p.path(top, arm);
+        p.ends.add(a != null ? a : top);
+        EnumFacing side = r.nextBoolean() ? dir.rotateY() : dir.rotateYCCW();
+        BlockPos b = p.path(top.down(), side, side, EnumFacing.UP);
+        if (b != null) {
+            p.ends.add(b);
         }
-        // random_spread_foliage_placer (50 tries) at every attachment, a leaf in four flowering.
+        if (r.nextBoolean()) {
+            // A tuft straight up from the top, as often as not.
+            BlockPos c = p.path(top, EnumFacing.UP, EnumFacing.UP);
+            if (c != null) {
+                p.ends.add(c);
+            }
+        }
+        // random_spread_foliage_placer's reach around each end (50 tries), the room the limb twigs may grow into.
         java.util.Set<BlockPos> tree = new java.util.HashSet<BlockPos>();
         for (BlockPos end : new ArrayList<BlockPos>(p.ends)) {
             p.leaves(end, Foliage.randomSpread(r, end, 50, tree, p.flowering, p));
         }
-        p.reach();
+        for (BlockPos end : new ArrayList<BlockPos>(p.ends)) {
+            cherryCrown(p, r, end);
+        }
         return p;
     }
 
