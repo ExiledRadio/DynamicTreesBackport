@@ -25,15 +25,15 @@ import net.minecraftforge.fml.relauncher.SideOnly;
 
 /**
  * A creaking heart in a pale oak's trunk is Dynamic Trees' thick branch, which draws the flat ledge left around a
- * thinner branch above or below it with the bark texture: the heart's orange veins, lying flat. A pale oak log shows
- * its top there, so those up and down faces get Tricky Trials Backport's {@code pale_oak_log_top}; the sides keep the
+ * thinner branch above or below it with the bark texture: the heart's orange veins, lying flat. A pale oak shows
+ * its grey bark there, so those up and down faces get Tricky Trials Backport's {@code pale_oak_log}; the sides keep the
  * heart's texture.
  */
 @SideOnly(Side.CLIENT)
 @Mod.EventBusSubscriber(modid = DynamicTreesBackport.MOD_ID, value = Side.CLIENT)
 public final class HeartTopModels {
 
-    private static final String TOP = "trickytrialsbackport:block/pale_oak_log_top";
+    private static final String TOP = "trickytrialsbackport:block/pale_oak_log";
 
     private HeartTopModels() {
     }
