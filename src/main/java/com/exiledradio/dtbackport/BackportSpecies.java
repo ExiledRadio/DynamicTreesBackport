@@ -7,6 +7,7 @@ import com.ferreusveritas.dynamictrees.api.TreeHelper;
 import com.ferreusveritas.dynamictrees.api.treedata.ILeavesProperties;
 import com.ferreusveritas.dynamictrees.blocks.BlockDynamicLeaves;
 import com.ferreusveritas.dynamictrees.items.Seed;
+import com.ferreusveritas.dynamictrees.systems.DirtHelper;
 import com.ferreusveritas.dynamictrees.systems.GrowSignal;
 import com.ferreusveritas.dynamictrees.trees.Species;
 import com.ferreusveritas.dynamictrees.util.SafeChunkBounds;
@@ -256,7 +257,13 @@ final class BackportSpecies extends Species {
     @Override
     public boolean isAcceptableSoilForWorldgen(World world, BlockPos pos, IBlockState soil) {
         BlockPos floor = floorUnderWater(world, pos);
-        return floor != null && super.isAcceptableSoilForWorldgen(world, floor, floor == pos ? soil : world.getBlockState(floor));
+        if (floor == null) {
+            return false;
+        }
+        IBlockState ground = floor == pos ? soil : world.getBlockState(floor);
+        // A refused spot is a static tree where a backport grows this one (C&C's azalea on a pale garden's beach).
+        return super.isAcceptableSoilForWorldgen(world, floor, ground)
+                || DirtHelper.isSoilAcceptable(ground.getBlock(), DirtHelper.getSoilFlags(this.backportFamily.def.worldgenSoils));
     }
 
     @Override
