@@ -235,6 +235,23 @@ public final class SpeciesCheck {
                     swamp(world, new BlockPos(30000 + i * 60, 100, 31200), Integer.parseInt(p[1]), Integer.parseInt(p[2]));
                     continue;
                 }
+                if (p[0].equals("stages")) {
+                    // stages <species> <soil> <water> <trees>: generated through Dynamic Trees' generate with circle
+                    // radii 2-8 in turn: grown / mid / young counts; each young or mid tree checked (wood, leaves on
+                    // its tips, no leaf off its wood, roots), then grown on to its plan
+                    this.stageCounts = new int[3];
+                    for (int k = 0; k < Integer.parseInt(p[4]); k++) {
+                        i++;
+                        stage(world, p[1], p[2], Integer.parseInt(p[3]), new BlockPos(30000 + i * 40, 100, 31260), k);
+                    }
+                    String dist = p[1] + ": grown " + this.stageCounts[0] + ", mid " + this.stageCounts[1] + ", young " + this.stageCounts[2];
+                    this.out.println("  stages " + dist);
+                    int total = this.stageCounts[0] + this.stageCounts[1] + this.stageCounts[2];
+                    if (total > 0) {
+                        check(p[1] + " generated trees mix grown and younger (most grown)", this.stageCounts[0] * 2 > total && this.stageCounts[0] < total, dist);
+                    }
+                    continue;
+                }
                 if (p[0].equals("propagule")) {
                     // propagule: a grown hanging propagule broken drops Dynamic Trees' mangrove seed
                     i++;
@@ -2406,6 +2423,140 @@ public final class SpeciesCheck {
             }
         }
         return -1;
+    }
+
+    private int[] stageCounts = new int[3];
+
+    private void stage(WorldServer world, String name, String soil, int water, BlockPos at, int k) {
+        floor(world, at, soil, water);
+        Species species = TreeRegistry.findSpecies(new ResourceLocation("dtbackport", name));
+        int radius = 2 + k % 7;
+        com.exiledradio.dtbackport.GrowthStages.LAST.remove();
+        boolean made = species.generate(world, at.down(), world.getBiome(at), new Random(k * 7919L + name.hashCode()), radius,
+                com.ferreusveritas.dynamictrees.util.SafeChunkBounds.ANY);
+        Float stage = com.exiledradio.dtbackport.GrowthStages.LAST.get();
+        BlockPos root = at.down();
+        if (made && stage == null && TreeHelper.isBranch(world.getBlockState(at))) {
+            // Dynamic Trees' own generation (the pale oak's, as its dark oak): sized by Dynamic Trees by the circle.
+            int n = 0;
+            for (BlockPos q : BlockPos.getAllInBox(at.add(-10, -2, -10), at.add(10, 30, 10))) {
+                n += TreeHelper.isBranch(world.getBlockState(q)) ? 1 : 0;
+            }
+            this.out.println("  stage " + name + " radius " + radius + ": Dynamic Trees' own generation, " + n + " logs, base radius "
+                    + TreeHelper.getRadius(world, at));
+            return;
+        }
+        if (!made || stage == null || !TreeHelper.isBranch(world.getBlockState(at))) {
+            this.out.println("  stage " + name + " radius " + radius + ": not generated");
+            return;
+        }
+        int kind = stage >= 1.0F ? 0 : stage >= 0.5F ? 1 : 2;
+        this.stageCounts[kind]++;
+        if (kind == 0) {
+            return;
+        }
+        String label = name + " generated " + (kind == 1 ? "mid" : "young") + String.format(" (%.2f, radius %d)", stage, radius);
+        // Wood and leaves: every leaf held by wood (Dynamic Trees' hydration reach), every tip in leaves.
+        Set<BlockPos> plan = Trees.plannedLogs(world, root, species);
+        int logs = 0;
+        int bareTips = 0;
+        int loose = 0;
+        java.util.Set<BlockPos> leaves = new java.util.HashSet<BlockPos>();
+        java.util.Set<BlockPos> wood = new java.util.HashSet<BlockPos>();
+        for (BlockPos q : BlockPos.getAllInBox(at.add(-10, -4, -10), at.add(10, 30, 10))) {
+            IBlockState st = world.getBlockState(q);
+            if (TreeHelper.isBranch(st)) {
+                wood.add(q.toImmutable());
+            } else if (st.getBlock() instanceof net.minecraft.block.BlockLeaves || st.getBlock() instanceof com.ferreusveritas.dynamictrees.blocks.BlockDynamicLeaves) {
+                leaves.add(q.toImmutable());
+            }
+        }
+        logs = wood.size();
+        for (BlockPos q : wood) {
+            int branchNeighbors = 0;
+            boolean leafy = false;
+            for (net.minecraft.util.EnumFacing f : net.minecraft.util.EnumFacing.VALUES) {
+                branchNeighbors += wood.contains(q.offset(f)) ? 1 : 0;
+                leafy |= leaves.contains(q.offset(f));
+            }
+            if (branchNeighbors == 1 && q.getY() > at.getY() + 1 && !leafy) {
+                bareTips++;
+            }
+        }
+        java.util.Map<BlockPos, Integer> reach = new java.util.HashMap<BlockPos, Integer>();
+        java.util.ArrayDeque<BlockPos> queue = new java.util.ArrayDeque<BlockPos>();
+        for (BlockPos q : leaves) {
+            for (net.minecraft.util.EnumFacing f : net.minecraft.util.EnumFacing.VALUES) {
+                if (wood.contains(q.offset(f)) && !reach.containsKey(q)) {
+                    reach.put(q, 1);
+                    queue.add(q);
+                }
+            }
+        }
+        while (!queue.isEmpty()) {
+            BlockPos q = queue.poll();
+            for (net.minecraft.util.EnumFacing f : net.minecraft.util.EnumFacing.VALUES) {
+                BlockPos n = q.offset(f);
+                if (leaves.contains(n) && !reach.containsKey(n)) {
+                    reach.put(n, reach.get(q) + 1);
+                    queue.add(n);
+                }
+            }
+        }
+        int far = 0;
+        for (BlockPos q : leaves) {
+            Integer d = reach.get(q);
+            if (d == null) {
+                loose++;
+            } else if (d > 6) {
+                far++;
+            }
+        }
+        int onPlan = 0;
+        for (BlockPos q : wood) {
+            onPlan += plan != null && plan.contains(q) ? 1 : 0;
+        }
+        String detail = "logs " + logs + " (plan " + (plan == null ? 0 : plan.size()) + ", on plan " + onPlan + "), leaves " + leaves.size()
+                + ", bare tips " + bareTips + ", leaves joined to no wood " + loose + ", more than 6 leaves from wood " + far;
+        this.out.println("  stage " + label + ": " + detail);
+        check(label + ": wood on its plan, leaves on its tips, none loose", logs > 0 && logs - onPlan <= 3 && bareTips == 0 && loose == 0 && !leaves.isEmpty(), detail);
+        if (name.contains("mangrove")) {
+            StringBuilder sd = new StringBuilder();
+            int[] sr = surfaceRoots(world, root, sd);
+            StringBuilder cd = new StringBuilder();
+            int[] co = cutOff(world, at, cd, null);
+            check(label + ": roots valid", sr[2] == 0 && sr[3] == 0 && co[0] == 0 && co[1] == 0, sd + "; " + cd + "; growing roots " + growingRoots(world, at));
+        }
+        // Grown on: it reaches its plan.
+        for (int pulse = 0; pulse < 600; pulse++) {
+            if (pulse % 40 == 0) {
+                new com.ferreusveritas.dynamictrees.systems.substances.SubstanceFertilize().setAmount(15).apply(world, root, at);
+            }
+            TreeHelper.growPulse(world, root);
+        }
+        int after = 0;
+        int off = 0;
+        for (BlockPos q : BlockPos.getAllInBox(at.add(-10, -4, -10), at.add(10, 30, 10))) {
+            if (TreeHelper.isBranch(world.getBlockState(q))) {
+                if (plan != null && plan.contains(q)) {
+                    after++;
+                } else {
+                    off++;
+                }
+            }
+        }
+        StringBuilder missing = new StringBuilder();
+        int shown = 0;
+        for (BlockPos q : plan == null ? java.util.Collections.<BlockPos>emptySet() : plan) {
+            if (!TreeHelper.isBranch(world.getBlockState(q)) && shown++ < 4) {
+                missing.append(' ').append(q.subtract(at)).append('=').append(world.getBlockState(q).getBlock().getRegistryName());
+            }
+        }
+        String grown = "grown on 600 pulses: " + after + " of " + (plan == null ? 0 : plan.size()) + " planned logs, " + off + " off the plan; missing" + missing
+                + "; soil life " + world.getBlockState(root);
+        this.out.println("  stage " + label + ": " + grown);
+        // Off the plan: the joints a limb leaves thick wood with (limbJoints), as on any grown tree.
+        check(label + ": grows on to its plan", plan != null && after * 100 >= plan.size() * 85 && off <= 3, grown);
     }
 
     private void propagule(WorldServer world, BlockPos at) {

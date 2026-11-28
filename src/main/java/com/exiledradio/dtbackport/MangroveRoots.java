@@ -129,7 +129,11 @@ final class MangroveRoots {
      * Grows the arms with the tree: each arm reaches out from the trunk and down {@code progress} (0 to 1) of its way
      * to the mud, so the roots grow down while the branches grow up.
      */
+    /** Where a growing tree's roots may go while it is generated young (a chunk's population area); none while it grows. */
+    static final ThreadLocal<SafeChunkBounds> GROW_BOUNDS = new ThreadLocal<SafeChunkBounds>();
+
     static void grow(World world, BlockPos trunk, long seed, float progress, float thickness) {
+        SafeChunkBounds bounds = GROW_BOUNDS.get() == null ? SafeChunkBounds.ANY : GROW_BOUNDS.get();
         long key = trunk.toLong() ^ world.provider.getDimension() * 31L;
         List<List<BlockPos>> arms = GROWING.get(key);
         if (arms == null) {
@@ -153,6 +157,9 @@ final class MangroveRoots {
             for (int i = 0; i < n; i++) {
                 BlockPos p = arm.get(i);
                 boolean mossy = moss.nextFloat() < 0.5F;
+                if (!bounds.inBounds(p, true)) {
+                    break; // beyond the chunks being populated: it grows on later
+                }
                 boolean whole = root(world, p, Math.min(i == 0 ? cap : FULL, radius(thickness, i, arm.size())), 3, true, i == 0);
                 evictNear(world, p, own, 3);
                 if (whole && mossy) {
@@ -161,7 +168,7 @@ final class MangroveRoots {
             }
         }
         trunkClear(world, trunk, own, 3);
-        surface(world, trunk, arms, 3, SafeChunkBounds.ANY);
+        surface(world, trunk, arms, 3, bounds);
     }
 
     // --- surface roots ---------------------------------------------------------------------------------------------

@@ -3,6 +3,7 @@
 The full release. Every backport tree now grows the way Dynamic Trees' own do, and mangroves, pale gardens and azaleas got a lot of new work.
 
 *   **Trees grow like Dynamic Trees' own** inside their vanilla outlines: twigs off the limbs, branches that taper so only the trunk's base grows thick, and leaves around the twig ends.
+*   **Young and old trees**: generated forests mix young, growing trees with mature ones, as Dynamic Trees' own do.
 *   **Mangroves**: a tapering trunk and prop roots that grow out like limbs, see-through as vanilla's are. They grow through seagrass and other plants, and stop at kelp as vanilla's do.
 *   **Mangrove surface roots**: where a prop root reaches the ground, a Dynamic Trees root runs along it, tapering and forking, up to 7 blocks. They stay when the tree is felled, and roots cut off from the tree go.
 *   **Mangroves in water**: plant a mangrove seed under water. Trunks and roots keep the water they grow through (with Fluidlogged API). Mangroves also grow on clay.

@@ -432,4 +432,49 @@ final class Plan {
     int size() {
         return this.children.size() - 1;
     }
+
+    /** Each log's distance from the root along the plan (the root is 0): how many pulses a tip takes to reach it. */
+    Map<BlockPos, Integer> depths() {
+        Map<BlockPos, Integer> out = new java.util.HashMap<BlockPos, Integer>();
+        java.util.ArrayDeque<BlockPos> queue = new java.util.ArrayDeque<BlockPos>();
+        out.put(BlockPos.ORIGIN, 0);
+        queue.add(BlockPos.ORIGIN);
+        while (!queue.isEmpty()) {
+            BlockPos p = queue.poll();
+            for (EnumFacing f : this.children.get(p)) {
+                BlockPos c = p.offset(f);
+                out.put(c, out.get(p) + 1);
+                queue.add(c);
+            }
+        }
+        return out;
+    }
+
+    /**
+     * The plan as far as a tree grown {@code share} of its logs would have it: every log within the depth that holds
+     * that share, as a tree grows its tips out together. Its foliage and roots stay the whole plan's.
+     */
+    Plan grownTo(float share) {
+        Map<BlockPos, Integer> depth = depths();
+        List<Integer> sorted = new ArrayList<Integer>(depth.values());
+        java.util.Collections.sort(sorted);
+        int want = Math.max(2, Math.round(sorted.size() * share));
+        int limit = sorted.get(Math.min(sorted.size() - 1, want - 1));
+        Plan out = new Plan();
+        out.rootOffset = this.rootOffset;
+        java.util.ArrayDeque<BlockPos> queue = new java.util.ArrayDeque<BlockPos>();
+        queue.add(BlockPos.ORIGIN);
+        while (!queue.isEmpty()) {
+            BlockPos p = queue.poll();
+            for (EnumFacing f : this.children.get(p)) {
+                BlockPos c = p.offset(f);
+                if (depth.get(c) <= limit) {
+                    out.children.get(p).add(f);
+                    out.children.put(c, new ArrayList<EnumFacing>(2));
+                    queue.add(c);
+                }
+            }
+        }
+        return out;
+    }
 }

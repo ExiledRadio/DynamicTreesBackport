@@ -695,6 +695,12 @@ final class BackportSpecies extends Species {
             if (!trunkHasRoom(world, rootPos, plan, bounds) || crowded(world, rootPos, bounds)) {
                 return true;
             }
+            // Dynamic Trees' smaller circles hold younger trees: such a tree is generated part grown, as a tree grown
+            // from a seed to that point is, and grows on from there.
+            float stage = GrowthStages.stage(world, rootPos, radius, BackportSpecies.this);
+            if (stage < 1.0F && young(world, rootPos, biome, radius, bounds, stage)) {
+                return true;
+            }
             IBlockState before = world.getBlockState(rootPos.up());
             IBlockState soil = world.getBlockState(rootPos);
             new PlanCode(plan.instructions()).generate(world, species, rootPos, biome, EnumFacing.NORTH, radius, bounds);
@@ -720,6 +726,121 @@ final class BackportSpecies extends Species {
             }
             extras(world, rootPos, plan, random, true, bounds);
             return true;
+        }
+    }
+
+    /**
+     * A tree generated part grown: its own plan ({@link #planFor}, the one it grows on by) as far as {@code stage} of
+     * its logs, placed by Dynamic Trees (its radii and leaves, as a small Dynamic Trees tree is), then this tree's
+     * growing extras as a growing tree has them (leaves on the tips reached, a mangrove's roots grown out as far, thin
+     * and whole by the trunk), its soil alive to grow on.
+     */
+    private boolean young(World world, BlockPos rootPos, Biome biome, int radius, SafeChunkBounds bounds, float stage) {
+        Plan full = planFor(world, rootPos);
+        Plan part = full.grownTo(stage);
+        if (!trunkHasRoom(world, rootPos, part, bounds)) {
+            return false;
+        }
+        IBlockState soil = world.getBlockState(rootPos);
+        IBlockState before = world.getBlockState(rootPos.up());
+        new PlanCode(part.instructions()).generate(world, this, rootPos, biome, EnumFacing.NORTH, radius, bounds);
+        if (!TreeHelper.isBranch(world.getBlockState(rootPos.up())) && !placePlan(world, rootPos, part, bounds)) {
+            if (TreeHelper.isRooty(world.getBlockState(rootPos))) {
+                world.setBlockState(rootPos, soil, 2);
+            }
+            if (world.isAirBlock(rootPos.up()) && !before.getBlock().isAir(before, world, rootPos.up())) {
+                world.setBlockState(rootPos.up(), before, 2);
+            }
+            return false;
+        }
+        placeRootyDirtBlock(world, rootPos, 15);
+        MangroveRoots.GROW_BOUNDS.set(bounds);
+        try {
+            // A mangrove's roots grow a block further each pulse: as many pulses as its tips took to get here.
+            int pulses = this.backportFamily.def.family.equals("mangrove") ? 24 : 1;
+            for (int i = 0; i < pulses; i++) {
+                extras(world, rootPos, full, world.rand, false, bounds, 15);
+            }
+        } finally {
+            MangroveRoots.GROW_BOUNDS.remove();
+        }
+        settleYoung(world, rootPos, full, bounds);
+        // An azalea stands on rooted dirt at any age, as vanilla's does.
+        if (this.backportFamily.def.family.equals("azalea")) {
+            Block rooted = Trees.block(Trees.CC, "rooted_dirt");
+            IBlockState below = world.getBlockState(rootPos.down());
+            if (rooted != null && (below.getBlock() == Blocks.DIRT || below.getBlock() == Blocks.GRASS)) {
+                world.setBlockState(rootPos.down(), rooted.getDefaultState(), 2);
+            }
+        }
+        return true;
+    }
+
+    /**
+     * A young tree's crown as a growing one keeps it: a leaf on every tip its wood has reached, and no leaf left joined to
+     * no wood (a part grown tree's leaves gathered from the whole plan's ends).
+     */
+    private void settleYoung(World world, BlockPos rootPos, Plan plan, SafeChunkBounds bounds) {
+        int reach = 10;
+        java.util.Set<BlockPos> wood = new java.util.HashSet<BlockPos>();
+        java.util.Set<BlockPos> leaves = new java.util.HashSet<BlockPos>();
+        for (BlockPos q : BlockPos.getAllInBox(rootPos.add(-reach, 0, -reach), rootPos.add(reach, 32, reach))) {
+            if (!bounds.inBounds(q, true)) {
+                continue;
+            }
+            IBlockState st = world.getBlockState(q);
+            if (TreeHelper.isBranch(st)) {
+                wood.add(q.toImmutable());
+            } else if (st.getBlock() instanceof net.minecraft.block.BlockLeaves || TreeHelper.isLeaves(st)) {
+                leaves.add(q.toImmutable());
+            }
+        }
+        // Leaves joined to wood through leaves; any other goes.
+        java.util.Set<BlockPos> held = new java.util.HashSet<BlockPos>();
+        java.util.ArrayDeque<BlockPos> queue = new java.util.ArrayDeque<BlockPos>();
+        for (BlockPos q : leaves) {
+            for (EnumFacing f : EnumFacing.VALUES) {
+                if (wood.contains(q.offset(f)) && held.add(q)) {
+                    queue.add(q);
+                }
+            }
+        }
+        while (!queue.isEmpty()) {
+            BlockPos q = queue.poll();
+            for (EnumFacing f : EnumFacing.VALUES) {
+                BlockPos n = q.offset(f);
+                if (leaves.contains(n) && held.add(n)) {
+                    queue.add(n);
+                }
+            }
+        }
+        for (BlockPos q : leaves) {
+            // Only near this tree: another's crown in the box is held by its own wood out of the box.
+            if (!held.contains(q) && Math.abs(q.getX() - rootPos.getX()) <= reach - 2 && Math.abs(q.getZ() - rootPos.getZ()) <= reach - 2) {
+                world.setBlockToAir(q);
+            }
+        }
+        // A tip with no leaf: a leaf on it, as a growing tip has.
+        IBlockState leaf = getLeavesProperties().getDynamicLeavesState();
+        for (BlockPos q : plan.absolute(rootPos)) {
+            if (!wood.contains(q) || q.getY() <= rootPos.getY() + 2) {
+                continue;
+            }
+            int around = 0;
+            boolean leafy = false;
+            for (EnumFacing f : EnumFacing.VALUES) {
+                around += wood.contains(q.offset(f)) ? 1 : 0;
+                IBlockState n = world.getBlockState(q.offset(f));
+                leafy |= n.getBlock() instanceof net.minecraft.block.BlockLeaves || TreeHelper.isLeaves(n);
+            }
+            if (around == 1 && !leafy) {
+                for (EnumFacing f : new EnumFacing[] {EnumFacing.UP, EnumFacing.NORTH, EnumFacing.SOUTH, EnumFacing.EAST, EnumFacing.WEST}) {
+                    BlockPos n = q.offset(f);
+                    if (bounds.inBounds(n, true) && world.isAirBlock(n)) {
+                        world.setBlockState(n, leaf, 2);
+                    }
+                }
+            }
         }
     }
 
