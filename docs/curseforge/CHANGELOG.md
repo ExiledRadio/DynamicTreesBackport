@@ -12,6 +12,7 @@
 *   Fixed: the dappled forest's poplars had no shelf mushrooms or leaf litter. They get 26.3's: shelf mushrooms on the trunk's bottom two logs of about two trees in five, leaf litter around their feet (with Tricky Trials Backport).
 *   **Slimmer poplars**: the trunk tapers from the ground up instead of standing a whole log to its limbs.
 *   Fixed: orange heart texture on the flat ledge where a thinner branch sits on a creaking heart. The ledge shows the pale oak's grey bark, as the rest of the trunk's ledges do.
+*   Fixed: dark patches on pale oak surface roots with smooth lighting, where a root rises beside the trunk.
 *   **Mangroves**: the trunk tapers from the whole log over the roots to the top, instead of a whole log then a thin pole, and branches stop at the crown instead of climbing far above it to a lone clump of leaves.
 *   Faster world generation: leaf litter under Dynamic Trees' trees checks the biome before walking each column, and tree decorations never generate a neighboring chunk.
 
