@@ -97,7 +97,7 @@ final class Branches {
     /**
      * A mangrove's growing prop roots go with the trunk they leave: an arm whose first root stood beside a felled log,
      * as far as it is still growing roots, goes as the tree falls, its roots dropped with the tree's wood.
-     * Roots grown into whole blocks stay, as vanilla's do when a mangrove is cut.
+     * Roots grown into whole blocks stay, as vanilla's do when a mangrove is cut; growing roots past them go too.
      */
     static void fellRoots(BlockBranch branch, World world, BlockPos cutPos, Map<BlockPos, IBlockState> fallen,
             List<BlockBranch.BlockItemStack> drops) {
@@ -115,15 +115,29 @@ final class Branches {
             for (EnumFacing f : EnumFacing.HORIZONTALS) {
                 BlockPos n = log.offset(f);
                 IBlockState s = world.getBlockState(n);
-                if (s.getBlock() == MangroveRoots.block && MangroveRootBlock.origin(s) && seen.add(n)) {
+                // The arm's first root, growing or whole (vanilla's roots beside the trunk are whole blocks).
+                if ((s.getBlock() == MangroveRoots.block && MangroveRootBlock.origin(s)
+                        || s.getBlock() == Trees.block("wildupdatebackport", "mangrove_roots")) && seen.add(n)) {
                     queue.add(n);
                 }
             }
         }
         net.minecraft.util.NonNullList<ItemStack> dropList = net.minecraft.util.NonNullList.create();
+        net.minecraft.block.Block whole = Trees.block("wildupdatebackport", "mangrove_roots");
         while (!queue.isEmpty() && seen.size() < 512) {
             BlockPos at = queue.poll();
             IBlockState state = world.getBlockState(at);
+            if (whole != null && state.getBlock() == whole) {
+                // A root already whole stays, as vanilla's do; the growing roots past it go.
+                for (EnumFacing f : EnumFacing.VALUES) {
+                    BlockPos n = at.offset(f);
+                    net.minecraft.block.Block nb = world.getBlockState(n).getBlock();
+                    if ((nb == MangroveRoots.block || nb == whole) && seen.add(n)) {
+                        queue.add(n);
+                    }
+                }
+                continue;
+            }
             if (state.getBlock() != MangroveRoots.block) {
                 continue;
             }
@@ -139,8 +153,9 @@ final class Branches {
             }
             for (EnumFacing f : EnumFacing.VALUES) {
                 BlockPos n = at.offset(f);
-                if (n.distanceSq(at) <= 1 && world.getBlockState(n).getBlock() == MangroveRoots.block
-                        && !MangroveRootBlock.origin(world.getBlockState(n)) && seen.add(n)) {
+                net.minecraft.block.Block nb = world.getBlockState(n).getBlock();
+                if (n.distanceSq(at) <= 1 && (nb == MangroveRoots.block && !MangroveRootBlock.origin(world.getBlockState(n)) || nb == whole)
+                        && seen.add(n)) {
                     queue.add(n);
                 }
             }

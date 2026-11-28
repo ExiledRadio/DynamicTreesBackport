@@ -123,7 +123,8 @@ final class MangroveRoots {
             arms = arms(world, new Random(seed), trunk);
             GROWING.put(key, arms);
         }
-        // While growing, never thicker than the trunk they leave; a grown tree's roots are whole blocks.
+        // The root beside the trunk is never thicker than the log it leaves while the tree grows; the others thicken
+        // and turn whole on their own ({@link #radius}).
         IBlockState at = world.getBlockState(trunk);
         int cap = thickness >= 1.0F ? FULL : at.getBlock() instanceof com.ferreusveritas.dynamictrees.blocks.BlockBranch
                 ? ((com.ferreusveritas.dynamictrees.blocks.BlockBranch) at.getBlock()).getRadius(at) : FULL;
@@ -138,7 +139,7 @@ final class MangroveRoots {
             for (int i = 0; i < n; i++) {
                 BlockPos p = arm.get(i);
                 boolean mossy = moss.nextFloat() < 0.5F;
-                if (root(world, p, Math.min(cap, radius(thickness, i, arm.size())), 3, true, i == 0) && mossy) {
+                if (root(world, p, Math.min(i == 0 ? cap : FULL, radius(thickness, i, arm.size())), 3, true, i == 0) && mossy) {
                     moss(world, p, 3);
                 }
             }
@@ -192,40 +193,96 @@ final class MangroveRoots {
             // As thick as the prop root it leaves (a whole one: a pixel short of the block), a pixel thinner every block
             // as Dynamic Trees' roots are, so a whole prop root's run is 7 blocks long and a thin one's grows with it.
             int base = Math.min(MangroveSurfaceRoot.PROP_ROOT - 1, MangroveSurfaceRoot.propRadius(world.getBlockState(landing)));
-            // One step aside now and then, and a fork about half the time, from a root at least 3 thick.
-            int aside = rand.nextInt(3) == 0 ? 1 + rand.nextInt(Math.max(1, base - 1)) : -1;
+            // One step aside now and then, and a fork about half the time, from a root at least 3 thick (drawn as
+            // before, so a tree's runs keep their shape).
+            // Drawn the same whatever the run's length, so a run that grows longer with its prop root keeps its path.
+            int aside = rand.nextInt(3) == 0 ? 1 + rand.nextInt(MangroveSurfaceRoot.PROP_ROOT - 2) : -1;
             EnumFacing side = rand.nextBoolean() ? out.rotateY() : out.rotateYCCW();
-            int fork = rand.nextBoolean() ? 1 + rand.nextInt(Math.max(1, base - 3)) : -1;
+            int fork = rand.nextBoolean() ? 1 + rand.nextInt(MangroveSurfaceRoot.PROP_ROOT - 4) : -1;
             EnumFacing forkSide = side.getOpposite();
+            // Laid out first (the run, then its fork), then each piece checked: it may touch only its own parent and
+            // children, never another run, another prop root or a piece of its own run further along, so the roots
+            // are spokes and forks, never ladders or loops. A piece with no clean room ends its run there.
+            List<BlockPos> pos = new ArrayList<BlockPos>();
+            List<Integer> radius = new ArrayList<Integer>();
+            List<Integer> parent = new ArrayList<Integer>();
             BlockPos at = landing;
-            int last = MangroveSurfaceRoot.PROP_ROOT;
-            for (int i = 0; last > 1; i++) {
-                int radius = Math.min(last - 1, base - i);
-                if (radius < 1) {
-                    break;
-                }
+            int forkFrom = -1;
+            for (int i = 0; base - i >= 1; i++) {
                 // The first lies beside the prop root and level with it: the prop root holds it.
                 BlockPos next = step(world, at, i == aside ? side : out, i > 0);
                 if (next == null || !bounds.inBounds(next, true)) {
                     break;
                 }
-                last = lay(world, next, roots, radius, flags);
+                pos.add(next);
+                radius.add(base - i);
+                parent.add(i - 1);
+                if (i == fork && base - i >= 3) {
+                    forkFrom = i;
+                }
                 at = next;
-                if (i == fork && last >= 3) {
-                    // The fork: thinner than the root it leaves, tapering on the same way.
-                    BlockPos f = at;
-                    int fl = last;
-                    for (int k = 0; fl > 1; k++) {
-                        BlockPos n = step(world, f, k == 0 ? forkSide : (k % 3 == 2 ? forkSide : out), true);
-                        if (n == null || !bounds.inBounds(n, true)) {
-                            break;
-                        }
-                        fl = lay(world, n, roots, fl - 1, flags);
-                        f = n;
+            }
+            if (forkFrom >= 0) {
+                // The fork leaves at an angle: two blocks aside, then out and aside by turns, a pixel thinner each block.
+                BlockPos f = pos.get(forkFrom);
+                int fr = radius.get(forkFrom) - 1;
+                int from = forkFrom;
+                for (int k = 0; fr >= 1; k++, fr--) {
+                    BlockPos n = step(world, f, k < 2 || k % 2 == 1 ? forkSide : out, true);
+                    if (n == null || !bounds.inBounds(n, true) || pos.contains(n)) {
+                        break;
                     }
+                    pos.add(n);
+                    radius.add(fr);
+                    parent.add(from);
+                    from = pos.size() - 1;
+                    f = n;
+                }
+            }
+            boolean[] ok = new boolean[pos.size()];
+            for (int n = 0; n < pos.size(); n++) {
+                int up = parent.get(n);
+                ok[n] = (up < 0 || ok[up]) && clean(world, n, pos, parent, ok, landing);
+            }
+            for (int n = 0; n < pos.size(); n++) {
+                if (ok[n]) {
+                    lay(world, pos.get(n), roots, radius.get(n), flags);
                 }
             }
         }
+    }
+
+    /**
+     * Whether piece {@code n} of a run would touch only its parent (the prop root, for the first) and its children:
+     * no other surface root (of another run, or of this one further along) beside it, level or a step up or down, and
+     * no other prop root beside it.
+     */
+    private static boolean clean(World world, int n, List<BlockPos> pos, List<Integer> parent, boolean[] ok, BlockPos landing) {
+        BlockPos p = pos.get(n);
+        for (EnumFacing f : EnumFacing.HORIZONTALS) {
+            for (int dy = -1; dy <= 1; dy++) {
+                BlockPos q = p.offset(f).up(dy);
+                int k = pos.indexOf(q);
+                if (k >= 0) {
+                    // Planned: fine if it is this piece's parent or child; one not checked yet checks itself later.
+                    if (k == parent.get(n) || parent.get(k) == n || k > n) {
+                        continue;
+                    }
+                    if (ok[k]) {
+                        return false;
+                    }
+                    continue;
+                }
+                Block b = world.getBlockState(q).getBlock();
+                if (surfaceRoots != null && b == surfaceRoots) {
+                    return false; // another run's
+                }
+                if (dy == 0 && MangroveSurfaceRoot.isPropRoot(b) && !(parent.get(n) < 0 && q.equals(landing))) {
+                    return false;
+                }
+            }
+        }
+        return true;
     }
 
     /** A surface root here at least {@code radius} thick (one already thicker stays): @return its radius */
@@ -343,8 +400,11 @@ final class MangroveRoots {
         if (progress >= 1.0F) {
             return FULL;
         }
-        float taper = 1.0F - 0.5F * index / Math.max(1, length - 1);
-        return Math.max(1, Math.min(FULL - 1, Math.round((1 + (FULL - 1) * progress) * taper)));
+        // The root by the trunk is whole by five eighths of the way, the tip by the end: each block turns whole on its
+        // own as the tree grows, from the trunk out.
+        float along = index / (float) Math.max(1, length - 1);
+        float t = net.minecraft.util.math.MathHelper.clamp(progress * 1.6F - 0.6F * along, 0.0F, 1.0F);
+        return Math.max(1, Math.round(1 + (FULL - 1) * t));
     }
 
     /** The four arms, each from the trunk outward (vanilla places the arm, then the block next to the trunk). */

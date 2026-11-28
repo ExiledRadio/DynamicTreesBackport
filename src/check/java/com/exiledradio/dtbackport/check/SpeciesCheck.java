@@ -196,10 +196,25 @@ public final class SpeciesCheck {
                     // per run, radii along each) and the step from each prop root to its first surface root
                     for (int run = 0; run < Integer.parseInt(p[2]); run++) {
                         i++;
-                        rootRuns(world, new BlockPos(30000 + i * 40, 100, 30960), Integer.parseInt(p[1]), run, false);
+                        rootRuns(world, new BlockPos(30000 + i * 40, 100, 30960), Integer.parseInt(p[1]), run, false, p.length > 3 ? p[3] : "wildupdatebackport:mud");
                         i++;
-                        rootRuns(world, new BlockPos(30000 + i * 40, 100, 30960), Integer.parseInt(p[1]), run, true);
+                        rootRuns(world, new BlockPos(30000 + i * 40, 100, 30960), Integer.parseInt(p[1]), run, true, p.length > 3 ? p[3] : "wildupdatebackport:mud");
                     }
+                    continue;
+                }
+                if (p[0].equals("rootcurve")) {
+                    // rootcurve <water> <runs>: a seed grown mangrove pulse by pulse: growing and whole prop roots
+                    for (int run = 0; run < Integer.parseInt(p[2]); run++) {
+                        i++;
+                        rootCurve(world, new BlockPos(30000 + i * 40, 100, 31020), Integer.parseInt(p[1]), run);
+                    }
+                    continue;
+                }
+                if (p[0].equals("regrow")) {
+                    // regrow <water> <origin|mid|last>: a growing arm cut there by a player: nothing left past the cut,
+                    // then the arm grows back from the cut one block a pulse, each new block starting at radius 1
+                    i++;
+                    regrow(world, new BlockPos(30000 + i * 40, 100, 31080), Integer.parseInt(p[1]), p[2]);
                     continue;
                 }
                 if (p[0].equals("propagule")) {
@@ -1012,7 +1027,7 @@ public final class SpeciesCheck {
                         whole++;
                     }
                 }
-                if (whole > 0 && planned > 0 && branches < planned * 3 / 4) {
+                if (whole > 0 && planned > 0 && branches < planned / 2) {
                     earlyWhole++;
                 }
             }
@@ -1024,8 +1039,8 @@ public final class SpeciesCheck {
         }
         this.out.println("  young " + name + (this.potionOnce ? " one potion" : "") + (roof > 0 ? " roof " + roof : "") + " planned " + planned + " (pulse:branches b, leaves l, base radius r, whole roots w)" + sb);
         if (name.contains("mangrove")) {
-            check("young " + name + (roof > 0 ? " roof " + roof : "") + " roots stay growing until the tree is mostly grown", earlyWhole == 0,
-                    earlyWhole + " pulses with whole roots under 75% of the plan");
+            check("young " + name + (roof > 0 ? " roof " + roof : "") + " roots stay growing until the tree is half grown", earlyWhole == 0,
+                    earlyWhole + " pulses with whole roots under half the plan");
         }
         check("young " + name + " always has leaves while it grows", bare == 0, bare + " pulses with only branches");
         // Dynamic Trees' own thickening (measured with the whole-log step off): radius 6-7 by pulse 20.
@@ -1113,7 +1128,7 @@ public final class SpeciesCheck {
             }
             TreeHelper.growPulse(world, root);
             pulses++;
-            if (surfaceRoots(world, root, new StringBuilder())[0] == 0) {
+            if (whole && surfaceRoots(world, root, new StringBuilder())[0] == 0) {
                 continue;
             }
             if (pulses % 5 == 0) {
@@ -1125,7 +1140,9 @@ public final class SpeciesCheck {
         }
         String label = "broken mangrove root" + (whole ? " (whole)" : " (growing)");
         if (target == null) {
-            check(label + ": cut-off roots go", false, "no arm to break after " + pulses + " pulses");
+            StringBuilder why = new StringBuilder();
+            cutOff(world, at, why, null);
+            check(label + ": cut-off roots go", false, "no arm to break after " + pulses + " pulses; " + why + "; " + growingRoots(world, at) + " growing; surface " + surfaceRoots(world, root, new StringBuilder())[0]);
             return;
         }
         StringBuilder before = new StringBuilder();
@@ -1536,9 +1553,9 @@ public final class SpeciesCheck {
         check(label + ": roots never take the place of " + stop.getRegistryName(), onStop == 0, detail);
     }
 
-    private void rootRuns(WorldServer world, BlockPos at, int water, int run, boolean seedGrown) {
-        floor(world, at, "wildupdatebackport:mud", water);
-        String label = "mangrove surface root runs (water " + water + ", run " + run + (seedGrown ? ", seed grown" : ", generated") + ")";
+    private void rootRuns(WorldServer world, BlockPos at, int water, int run, boolean seedGrown, String soil) {
+        floor(world, at, soil, water);
+        String label = "mangrove surface root runs (" + soil + ", water " + water + ", run " + run + (seedGrown ? ", seed grown" : ", generated") + ")";
         if (seedGrown) {
             Species species = TreeRegistry.findSpecies(new ResourceLocation("dtbackport", "mangrove"));
             net.minecraft.item.ItemStack seed = species.getSeedStack(1);
@@ -1626,6 +1643,237 @@ public final class SpeciesCheck {
         check(label + ": runs of several blocks", lengths.isEmpty() || avg >= 3.0, detail);
         check(label + ": no jump from the prop root to its surface root", worstJump <= 1, detail);
         check(label + ": every surface root held and from a prop root", st[2] == 0 && st[3] == 0, detail);
+        // The root graph: surface roots joined sideways (level or a step), as Dynamic Trees draws them.
+        int crowded = 0;
+        int forks = 0;
+        int loops = 0;
+        java.util.Set<BlockPos> done = new java.util.HashSet<BlockPos>();
+        for (BlockPos q : all) {
+            int degree = 0;
+            for (net.minecraft.util.EnumFacing f : net.minecraft.util.EnumFacing.HORIZONTALS) {
+                for (int dy = -1; dy <= 1; dy++) {
+                    if (all.contains(q.offset(f).up(dy))) {
+                        degree++;
+                    }
+                }
+            }
+            if (degree == 3) {
+                forks++;
+            } else if (degree > 3) {
+                crowded++;
+            }
+            if (done.contains(q)) {
+                continue;
+            }
+            int nodes = 0;
+            int ends = 0;
+            java.util.ArrayDeque<BlockPos> queue = new java.util.ArrayDeque<BlockPos>();
+            queue.add(q);
+            done.add(q);
+            while (!queue.isEmpty()) {
+                BlockPos c = queue.poll();
+                nodes++;
+                for (net.minecraft.util.EnumFacing f : net.minecraft.util.EnumFacing.HORIZONTALS) {
+                    for (int dy = -1; dy <= 1; dy++) {
+                        BlockPos n = c.offset(f).up(dy);
+                        if (all.contains(n)) {
+                            ends++;
+                            if (done.add(n)) {
+                                queue.add(n);
+                            }
+                        }
+                    }
+                }
+            }
+            if (ends / 2 >= nodes) {
+                loops++;
+            }
+        }
+        String shape = "pieces with 3 neighbors (forks) " + forks + " in " + lengths.size() + " runs, with more " + crowded + ", runs with a loop " + loops;
+        this.out.println("  shape " + label + ": " + shape);
+        check(label + ": spokes and forks, no ladders or loops", crowded == 0 && loops == 0 && forks <= lengths.size(), shape);
+    }
+
+    private void rootCurve(WorldServer world, BlockPos at, int water, int run) {
+        floor(world, at, "wildupdatebackport:mud", water);
+        Species species = TreeRegistry.findSpecies(new ResourceLocation("dtbackport", "mangrove"));
+        net.minecraft.item.ItemStack seed = species.getSeedStack(1);
+        ((com.ferreusveritas.dynamictrees.items.Seed) seed.getItem()).doPlanting(world, at, null, seed);
+        IBlockState sap = world.getBlockState(at);
+        if (sap.getBlock() instanceof IGrowable) {
+            ((IGrowable) sap.getBlock()).grow(world, new Random(11 + run), at, sap);
+        }
+        Block whole = block("wildupdatebackport:mangrove_roots");
+        Block growing = block("dtbackport:mangroveroot");
+        StringBuilder curve = new StringBuilder();
+        int last = 0;
+        int biggest = 0;
+        int biggestAt = 0;
+        int finalWhole = 0;
+        int firstWhole = -1;
+        int allWhole = -1;
+        for (int pulse = 1; pulse <= 400; pulse++) {
+            if (pulse % 40 == 1) {
+                new com.ferreusveritas.dynamictrees.systems.substances.SubstanceFertilize().setAmount(15).apply(world, at.down(), at);
+            }
+            TreeHelper.growPulse(world, at.down());
+            int w = 0;
+            int g = 0;
+            for (BlockPos q : BlockPos.getAllInBox(at.add(-12, -2, -12), at.add(12, 14, 12))) {
+                Block b = world.getBlockState(q).getBlock();
+                if (b == whole) {
+                    w++;
+                } else if (b == growing) {
+                    g++;
+                }
+            }
+            if (w - last > biggest) {
+                biggest = w - last;
+                biggestAt = pulse;
+            }
+            if (w > 0 && firstWhole < 0) {
+                firstWhole = pulse;
+            }
+            if (w > 0 && g == 0 && allWhole < 0) {
+                allWhole = pulse;
+            }
+            last = w;
+            finalWhole = w;
+            if (pulse % 10 == 0) {
+                curve.append(' ').append(pulse).append(':').append(g).append('g').append(w).append('w');
+            }
+        }
+        String label = "mangrove prop roots turn whole gradually (water " + water + ", run " + run + ")";
+        String detail = "first whole at pulse " + firstWhole + ", all whole at " + allWhole + ", most in one pulse " + biggest + " (pulse "
+                + biggestAt + ") of " + finalWhole + "; growing g / whole w by pulse:" + curve;
+        this.out.println("  curve " + label + ": " + detail);
+        check(label, finalWhole > 0 && biggest * 3 <= finalWhole, detail);
+    }
+
+    private static int rootRadius(IBlockState s) {
+        for (net.minecraft.block.properties.IProperty<?> pp : s.getPropertyKeys()) {
+            if (pp.getName().equals("radius")) {
+                return (Integer) s.getValue(pp);
+            }
+        }
+        return 8;
+    }
+
+    @SuppressWarnings("unchecked")
+    private void regrow(WorldServer world, BlockPos at, int water, String where) {
+        floor(world, at, "wildupdatebackport:mud", water);
+        String label = "mangrove arm cut at its " + where + " root (water " + water + ")";
+        java.util.Map<Long, List<List<BlockPos>>> cache;
+        try {
+            java.lang.reflect.Field f = Class.forName("com.exiledradio.dtbackport.MangroveRoots").getDeclaredField("GROWING");
+            f.setAccessible(true);
+            cache = (java.util.Map<Long, List<List<BlockPos>>>) f.get(null);
+        } catch (ReflectiveOperationException e) {
+            check(label, false, e);
+            return;
+        }
+        synchronized (cache) {
+            cache.clear();
+        }
+        Species species = TreeRegistry.findSpecies(new ResourceLocation("dtbackport", "mangrove"));
+        net.minecraft.item.ItemStack seed = species.getSeedStack(1);
+        ((com.ferreusveritas.dynamictrees.items.Seed) seed.getItem()).doPlanting(world, at, null, seed);
+        IBlockState sap = world.getBlockState(at);
+        if (sap.getBlock() instanceof IGrowable) {
+            ((IGrowable) sap.getBlock()).grow(world, new Random(13), at, sap);
+        }
+        BlockPos root = at.down();
+        Block growing = block("dtbackport:mangroveroot");
+        // Grown until an arm has 4 growing roots from the trunk.
+        List<BlockPos> arm = null;
+        int grown = 0;
+        for (int pulse = 0; pulse < 400 && arm == null; pulse++) {
+            if (pulse % 40 == 0) {
+                new com.ferreusveritas.dynamictrees.systems.substances.SubstanceFertilize().setAmount(15).apply(world, root, at);
+            }
+            TreeHelper.growPulse(world, root);
+            synchronized (cache) {
+                for (List<List<BlockPos>> arms : cache.values()) {
+                    for (List<BlockPos> a : arms) {
+                        int n = 0;
+                        while (n < a.size() && world.getBlockState(a.get(n)).getBlock() == growing) {
+                            n++;
+                        }
+                        if (n >= 4) {
+                            arm = new java.util.ArrayList<BlockPos>(a);
+                            grown = n;
+                            break;
+                        }
+                    }
+                }
+            }
+        }
+        if (arm == null) {
+            check(label + ": an arm to cut", false, "none with 4 growing roots");
+            return;
+        }
+        int cut = where.equals("origin") ? 0 : where.equals("mid") ? grown / 2 : grown - 1;
+        BlockPos target = arm.get(cut);
+        IBlockState state = world.getBlockState(target);
+        net.minecraftforge.common.util.FakePlayer player = net.minecraftforge.common.util.FakePlayerFactory.getMinecraft(world);
+        net.minecraftforge.common.MinecraftForge.EVENT_BUS.post(new net.minecraftforge.event.world.BlockEvent.BreakEvent(world, target, state, player));
+        world.setBlockToAir(target);
+        com.exiledradio.dtbackport.MangroveRootSupport.process(world);
+        StringBuilder after = new StringBuilder();
+        int[] lost = cutOff(world, at, after, null);
+        int left = 0;
+        for (int k = cut; k < arm.size(); k++) {
+            if (world.getBlockState(arm.get(k)).getBlock() == growing) {
+                left++;
+            }
+        }
+        check(label + ": nothing left past the cut", lost[0] == 0 && lost[1] == 0 && left == 0,
+                "cut arm step " + cut + " of " + grown + " grown; growing roots left on the arm past the cut " + left + "; " + after);
+        // Grown on: each block of the arm from the cut comes back at radius 1, one a pulse, from the trunk out.
+        java.util.Map<BlockPos, Integer> firstRadius = new java.util.LinkedHashMap<BlockPos, Integer>();
+        int outOfOrder = 0;
+        int thick = 0;
+        int wholeBack = 0;
+        int perPulse = 0;
+        Block whole = block("wildupdatebackport:mangrove_roots");
+        java.util.Set<BlockPos> stayed = new java.util.HashSet<BlockPos>();
+        for (int k = cut; k < arm.size(); k++) {
+            Block b = world.getBlockState(arm.get(k)).getBlock();
+            if (b == growing || b == whole) {
+                stayed.add(arm.get(k)); // whole roots past the cut stay
+            }
+        }
+        for (int pulse = 0; pulse < 60; pulse++) {
+            TreeHelper.growPulse(world, root);
+            int fresh = 0;
+            for (int k = cut; k < arm.size(); k++) {
+                BlockPos q = arm.get(k);
+                IBlockState s = world.getBlockState(q);
+                if ((s.getBlock() == growing || s.getBlock() == whole) && !firstRadius.containsKey(q) && !stayed.contains(q)) {
+                    firstRadius.put(q, s.getBlock() == whole ? 8 : rootRadius(s));
+                    fresh++;
+                    if (s.getBlock() == whole) {
+                        wholeBack++;
+                    } else if (rootRadius(s) > 1) {
+                        thick++;
+                    }
+                    String before = String.valueOf(world.getBlockState(arm.get(k - 1 < 0 ? 0 : k - 1)).getBlock().getRegistryName());
+                    // Muddy roots in the mud before it are not grown back: they stay.
+                    if (k > cut && !firstRadius.containsKey(arm.get(k - 1)) && !stayed.contains(arm.get(k - 1)) && !before.contains("mud")) {
+                        outOfOrder++;
+                    }
+                }
+            }
+            perPulse = Math.max(perPulse, fresh);
+        }
+        StringBuilder seq = new StringBuilder();
+        for (java.util.Map.Entry<BlockPos, Integer> e : firstRadius.entrySet()) {
+            seq.append(' ').append(e.getValue());
+        }
+        String detail = "regrown " + firstRadius.size() + " blocks, radius each came back at:" + seq + "; most in one pulse " + perPulse
+                + ", ahead of the block before " + outOfOrder;
+        check(label + ": grows back from the cut", firstRadius.containsKey(target), detail);
+        check(label + ": each block comes back thin, one a pulse", thick == 0 && wholeBack == 0 && perPulse <= 1 && outOfOrder == 0, detail);
     }
 
     private void propagule(WorldServer world, BlockPos at) {
