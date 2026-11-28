@@ -158,6 +158,8 @@ public final class Trees {
                         new SpeciesDef("tallmangrove", r -> Shapes.mangrove(r, true), 0)),
                 list("mangrove_propagule"), Collections.<String>emptyList());
         mangrove.throughWater = true;
+        // A mangrove's prop roots reach 3-5 from its trunk and its surface roots run up to 7 past them: trunks 8 apart keep one tree's roots out of its neighbor's.
+        mangrove.minSpacing = 8;
         DEFS.add(mangrove);
 
         // Vanilla's azalea tree is oak logs with azalea leaves, one in four flowering.

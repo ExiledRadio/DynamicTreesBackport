@@ -21,12 +21,12 @@
 		}
 	},
 	{
-		"__comment": "Wild Update Backport's mangrove swamp: 85% tall (vanilla's mangrove_vegetation), closer than a grove as a swamp's canopy is, density 0.3-0.8, so trees 4-12 blocks apart; in water up to two deep",
+		"__comment": "Wild Update Backport's mangrove swamp: 85% tall (vanilla's mangrove_vegetation), spaced about as Dynamic Trees' dark oak forests: density 0.15-0.4, so trees about 8-14 blocks apart, no mangrove within 8 of another trunk, room for each tree's prop and surface roots; in water up to two deep",
 		"select": { "name": "wildupdatebackport:mangrove_swamp" },
 		"apply": {
 			"cancelvanilla": true,
 			"species": { "random": { "dtbackport:tallmangrove": 85, "dtbackport:mangrove": 15 } },
-			"density": [0.5, 0.3],
+			"density": [0.25, 0.15],
 			"chance": 1.0
 		}
 	},
