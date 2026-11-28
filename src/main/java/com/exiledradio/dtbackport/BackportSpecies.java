@@ -941,7 +941,9 @@ final class BackportSpecies extends Species {
         }
         if (family.equals("azalea")) {
             // Planned vanilla leaves already carry their flowering share (Plan#flowering).
-            if (plan.foliage.isEmpty() || !(getLeavesProperties().getCellKit() instanceof VanillaFoliageKit)) {
+            // A growing azalea flowers once grown: Dynamic Trees grows new leaves like the leaf beside them, so a flowering
+            // leaf by a growing tip spreads flowering, and the tree stops growing through them.
+            if ((worldgen || grown >= 1.0F) && (plan.foliage.isEmpty() || !(getLeavesProperties().getCellKit() instanceof VanillaFoliageKit))) {
                 flower(world, rootPos, random, worldgen ? 1.0F : 0.02F);
             }
             if (worldgen) {
@@ -1143,8 +1145,9 @@ final class BackportSpecies extends Species {
     private static final int MAX_EXTRA = 7;
 
     /**
-     * One azalea leaf in four flowers ({@code azalea_tree}'s leaves are azalea 3 : flowering 1): all of a generated
-     * tree's leaves get that draw; a growing tree tries one leaf now and then.
+     * One azalea leaf in four flowers ({@code azalea_tree}'s leaves are azalea 3 : flowering 1), generated or grown from
+     * a sapling. Which leaves is decided by each leaf's place and the world seed, not drawn again on every growth pulse:
+     * a leaf grown since the last pulse gets its one-in-four, and asking again never flowers more of them.
      */
     private void flower(World world, BlockPos rootPos, Random random, float share) {
         List<Trees.LeavesDef> leaves = this.backportFamily.def.leaves;
@@ -1154,28 +1157,27 @@ final class BackportSpecies extends Species {
         ILeavesProperties plain = leaves.get(0).properties;
         ILeavesProperties flowering = leaves.get(1).properties;
         BlockPos.MutableBlockPos at = new BlockPos.MutableBlockPos();
-        if (share < 1.0F) {
-            if (random.nextFloat() < share) {
-                at.setPos(rootPos.getX() + random.nextInt(11) - 5, rootPos.getY() + 1 + random.nextInt(10),
-                        rootPos.getZ() + random.nextInt(11) - 5);
-                flowerAt(world, at, plain, flowering, random);
-            }
-            return;
-        }
+        long seed = world.getSeed() ^ 0x5DEECE66DL;
         for (int dx = -5; dx <= 5; dx++) {
             for (int dz = -5; dz <= 5; dz++) {
                 for (int dy = 1; dy <= 10; dy++) {
                     at.setPos(rootPos.getX() + dx, rootPos.getY() + dy, rootPos.getZ() + dz);
-                    flowerAt(world, at, plain, flowering, random);
+                    long h = ((long) at.getX() * 3129871L ^ (long) at.getZ() * 116129781L ^ (long) at.getY() * 0x9E3779B97F4A7C15L) ^ seed;
+                    h ^= h >>> 29;
+                    h *= 0xBF58476D1CE4E5B9L;
+                    h ^= h >>> 32;
+                    if ((h & 3L) == 0L) {
+                        flowerAt(world, at, plain, flowering);
+                    }
                 }
             }
         }
     }
 
-    private static void flowerAt(World world, BlockPos at, ILeavesProperties plain, ILeavesProperties flowering, Random random) {
+    private static void flowerAt(World world, BlockPos at, ILeavesProperties plain, ILeavesProperties flowering) {
         IBlockState state = world.getBlockState(at);
         if (state.getBlock() instanceof BlockDynamicLeaves
-                && ((BlockDynamicLeaves) state.getBlock()).getProperties(state) == plain && random.nextInt(4) == 0) {
+                && ((BlockDynamicLeaves) state.getBlock()).getProperties(state) == plain) {
             world.setBlockState(at, flowering.getDynamicLeavesState(state.getValue(BlockDynamicLeaves.HYDRO)), 2);
         }
     }

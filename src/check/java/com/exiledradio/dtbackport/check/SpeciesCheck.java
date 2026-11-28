@@ -666,7 +666,7 @@ public final class SpeciesCheck {
 
     private static String crownLine(int[] c) {
         return c[0] + " wood, " + c[1] + " leaves, upper wood " + c[2] + " (" + c[3] + " with no leaf within 2), leaves fill " + c[4]
-                + "% of their " + c[5] + "x" + c[6] + "x" + c[7] + " box, trunk bends " + c[8];
+                + "% of their " + c[5] + "x" + c[6] + "x" + c[7] + " box, trunk bends " + c[8] + (c.length > 9 ? ", flowering " + c[9] : "");
     }
 
     /** Ages every leaf around a tree, as its random ticks would, some passes. */
@@ -754,7 +754,15 @@ public final class SpeciesCheck {
             prev.f = go;
             at = at.offset(go);
         }
-        return new int[] {wood.size(), leaves.size(), upper, bare, fill, bx, by, bz, turns};
+        int flowering = 0;
+        for (BlockPos q : leaves) {
+            IBlockState ls = world.getBlockState(q);
+            if (ls.getBlock() instanceof com.ferreusveritas.dynamictrees.blocks.BlockDynamicLeaves && ((com.ferreusveritas.dynamictrees.blocks.BlockDynamicLeaves) ls.getBlock()).getProperties(ls)
+                    .getPrimitiveLeaves().getBlock().getRegistryName().getPath().startsWith("flowering")) {
+                flowering++;
+            }
+        }
+        return new int[] {wood.size(), leaves.size(), upper, bare, fill, bx, by, bz, turns, flowering};
     }
 
     private static final class EnumFacingHolder {
