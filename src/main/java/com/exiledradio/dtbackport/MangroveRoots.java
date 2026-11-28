@@ -337,9 +337,44 @@ final class MangroveRoots {
                 continue;
             }
             arm.add(0, start);
-            out.add(arm);
+            out.add(joinThroughFaces(world, arm));
         }
         return out;
+    }
+
+    /**
+     * A growing arm joined through faces: where vanilla's arm steps aside and down at once (the block below was ground),
+     * whole blocks still touch across the edge, but a growing root, drawn only toward its faces, would hang apart. The
+     * block over the lower root (beside the upper one) joins them, placed just before it.
+     */
+    private static List<BlockPos> joinThroughFaces(World world, List<BlockPos> arm) {
+        List<BlockPos> out = new ArrayList<BlockPos>(arm.size() + 4);
+        java.util.Set<BlockPos> placed = new java.util.HashSet<BlockPos>();
+        for (BlockPos p : arm) {
+            if (!out.isEmpty() && !touches(placed, p)) {
+                BlockPos over = p.up();
+                for (EnumFacing f : EnumFacing.HORIZONTALS) {
+                    if (placed.contains(over.offset(f)) && !placed.contains(over) && canPlace(world, over)) {
+                        out.add(over);
+                        placed.add(over);
+                        break;
+                    }
+                }
+            }
+            if (placed.add(p)) {
+                out.add(p);
+            }
+        }
+        return out;
+    }
+
+    private static boolean touches(java.util.Set<BlockPos> placed, BlockPos p) {
+        for (EnumFacing f : EnumFacing.VALUES) {
+            if (placed.contains(p.offset(f))) {
+                return true;
+            }
+        }
+        return false;
     }
 
     private static boolean simulate(World world, Random random, BlockPos pos, EnumFacing dir, BlockPos trunk, List<BlockPos> arm, int depth) {
