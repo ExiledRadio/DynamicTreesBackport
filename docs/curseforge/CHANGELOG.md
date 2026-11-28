@@ -20,6 +20,8 @@
 *   Fixed: dark patches on pale oak surface roots with smooth lighting, where a root rises beside the trunk.
 *   **Mangroves**: the trunk tapers from the whole log over the roots to the top, instead of a whole log then a thin pole, and branches stop at the crown instead of climbing far above it to a lone clump of leaves.
 *   Faster world generation: leaf litter under Dynamic Trees' trees checks the biome before walking each column, and tree decorations never generate a neighboring chunk.
+*   Fixed: static azalea trees on sand, terracotta and snow, such as a pale garden's shore over a lush cave. The dynamic azalea grows on every ground vanilla's does.
+*   Fixed: static mangroves on clay. Dynamic Trees now takes clay as mangrove soil, as the propagule does.
 
 # 1.0.1
 

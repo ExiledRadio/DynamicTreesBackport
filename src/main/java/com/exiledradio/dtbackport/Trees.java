@@ -90,6 +90,11 @@ public final class Trees {
         final List<String> saplings;
         /** Extra soils besides dirt and grass ({@code modid:path}). */
         final List<String> soils;
+        /**
+         * Dynamic Trees soil types this tree also generates on, where its sapling is not planted: the azalea tree on
+         * vanilla's {@code #azalea_grows_on} (sand, terracotta, snow blocks).
+         */
+        String[] worldgenSoils = new String[0];
         boolean thick;
         boolean twoByTwo;
         boolean throughWater;
@@ -161,6 +166,8 @@ public final class Trees {
                 list(new SpeciesDef("azalea", Shapes::azalea, 0)),
                 list("azalea", "flowering_azalea"), Collections.<String>emptyList());
         azalea.logOwner = new String[] {"minecraft", "log"};
+        // 1.18's #azalea_grows_on: #dirt, #sand, #terracotta, snow_block, powder_snow (RootSystemFeature).
+        azalea.worldgenSoils = new String[] {"sandlike", "hardclaylike", Trees.AZALEA_SNOW};
         DEFS.add(azalea);
 
         Def paleOak = new Def("paleoak", TT, "pale_oak_log",
@@ -222,6 +229,8 @@ public final class Trees {
     /** The trees of the installed backports, made once their blocks are registered. */
     /** A soil only mangroves take: clay ({@code MangrovePropaguleBlock.mayPlaceOn}). */
     static final String MANGROVE_SOIL = "dtbmangroveclay";
+    /** Snow blocks and powder snow, which only the azalea tree generates on ({@code #azalea_grows_on}). */
+    static final String AZALEA_SNOW = "dtbazaleasnow";
 
     /**
      * Vanilla's {@code #dirt} tag holds mud, muddy mangrove roots, moss, rooted dirt and pale moss, so every sapling (and every Dynamic Trees
@@ -235,7 +244,18 @@ public final class Trees {
                 DirtHelper.registerSoil(b, "dirtlike");
             }
         }
+        // Dynamic Trees knows only its own soil types: a new one is made before a block is registered as it.
+        for (String type : new String[] {MANGROVE_SOIL, AZALEA_SNOW}) {
+            if (DirtHelper.getSoilFlags(type) == 0) {
+                DirtHelper.createNewAdjective(type);
+            }
+        }
         DirtHelper.registerSoil(Blocks.CLAY, MANGROVE_SOIL);
+        DirtHelper.registerSoil(Blocks.SNOW, AZALEA_SNOW);
+        Block powderSnow = block(CC, "powder_snow");
+        if (powderSnow != null) {
+            DirtHelper.registerSoil(powderSnow, AZALEA_SNOW);
+        }
     }
 
     @SubscribeEvent(priority = EventPriority.LOWEST)
