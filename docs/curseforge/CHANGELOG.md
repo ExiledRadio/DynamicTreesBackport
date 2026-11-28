@@ -1,16 +1,14 @@
-# 1.0.3
+# 1.1.0
 
 *   **See-through mangrove roots**: growing prop roots have gaps between their strands, as vanilla's mangrove roots do.
 *   **Mangrove surface roots**: where a prop root reaches the ground, a Dynamic Trees root runs 2 to 4 blocks along it, away from the tree. It is thin at the tip, thicker by the tree, and grows with the trunk. In water the roots keep the water (with Fluidlogged API); without it they grow only on dry ground. They stay when the tree is felled, as the dark oak's do; roots on prop roots that are still growing go with them.
-
-# 1.0.2
 
 *   **Trees grow like Dynamic Trees' own** inside their vanilla outlines: many small twigs off the limbs, limbs that taper so only the trunk base grows thick, and leaves around the twig ends, leaving the middle of the canopy open.
 *   **Poplars grow like Dynamic Trees' oaks**: a short trunk with limbs that curve out and up, forking, and round crowns.
 *   Fixed: a planted poplar seed or placed sapling could show one color, then change to another.
 *   **Saplings follow Dynamic Trees' replaceVanillaSapling option**, as vanilla's do: with it off (Dynamic Trees' default) a backport's sapling grows its static tree, and the seeds grow the dynamic ones; with it on, saplings become dynamic saplings when placed.
 *   **Mangroves in water**: a mangrove seed planted under water grows a propagule there, and mangrove trunks keep the water they grow through (with Fluidlogged API).
-*   **The creaking heart in dynamic pale oaks** (with Tricky Trials Backport 1.0.4): a pale garden's heart tree is a dynamic pale oak with the heart in its trunk. It wakes at night, spawns its creaking and draws the creaking's trail back to the tree. Felling the tree drops the heart with the wood, and its creaking crumbles.
+*   **The creaking heart in dynamic pale oaks** (with Tricky Trials Backport 1.1.0): a pale garden's heart tree is a dynamic pale oak with the heart in its trunk. It wakes at night, spawns its creaking and draws the creaking's trail back to the tree. Felling the tree drops the heart with the wood, and its creaking crumbles.
 *   **Pale gardens grown by Dynamic Trees**, spaced as its dark oak forests, with about as many creaking hearts per area as vanilla's. Generated trees grow through leaves, pale moss, hanging moss and other plants, and a tree with no room for its trunk is left out, so no tree ends as a cut-off stump.
 *   **Mangrove roots grow like limbs**: a block further and a little thicker every growth, instead of whole stretches at once.
 *   Fixed: Dynamic Trees' cactus looked wrong with Backport Core's modern textures. It now shows the 1.14 cactus, and 1.12's when the modern textures are off.
