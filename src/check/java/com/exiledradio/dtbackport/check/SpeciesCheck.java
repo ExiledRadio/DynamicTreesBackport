@@ -142,7 +142,8 @@ public final class SpeciesCheck {
                 if (p[0].equals("fellroots")) {
                     // fellroots: a mangrove grown until its prop roots are growing (not whole), felled at the base
                     i++;
-                    fellRoots(world, new BlockPos(30000 + i * 40, 100, 30480));
+                    // fellroots surface: grown on until its prop roots have surface roots, still growing roots
+                    fellRoots(world, new BlockPos(30000 + i * 40, 100, 30480), p.length > 1 && p[1].equals("surface"));
                     continue;
                 }
                 if (p[0].equals("propagule")) {
@@ -241,6 +242,7 @@ public final class SpeciesCheck {
     private void saplingGrows(WorldServer world, String name, String sapling, String soil, int water, BlockPos at, int run) {
         Species species = TreeRegistry.findSpecies(new ResourceLocation("dtbackport", name));
         floor(world, at, soil, water);
+        this.water = water;
         Block block = block(sapling);
         boolean twoByTwo = name.equals("paleoak");
         for (BlockPos p : twoByTwo ? new BlockPos[] {at, at.east(), at.south(), at.south().east()} : new BlockPos[] {at}) {
@@ -783,7 +785,7 @@ public final class SpeciesCheck {
         return n;
     }
 
-    private void fellRoots(WorldServer world, BlockPos at) {
+    private void fellRoots(WorldServer world, BlockPos at, boolean surface) {
         floor(world, at, "wildupdatebackport:mud", 0);
         Species species = TreeRegistry.findSpecies(new ResourceLocation("dtbackport", "mangrove"));
         net.minecraft.item.ItemStack seed = species.getSeedStack(1);
@@ -798,6 +800,19 @@ public final class SpeciesCheck {
             }
             TreeHelper.growPulse(world, root);
             pulses++;
+        }
+        if (surface) {
+            while (pulses < 3000 && growingRoots(world, at) > 0 && surfaceRoots(world, at.down(), new StringBuilder())[0] == 0) {
+                if (pulses % 40 == 0) {
+                    new com.ferreusveritas.dynamictrees.systems.substances.SubstanceFertilize().setAmount(15).apply(world, root, at);
+                }
+                TreeHelper.growPulse(world, root);
+                pulses++;
+            }
+            StringBuilder grown = new StringBuilder();
+            int n = surfaceRoots(world, at.down(), grown)[0];
+            check("growing mangrove has surface roots while its prop roots still grow", n > 0 && growingRoots(world, at) > 0,
+                    grown + ", growing roots " + growingRoots(world, at) + " after " + pulses + " pulses");
         }
         int before = growingRoots(world, at);
         check("mangrove grows prop roots before they are whole", before >= 4, before + " after " + pulses + " pulses");
@@ -816,6 +831,9 @@ public final class SpeciesCheck {
                 dropped += st.getCount();
             }
         }
+        StringBuilder sd = new StringBuilder();
+        int[] sr = surfaceRoots(world, at.down(), sd);
+        check("felled mangrove leaves no stray surface roots", sr[2] == 0 && sr[3] == 0, sd);
         check("felled mangrove's growing roots go with it", after == 0 && dropped > 0,
                 "growing roots " + before + " -> " + after + ", mangrove_roots dropped " + dropped);
     }
@@ -1133,13 +1151,121 @@ public final class SpeciesCheck {
 
     private void generated(WorldServer world, String name, String soil, int water, BlockPos at, int run) {
         floor(world, at, soil, water);
+        this.water = water;
         String id = name.contains(":") ? name : "dtbackport:" + name;
         boolean grown = DynamicTrees.grow(world, at, new Random(run * 17 + name.hashCode()), id);
         check(name + " generates through Core's DynamicTrees.grow (run " + run + ")", grown, "");
         if (grown) {
             Species species = TreeRegistry.findSpecies(new ResourceLocation(id));
             report(world, name + " generated", species, at.down(), "");
+            if (name.contains("mangrove")) {
+                fellSurface(world, name + " generated", at);
+            }
         }
+    }
+
+    /** The water depth of the tree being reported (0: dry ground). */
+    private int water;
+
+    /**
+     * The mangrove's surface roots (dtbackport:mangrovesurfaceroot) around a tree: count, radii, in water, and whether
+     * each would stay by Dynamic Trees' rule (a thicker root, or a prop root, beside it) and each run starts at a prop
+     * root. {count, wet, unheld, runs not from a prop root}
+     */
+    private int[] surfaceRoots(WorldServer world, BlockPos root, StringBuilder detail) {
+        Block surface = block("dtbackport:mangrovesurfaceroot");
+        java.util.Set<BlockPos> all = new java.util.HashSet<BlockPos>();
+        java.util.Map<Integer, Integer> radii = new java.util.TreeMap<Integer, Integer>();
+        int wet = 0;
+        for (BlockPos p : BlockPos.getAllInBox(root.add(-16, -6, -16), root.add(16, 8, 16))) {
+            IBlockState s = world.getBlockState(p);
+            if (surface != null && s.getBlock() == surface) {
+                all.add(p.toImmutable());
+                radii.merge(((com.ferreusveritas.dynamictrees.blocks.BlockSurfaceRoot) surface).getRadius(s), 1, Integer::sum);
+                if (com.exiledradio.backportcore.waterlog.Waterlogging.hasWater(world, p)) {
+                    wet++;
+                }
+            }
+        }
+        int unheld = 0;
+        for (BlockPos p : all) {
+            int r = ((com.ferreusveritas.dynamictrees.blocks.BlockSurfaceRoot) surface).getRadius(world.getBlockState(p));
+            boolean held = false;
+            for (net.minecraft.util.EnumFacing f : net.minecraft.util.EnumFacing.HORIZONTALS) {
+                for (int dy = -1; dy <= 1 && !held; dy++) {
+                    BlockPos n = p.offset(f).up(dy);
+                    IBlockState ns = world.getBlockState(n);
+                    if (ns.getBlock() == surface) {
+                        held = ((com.ferreusveritas.dynamictrees.blocks.BlockSurfaceRoot) surface).getRadius(ns) > r;
+                    } else if (dy == 0 && isPropRoot(ns.getBlock())) {
+                        held = true;
+                    }
+                }
+            }
+            if (!held) {
+                unheld++;
+            }
+        }
+        // Runs: surface roots joined to each other (sideways, a step up or down); each must touch a prop root.
+        int stray = 0;
+        int runs = 0;
+        java.util.Set<BlockPos> seen = new java.util.HashSet<BlockPos>();
+        for (BlockPos start : all) {
+            if (!seen.add(start)) {
+                continue;
+            }
+            runs++;
+            boolean anchored = false;
+            java.util.ArrayDeque<BlockPos> queue = new java.util.ArrayDeque<BlockPos>();
+            queue.add(start);
+            while (!queue.isEmpty()) {
+                BlockPos p = queue.poll();
+                for (net.minecraft.util.EnumFacing f : net.minecraft.util.EnumFacing.HORIZONTALS) {
+                    anchored |= isPropRoot(world.getBlockState(p.offset(f)).getBlock());
+                    for (int dy = -1; dy <= 1; dy++) {
+                        BlockPos n = p.offset(f).up(dy);
+                        if (all.contains(n) && seen.add(n)) {
+                            queue.add(n);
+                        }
+                    }
+                }
+            }
+            if (!anchored) {
+                stray++;
+            }
+        }
+        detail.append("surface roots ").append(all.size()).append(" in ").append(runs).append(" runs, radii ").append(radii)
+                .append(", in water ").append(wet).append(", unheld ").append(unheld).append(", runs not from a prop root ").append(stray);
+        return new int[] {all.size(), wet, unheld, stray};
+    }
+
+    private static boolean isPropRoot(Block b) {
+        String id = b.getRegistryName() == null ? "" : b.getRegistryName().toString();
+        return id.equals("dtbackport:mangroveroot") || id.equals("wildupdatebackport:mangrove_roots");
+    }
+
+    /** A generated mangrove felled at the base: its surface roots stay (its prop roots are whole), as the dark oak's do. */
+    private void fellSurface(WorldServer world, String label, BlockPos at) {
+        StringBuilder before = new StringBuilder();
+        int[] b = surfaceRoots(world, at.down(), before);
+        IBlockState base = world.getBlockState(at);
+        if (!(base.getBlock() instanceof com.ferreusveritas.dynamictrees.blocks.BlockBranch)) {
+            check(label + " felled: surface roots stay", false, "no trunk at " + at + ": " + base);
+            return;
+        }
+        ((com.ferreusveritas.dynamictrees.blocks.BlockBranch) base.getBlock()).destroyBranchFromNode(world, at, net.minecraft.util.EnumFacing.DOWN, false);
+        world.setBlockToAir(at);
+        // Every surface root asked whether it stays, as a neighbor change would.
+        Block surface = block("dtbackport:mangrovesurfaceroot");
+        for (BlockPos p : BlockPos.getAllInBox(at.add(-16, -7, -16), at.add(16, 7, 16))) {
+            IBlockState s = world.getBlockState(p);
+            if (s.getBlock() == surface) {
+                s.neighborChanged(world, p.toImmutable(), Blocks.AIR, p.toImmutable());
+            }
+        }
+        StringBuilder after = new StringBuilder();
+        int[] a = surfaceRoots(world, at.down(), after);
+        check(label + " felled: surface roots stay", a[0] == b[0] && a[2] == 0, before + " -> " + after);
     }
 
     private void report(WorldServer world, String label, Species species, BlockPos root, String extra) {
@@ -1234,6 +1360,8 @@ public final class SpeciesCheck {
                 c = 'W';
             } else if (path.contains("moss_carpet")) {
                 c = 'C';
+            } else if (path.equals("mangrovesurfaceroot")) {
+                c = 'U';
             }
             if (c != 0) {
                 this.dump.println(c + " " + (p.getX() - root.getX()) + " " + (p.getY() - root.getY()) + " " + (p.getZ() - root.getZ()));
@@ -1256,6 +1384,18 @@ public final class SpeciesCheck {
         }
         if (label.startsWith("mangrove") || label.startsWith("tallmangrove")) {
             check(label + " has prop roots", roots + muddy >= 4, roots + "+" + muddy);
+            StringBuilder sd = new StringBuilder();
+            int[] sr = surfaceRoots(world, root, sd);
+            boolean flapi = com.exiledradio.backportcore.waterlog.Waterlogging.isAvailable();
+            sd.append(", water ").append(this.water).append(flapi ? ", Fluidlogged API" : ", no Fluidlogged API");
+            this.out.println("  surface " + label + ": " + sd);
+            if (this.water == 0) {
+                check(label + " has surface roots where its prop roots land", sr[0] >= 2 && sr[2] == 0 && sr[3] == 0, sd);
+            } else if (flapi) {
+                check(label + " in water: surface roots keep the water", sr[0] >= 2 && sr[1] == sr[0] && sr[2] == 0 && sr[3] == 0, sd);
+            } else {
+                check(label + " in water: no surface roots without Fluidlogged API", sr[0] == 0, sd);
+            }
         }
         this.dump.flush();
     }

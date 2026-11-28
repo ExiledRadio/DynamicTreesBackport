@@ -14,7 +14,10 @@ final class BackportFamily extends TreeFamily {
     private static Trees.Def building;
 
     final Trees.Def def;
-    /** The dark oak's surface roots, for a tree grown as Dynamic Trees' dark oak ({@link Trees.Def#darkOak}). */
+    /**
+     * The dark oak's surface roots, for a tree grown as Dynamic Trees' dark oak ({@link Trees.Def#darkOak}); the mangrove's
+     * from where its prop roots land ({@link MangroveSurfaceRoot}).
+     */
     private com.ferreusveritas.dynamictrees.blocks.BlockSurfaceRoot surfaceRoots;
 
     private BackportFamily(Trees.Def def, IBlockState log) {
@@ -22,6 +25,10 @@ final class BackportFamily extends TreeFamily {
         this.def = def;
         if (def.darkOak) {
             this.surfaceRoots = new com.ferreusveritas.dynamictrees.blocks.BlockSurfaceRoot(net.minecraft.block.material.Material.WOOD, getName() + "root");
+        } else if (def.family.equals("mangrove")) {
+            // "mangroveroot" is taken: the growing prop root (MangroveRootBlock).
+            MangroveRoots.surfaceRoots = new MangroveSurfaceRoot(getName() + "surfaceroot");
+            this.surfaceRoots = MangroveRoots.surfaceRoots;
         }
         setPrimitiveLog(log);
         for (Trees.LeavesDef l : def.leaves) {

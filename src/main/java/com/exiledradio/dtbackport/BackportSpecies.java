@@ -842,7 +842,7 @@ final class BackportSpecies extends Species {
             if (TreeHelper.isBranch(world.getBlockState(trunk)) && bounds.inBounds(trunk, true)) {
                 if (worldgen) {
                     if (!MangroveRoots.placed(world, trunk)) {
-                        MangroveRoots.place(world, random, trunk, true);
+                        MangroveRoots.place(world, random, trunk, true, bounds);
                     }
                 } else if (TreeHelper.isBranch(world.getBlockState(trunk.up(3)))) {
                     // The roots grow down as the branches grow up, a little ahead of them; they start once the trunk is

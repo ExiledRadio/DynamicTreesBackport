@@ -1,3 +1,8 @@
+# 1.0.3
+
+*   **See-through mangrove roots**: growing prop roots have gaps between their strands, as vanilla's mangrove roots do.
+*   **Mangrove surface roots**: where a prop root reaches the ground, a Dynamic Trees root runs 2 to 4 blocks along it, away from the tree. It is thin at the tip, thicker by the tree, and grows with the trunk. In water the roots keep the water (with Fluidlogged API); without it they grow only on dry ground. They stay when the tree is felled, as the dark oak's do; roots on prop roots that are still growing go with them.
+
 # 1.0.2
 
 *   **Trees grow like Dynamic Trees' own** inside their vanilla outlines: many small twigs off the limbs, limbs that taper so only the trunk base grows thick, and leaves around the twig ends, leaving the middle of the canopy open.
