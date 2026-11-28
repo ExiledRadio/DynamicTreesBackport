@@ -383,6 +383,14 @@ public final class SpeciesCheck {
         for (int x = x0 - r; x <= x0 + r; x++) {
             for (int z = z0 - r; z <= z0 + r; z++) {
                 if (world.getBiome(new BlockPos(x, 64, z)) != biome) {
+                    // Outside the biome: only static logs of the biome's own trees spilled over its edge.
+                    for (int y = 30; y < 160; y++) {
+                        Block here = world.getBlockState(new BlockPos(x, y, z)).getBlock();
+                        String hp = here.getRegistryName() == null ? "" : here.getRegistryName().getPath();
+                        if (hp.equals("pale_oak_log") || hp.equals("poplar_log") || hp.equals("cherry_log") || hp.equals("mangrove_log")) {
+                            kinds.merge("outside static " + here.getRegistryName(), 1, Integer::sum);
+                        }
+                    }
                     continue;
                 }
                 columns++;
