@@ -229,6 +229,12 @@ public final class SpeciesCheck {
                     }
                     continue;
                 }
+                if (p[0].equals("swamp")) {
+                    // swamp <water> <spacing>: nine mangroves generated on a grid that far apart: no roots meeting
+                    i++;
+                    swamp(world, new BlockPos(30000 + i * 60, 100, 31200), Integer.parseInt(p[1]), Integer.parseInt(p[2]));
+                    continue;
+                }
                 if (p[0].equals("propagule")) {
                     // propagule: a grown hanging propagule broken drops Dynamic Trees' mangrove seed
                     i++;
@@ -1704,6 +1710,12 @@ public final class SpeciesCheck {
         String shape = "pieces with 3 neighbors (forks) " + forks + " in " + lengths.size() + " runs, with more " + crowded + ", runs with a loop " + loops;
         this.out.println("  shape " + label + ": " + shape);
         check(label + ": spokes and forks, no ladders or loops", crowded == 0 && loops == 0 && forks <= lengths.size(), shape);
+        int[] form = new int[5];
+        String look = runForm(world, all, form);
+        this.out.println("  form " + label + ": " + look);
+        String forks2 = forkBalance(world, all, form);
+        this.out.println("  forks " + label + ": " + forks2);
+        check(label + ": every fork has a plain main run (side 2 thinner, shorter)", form[0] == 0, forks2);
     }
 
     private void rootCurve(WorldServer world, BlockPos at, int water, int run) {
@@ -1724,6 +1736,7 @@ public final class SpeciesCheck {
         int finalWhole = 0;
         int firstWhole = -1;
         int allWhole = -1;
+        int teePulses = 0;
         for (int pulse = 1; pulse <= 400; pulse++) {
             if (pulse % 40 == 1) {
                 new com.ferreusveritas.dynamictrees.systems.substances.SubstanceFertilize().setAmount(15).apply(world, at.down(), at);
@@ -1751,6 +1764,11 @@ public final class SpeciesCheck {
             }
             last = w;
             finalWhole = w;
+            int[] form = new int[5];
+            forkBalance(world, surfaceAround(world, at, 20), form);
+            if (form[0] > 0) {
+                teePulses++;
+            }
             if (pulse % 10 == 0) {
                 curve.append(' ').append(pulse).append(':').append(g).append('g').append(w).append('w');
             }
@@ -1760,6 +1778,7 @@ public final class SpeciesCheck {
                 + biggestAt + ") of " + finalWhole + "; growing g / whole w by pulse:" + curve;
         this.out.println("  curve " + label + ": " + detail);
         check(label, finalWhole > 0 && biggest * 3 <= finalWhole, detail);
+        check("mangrove growing surface roots never fork evenly (water " + water + ", run " + run + ")", teePulses == 0, teePulses + " of 400 pulses with an even fork");
     }
 
     private static int rootRadius(IBlockState s) {
@@ -1953,6 +1972,371 @@ public final class SpeciesCheck {
         int[] st2 = surfaceRoots(world, at.down(), sd2);
         check(label + ": surface roots go when their ground is carved away", st[0] == 0 || m == 0 && st2[2] == 0 && st2[3] == 0,
                 carved.size() + " carved; " + m + " without:" + where2 + "; before " + sd + "; after " + sd2);
+    }
+
+    /** A surface root's neighbors in the root graph: sideways, level or a step up or down. */
+    private static java.util.List<BlockPos> rootNeighbors(java.util.Set<BlockPos> all, BlockPos q) {
+        java.util.List<BlockPos> out = new java.util.ArrayList<BlockPos>();
+        for (net.minecraft.util.EnumFacing f : net.minecraft.util.EnumFacing.HORIZONTALS) {
+            for (int dy = -1; dy <= 1; dy++) {
+                BlockPos n = q.offset(f).up(dy);
+                if (all.contains(n)) {
+                    out.add(n);
+                }
+            }
+        }
+        return out;
+    }
+
+    /**
+     * The look of the surface roots: T splits (a piece whose two thinner neighbors lie opposite each other, across
+     * from the thicker one it grows from), the longest straight stretch, turns, and runs that end turned a quarter
+     * from where they left the prop root (an L). {T splits, longest straight, turns, runs, L ends}
+     */
+    private String runForm(WorldServer world, java.util.Set<BlockPos> all, int[] form) {
+        Block surface = block("dtbackport:mangrovesurfaceroot");
+        com.ferreusveritas.dynamictrees.blocks.BlockSurfaceRoot sr = (com.ferreusveritas.dynamictrees.blocks.BlockSurfaceRoot) surface;
+        int tees = 0;
+        int longest = 0;
+        int turns = 0;
+        for (BlockPos q : all) {
+            java.util.List<BlockPos> n = rootNeighbors(all, q);
+            int r = sr.getRadius(world.getBlockState(q));
+            // Thinner neighbors on both sides of one axis, the thicker (or the prop root) on the other: a T.
+            for (net.minecraft.util.EnumFacing.Axis axis : new net.minecraft.util.EnumFacing.Axis[] {net.minecraft.util.EnumFacing.Axis.X, net.minecraft.util.EnumFacing.Axis.Z}) {
+                boolean plus = false;
+                boolean minus = false;
+                for (BlockPos m : n) {
+                    int d = axis == net.minecraft.util.EnumFacing.Axis.X ? m.getX() - q.getX() : m.getZ() - q.getZ();
+                    if (sr.getRadius(world.getBlockState(m)) < r) {
+                        plus |= d > 0;
+                        minus |= d < 0;
+                    }
+                }
+                if (plus && minus) {
+                    boolean across = false;
+                    for (BlockPos m : n) {
+                        int d = axis == net.minecraft.util.EnumFacing.Axis.X ? m.getX() - q.getX() : m.getZ() - q.getZ();
+                        across |= d == 0 && sr.getRadius(world.getBlockState(m)) > r;
+                    }
+                    for (net.minecraft.util.EnumFacing f : net.minecraft.util.EnumFacing.HORIZONTALS) {
+                        int d = axis == net.minecraft.util.EnumFacing.Axis.X ? f.getXOffset() : f.getZOffset();
+                        across |= d == 0 && isPropRoot(world.getBlockState(q.offset(f)).getBlock());
+                    }
+                    if (across) {
+                        tees++;
+                    }
+                }
+            }
+            if (n.size() == 2) {
+                BlockPos a = n.get(0).subtract(q);
+                BlockPos b = n.get(1).subtract(q);
+                if (a.getX() * b.getX() + a.getZ() * b.getZ() == 0) {
+                    turns++;
+                }
+            }
+            for (net.minecraft.util.EnumFacing f : new net.minecraft.util.EnumFacing[] {net.minecraft.util.EnumFacing.EAST, net.minecraft.util.EnumFacing.SOUTH}) {
+                if (all.contains(q.offset(f.getOpposite()))) {
+                    continue; // counted from the start of the stretch
+                }
+                int len = 1;
+                while (all.contains(q.offset(f, len))) {
+                    len++;
+                }
+                longest = Math.max(longest, len);
+            }
+        }
+        // Runs: from the piece beside a prop root to the thinnest tip.
+        int runs = 0;
+        int ells = 0;
+        for (BlockPos q : all) {
+            net.minecraft.util.EnumFacing from = null;
+            for (net.minecraft.util.EnumFacing f : net.minecraft.util.EnumFacing.HORIZONTALS) {
+                if (isPropRoot(world.getBlockState(q.offset(f)).getBlock())) {
+                    from = f.getOpposite();
+                }
+            }
+            if (from == null) {
+                continue;
+            }
+            runs++;
+            BlockPos c = q;
+            BlockPos prev = q.offset(from.getOpposite());
+            java.util.Set<BlockPos> seen = new java.util.HashSet<BlockPos>();
+            seen.add(c);
+            while (true) {
+                BlockPos next = null;
+                for (BlockPos m : rootNeighbors(all, c)) {
+                    if (!seen.contains(m) && (next == null || sr.getRadius(world.getBlockState(m)) > sr.getRadius(world.getBlockState(next)))) {
+                        next = m;
+                    }
+                }
+                if (next == null) {
+                    break;
+                }
+                seen.add(next);
+                prev = c;
+                c = next;
+            }
+            BlockPos tip = c.subtract(prev);
+            if (tip.getX() * from.getXOffset() + tip.getZ() * from.getZOffset() == 0 && !c.equals(q)) {
+                ells++;
+            }
+        }
+        form[0] = tees;
+        form[1] = longest;
+        form[2] = turns;
+        form[3] = runs;
+        form[4] = ells;
+        return "T splits " + tees + ", longest straight stretch " + longest + ", turns " + turns + " in " + runs + " runs, runs ending in an L " + ells;
+    }
+
+    /** The pieces down a branch from {@code from} (away from {@code back}), following the root graph. */
+    private static int branchLength(java.util.Set<BlockPos> all, BlockPos from, BlockPos back) {
+        java.util.Set<BlockPos> seen = new java.util.HashSet<BlockPos>();
+        seen.add(back);
+        seen.add(from);
+        java.util.ArrayDeque<BlockPos> queue = new java.util.ArrayDeque<BlockPos>();
+        queue.add(from);
+        while (!queue.isEmpty()) {
+            for (BlockPos m : rootNeighbors(all, queue.poll())) {
+                if (seen.add(m)) {
+                    queue.add(m);
+                }
+            }
+        }
+        return seen.size() - 1;
+    }
+
+    /**
+     * Every fork (a piece with three root neighbors): its thicker child is the main run, the other the side branch.
+     * Even if the side is less than 2 thinner where it leaves, or not shorter. {even forks}
+     */
+    private String forkBalance(WorldServer world, java.util.Set<BlockPos> all, int[] form) {
+        com.ferreusveritas.dynamictrees.blocks.BlockSurfaceRoot sr = (com.ferreusveritas.dynamictrees.blocks.BlockSurfaceRoot) block("dtbackport:mangrovesurfaceroot");
+        int even = 0;
+        StringBuilder sb = new StringBuilder();
+        for (BlockPos q : all) {
+            java.util.List<BlockPos> n = rootNeighbors(all, q);
+            if (n.size() != 3) {
+                continue;
+            }
+            n.sort((x, y) -> sr.getRadius(world.getBlockState(y)) - sr.getRadius(world.getBlockState(x)));
+            BlockPos main = n.get(1);
+            BlockPos side = n.get(2);
+            int mr = sr.getRadius(world.getBlockState(main));
+            int sideR = sr.getRadius(world.getBlockState(side));
+            int ml = branchLength(all, main, q);
+            int sl = branchLength(all, side, q);
+            boolean ok = mr - sideR >= 2 && sl < ml;
+            if (!ok) {
+                even++;
+            }
+            sb.append(" [main r").append(mr).append(" x").append(ml).append(" side r").append(sideR).append(" x").append(sl).append(ok ? "" : " EVEN").append(']');
+        }
+        form[0] = even;
+        return "forks:" + (sb.length() == 0 ? " none" : sb.toString()) + "; even " + even;
+    }
+
+    private java.util.Set<BlockPos> surfaceAround(WorldServer world, BlockPos at, int r) {
+        Block surface = block("dtbackport:mangrovesurfaceroot");
+        java.util.Set<BlockPos> all = new java.util.HashSet<BlockPos>();
+        for (BlockPos q : BlockPos.getAllInBox(at.add(-r, -6, -r), at.add(r, 14, r))) {
+            if (world.getBlockState(q).getBlock() == surface) {
+                all.add(q.toImmutable());
+            }
+        }
+        return all;
+    }
+
+    /**
+     * A patch of swamp: mangroves generated on a grid {@code spacing} apart (a block or two off it), on mud under water:
+     * trees per 16 x 16, and surface roots within a block of another tree's roots or wood.
+     */
+    private void swamp(WorldServer world, BlockPos at, int water, int spacing) {
+        floor(world, at, "wildupdatebackport:mud", water);
+        Random rand = new Random(spacing * 977L + water);
+        java.util.List<BlockPos> trunks = new java.util.ArrayList<BlockPos>();
+        for (int gx = -1; gx <= 1; gx++) {
+            for (int gz = -1; gz <= 1; gz++) {
+                BlockPos t = at.add(gx * spacing + rand.nextInt(3) - 1, 0, gz * spacing + rand.nextInt(3) - 1);
+                if (DynamicTrees.grow(world, t, new Random(rand.nextLong()), "dtbackport:mangrove")) {
+                    trunks.add(t);
+                    // Debug: surface roots beside another surface root that is not one thicker or thinner.
+                    java.util.Set<BlockPos> now = surfaceAround(world, at, spacing * 2 + 12);
+                    com.ferreusveritas.dynamictrees.blocks.BlockSurfaceRoot dsr = (com.ferreusveritas.dynamictrees.blocks.BlockSurfaceRoot) block("dtbackport:mangrovesurfaceroot");
+                    int odd = 0;
+                    StringBuilder ow = new StringBuilder();
+                    for (BlockPos q : now) {
+                        for (BlockPos m : rootNeighbors(now, q)) {
+                            int d = dsr.getRadius(world.getBlockState(q)) - dsr.getRadius(world.getBlockState(m));
+                            if (d == 0) {
+                                odd++;
+                                if (odd <= 2) {
+                                    ow.append(' ').append(q.subtract(at)).append('~').append(m.subtract(at));
+                                }
+                            }
+                        }
+                    }
+                    this.out.println("  swamp grow " + trunks.size() + " at " + t.subtract(at) + ": equal-radius neighbors " + odd + ow);
+                }
+            }
+        }
+        String label = "mangrove swamp patch, trunks " + spacing + " apart, water " + water;
+        // Whose each block is: wood and prop roots the nearest trunk's; a surface root its run's, followed to the
+        // thicker end and the prop root it leaves.
+        Block surface = block("dtbackport:mangrovesurfaceroot");
+        Block muddy = block("wildupdatebackport:muddy_mangrove_roots");
+        com.ferreusveritas.dynamictrees.blocks.BlockSurfaceRoot sr = (com.ferreusveritas.dynamictrees.blocks.BlockSurfaceRoot) surface;
+        java.util.Set<BlockPos> all = surfaceAround(world, at, spacing * 2 + 12);
+        // Prop roots: each tree's from the roots beside its trunk, through roots touching (corners too, as whole ones do).
+        this.propOwner = new java.util.HashMap<BlockPos, Integer>();
+        java.util.ArrayDeque<BlockPos> pq = new java.util.ArrayDeque<BlockPos>();
+        for (int k = 0; k < trunks.size(); k++) {
+            BlockPos t = trunks.get(k);
+            for (int dy = 0; dy < 16; dy++) {
+                if (!TreeHelper.isBranch(world.getBlockState(t.up(dy)))) {
+                    continue;
+                }
+                for (net.minecraft.util.EnumFacing f : net.minecraft.util.EnumFacing.HORIZONTALS) {
+                    BlockPos n = t.up(dy).offset(f);
+                    Block nb = world.getBlockState(n).getBlock();
+                    if ((isPropRoot(nb) || nb == muddy) && !this.propOwner.containsKey(n)) {
+                        this.propOwner.put(n, k);
+                        pq.add(n);
+                    }
+                }
+            }
+        }
+        while (!pq.isEmpty()) {
+            BlockPos c = pq.poll();
+            for (BlockPos n : BlockPos.getAllInBox(c.add(-1, -1, -1), c.add(1, 1, 1))) {
+                Block nb = world.getBlockState(n).getBlock();
+                if ((isPropRoot(nb) || nb == muddy) && !this.propOwner.containsKey(n)) {
+                    this.propOwner.put(n.toImmutable(), this.propOwner.get(c));
+                    pq.add(n.toImmutable());
+                }
+            }
+        }
+        int touching = 0;
+        int pieces = all.size();
+        StringBuilder where = new StringBuilder();
+        for (BlockPos q : all) {
+            int mine = runOwner(world, all, sr, q, trunks);
+            BlockPos near = null;
+            for (BlockPos n : BlockPos.getAllInBox(q.add(-1, -1, -1), q.add(1, 1, 1))) {
+                if (n.equals(q)) {
+                    continue;
+                }
+                IBlockState ns = world.getBlockState(n);
+                Block nb = ns.getBlock();
+                int other = -1;
+                if (nb == surface) {
+                    other = runOwner(world, all, sr, n.toImmutable(), trunks);
+                } else if (isPropRoot(nb) || nb == muddy) {
+                    Integer o = this.propOwner.get(n);
+                    other = o == null ? -1 : o;
+                } else if (TreeHelper.isBranch(ns)) {
+                    other = nearest(n, trunks);
+                }
+                if (other >= 0 && mine >= 0 && other != mine) {
+                    near = n.toImmutable();
+                }
+            }
+            if (near != null) {
+                touching++;
+                if (touching <= 5) {
+                    where.append(' ').append(q.subtract(at)).append(" by ").append(world.getBlockState(near).getBlock().getRegistryName())
+                            .append(' ').append(near.subtract(q)).append(" r").append(sr.getRadius(world.getBlockState(q))).append(" own ").append(mine)
+                            .append(" vs ").append(world.getBlockState(near).getBlock() == surface ? runOwner(world, all, sr, near, trunks) : -9)
+                            .append(world.getBlockState(near).getBlock() == surface ? " r" + sr.getRadius(world.getBlockState(near)) : "");
+                }
+            }
+        }
+        if (touching > 0) {
+            // A map of the first meeting: surface root radius (and tree), prop roots P, wood W.
+            BlockPos c0 = null;
+            for (BlockPos q : all) {
+                c0 = c0 == null || q.getX() * 31 + q.getZ() < c0.getX() * 31 + c0.getZ() ? c0 : c0;
+            }
+            String first = where.length() > 0 ? where.toString() : "";
+            for (BlockPos q : all) {
+                if (first.contains(q.subtract(at).toString())) {
+                    c0 = q;
+                    break;
+                }
+            }
+            if (c0 != null) {
+                StringBuilder map = new StringBuilder();
+                for (int dz = -3; dz <= 3; dz++) {
+                    map.append(" |");
+                    for (int dx = -3; dx <= 3; dx++) {
+                        BlockPos m = c0.add(dx, 0, dz);
+                        IBlockState ms = world.getBlockState(m);
+                        if (ms.getBlock() == surface) {
+                            map.append(sr.getRadius(ms)).append(runOwner(world, all, sr, m, trunks));
+                        } else if (isPropRoot(ms.getBlock())) {
+                            Integer o = this.propOwner.get(m);
+                            map.append('P').append(o == null ? "?" : o.toString());
+                        } else if (TreeHelper.isBranch(ms)) {
+                            map.append("W").append(nearest(m, trunks));
+                        } else {
+                            map.append("..");
+                        }
+                        map.append(' ');
+                    }
+                }
+                this.out.println("  swamp map at " + c0.subtract(at) + ":" + map);
+            }
+        }
+        double area = (2 * spacing + 1) * (2 * spacing + 1) / 256.0D;
+        String detail = String.format("%d of 9 trees grown, %.1f trees per 16x16; %d surface roots, %d within a block of another tree's:%s",
+                trunks.size(), trunks.size() / area, pieces, touching, where);
+        this.out.println("  swamp " + label + ": " + detail);
+        check(label + ": no tree's roots meet another's", touching == 0, detail);
+    }
+
+    /** The swamp check's prop roots, by tree. */
+    private java.util.Map<BlockPos, Integer> propOwner;
+
+    private static int nearest(BlockPos p, java.util.List<BlockPos> trunks) {
+        int best = -1;
+        double d = Double.MAX_VALUE;
+        for (int k = 0; k < trunks.size(); k++) {
+            BlockPos t = trunks.get(k);
+            double e = (p.getX() - t.getX()) * (p.getX() - t.getX()) + (p.getZ() - t.getZ()) * (p.getZ() - t.getZ());
+            if (e < d) {
+                d = e;
+                best = k;
+            }
+        }
+        return best;
+    }
+
+    /** The tree a surface root belongs to: up its run to the thickest piece, and the prop root beside that. */
+    private int runOwner(WorldServer world, java.util.Set<BlockPos> all, com.ferreusveritas.dynamictrees.blocks.BlockSurfaceRoot sr, BlockPos q,
+            java.util.List<BlockPos> trunks) {
+        BlockPos c = q;
+        for (int guard = 0; guard < 32; guard++) {
+            BlockPos up = null;
+            int r = sr.getRadius(world.getBlockState(c));
+            for (BlockPos m : rootNeighbors(all, c)) {
+                if (sr.getRadius(world.getBlockState(m)) > r) {
+                    up = m;
+                }
+            }
+            if (up == null) {
+                break;
+            }
+            c = up;
+        }
+        for (net.minecraft.util.EnumFacing f : net.minecraft.util.EnumFacing.HORIZONTALS) {
+            if (isPropRoot(world.getBlockState(c.offset(f)).getBlock())) {
+                Integer o = this.propOwner == null ? null : this.propOwner.get(c.offset(f));
+                return o == null ? nearest(c.offset(f), trunks) : o;
+            }
+        }
+        return -1;
     }
 
     private void propagule(WorldServer world, BlockPos at) {
