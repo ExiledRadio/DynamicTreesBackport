@@ -49,6 +49,19 @@ public final class MangroveRootSupport {
         }
     }
 
+    /** A neighbor's population can carve the ground from under surface roots (a lake): they go. */
+    @SubscribeEvent
+    public static void populated(net.minecraftforge.event.terraingen.PopulateChunkEvent.Post event) {
+        if (!event.getWorld().isRemote) {
+            MangroveRoots.recheckSurface(event.getWorld(), new net.minecraft.util.math.ChunkPos(event.getChunkX(), event.getChunkZ()));
+        }
+    }
+
+    /** The surface roots placed around this chunk that lost their ground go ({@link MangroveRoots#recheckSurface}). */
+    public static void recheck(World world, net.minecraft.util.math.ChunkPos chunk) {
+        MangroveRoots.recheckSurface(world, chunk);
+    }
+
     @SubscribeEvent
     public static void tick(TickEvent.WorldTickEvent event) {
         if (event.phase == TickEvent.Phase.END && !event.world.isRemote) {

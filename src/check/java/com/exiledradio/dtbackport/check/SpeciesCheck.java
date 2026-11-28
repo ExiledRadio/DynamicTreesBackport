@@ -217,6 +217,18 @@ public final class SpeciesCheck {
                     regrow(world, new BlockPos(30000 + i * 40, 100, 31080), Integer.parseInt(p[1]), p[2]);
                     continue;
                 }
+                if (p[0].equals("ledgeroots")) {
+                    // ledgeroots <water> <runs>: mangroves on a bank whose ground ends at a cliff 2-6 blocks out
+                    // (generated and seed grown): no surface root without solid ground under it; then the ground
+                    // under some carved away later (as a lake in a neighbor's population does): they go
+                    for (int run = 0; run < Integer.parseInt(p[2]); run++) {
+                        i++;
+                        ledgeRoots(world, new BlockPos(30000 + i * 40, 100, 31140), Integer.parseInt(p[1]), run, false);
+                        i++;
+                        ledgeRoots(world, new BlockPos(30000 + i * 40, 100, 31140), Integer.parseInt(p[1]), run, true);
+                    }
+                    continue;
+                }
                 if (p[0].equals("propagule")) {
                     // propagule: a grown hanging propagule broken drops Dynamic Trees' mangrove seed
                     i++;
@@ -1874,6 +1886,73 @@ public final class SpeciesCheck {
                 + ", ahead of the block before " + outOfOrder;
         check(label + ": grows back from the cut", firstRadius.containsKey(target), detail);
         check(label + ": each block comes back thin, one a pulse", thick == 0 && wholeBack == 0 && perPulse <= 1 && outOfOrder == 0, detail);
+    }
+
+    private int unsupported(WorldServer world, BlockPos at, StringBuilder where) {
+        Block surface = block("dtbackport:mangrovesurfaceroot");
+        int n = 0;
+        for (BlockPos q : BlockPos.getAllInBox(at.add(-20, -8, -20), at.add(20, 14, 20))) {
+            if (world.getBlockState(q).getBlock() == surface && !world.getBlockState(q.down()).isNormalCube()) {
+                n++;
+                if (n <= 6) {
+                    where.append(' ').append(q.subtract(at)).append(" over ").append(world.getBlockState(q.down()).getBlock().getRegistryName());
+                }
+            }
+        }
+        return n;
+    }
+
+    private void ledgeRoots(WorldServer world, BlockPos at, int water, int run, boolean seedGrown) {
+        floor(world, at, "wildupdatebackport:mud", water);
+        int edge = 2 + run % 5;
+        for (BlockPos q : BlockPos.getAllInBox(at.add(-12, -4, -12), at.add(12, -1, 12))) {
+            if (Math.max(Math.abs(q.getX() - at.getX()), Math.abs(q.getZ() - at.getZ())) >= edge) {
+                world.setBlockState(q, water > 0 && q.getY() - at.getY() < water ? Blocks.WATER.getDefaultState() : Blocks.AIR.getDefaultState(), 2);
+            }
+        }
+        String label = "mangrove on a bank, cliff " + edge + " out, water " + water + (seedGrown ? ", seed grown" : ", generated");
+        if (seedGrown) {
+            Species species = TreeRegistry.findSpecies(new ResourceLocation("dtbackport", "mangrove"));
+            net.minecraft.item.ItemStack seed = species.getSeedStack(1);
+            ((com.ferreusveritas.dynamictrees.items.Seed) seed.getItem()).doPlanting(world, at, null, seed);
+            IBlockState sap = world.getBlockState(at);
+            if (sap.getBlock() instanceof IGrowable) {
+                ((IGrowable) sap.getBlock()).grow(world, new Random(17 + run), at, sap);
+            }
+            for (int pulse = 0; pulse < 400; pulse++) {
+                if (pulse % 40 == 0) {
+                    new com.ferreusveritas.dynamictrees.systems.substances.SubstanceFertilize().setAmount(15).apply(world, at.down(), at);
+                }
+                TreeHelper.growPulse(world, at.down());
+            }
+        } else if (!DynamicTrees.grow(world, at, new Random(run * 71 + 3), "dtbackport:mangrove")) {
+            check(label + ": grows", false, "");
+            return;
+        }
+        StringBuilder where = new StringBuilder();
+        int n = unsupported(world, at, where);
+        StringBuilder sd = new StringBuilder();
+        int[] st = surfaceRoots(world, at.down(), sd);
+        check(label + ": every surface root on solid ground", n == 0, n + " without:" + where + "; " + sd);
+        // Later the ground under the surface roots is carved away without a block update (a lake in a neighbor
+        // chunk's population): the roots left without ground go, and the roots they held.
+        Block surface = block("dtbackport:mangrovesurfaceroot");
+        java.util.List<BlockPos> carved = new java.util.ArrayList<BlockPos>();
+        for (BlockPos q : BlockPos.getAllInBox(at.add(-20, -8, -20), at.add(20, 14, 20))) {
+            if (world.getBlockState(q).getBlock() == surface && (q.getX() + q.getZ() & 1) == 0) {
+                carved.add(q.down().toImmutable());
+            }
+        }
+        for (BlockPos q : carved) {
+            world.setBlockState(q, Blocks.AIR.getDefaultState(), 2);
+        }
+        com.exiledradio.dtbackport.MangroveRootSupport.recheck(world, new net.minecraft.util.math.ChunkPos(at));
+        StringBuilder where2 = new StringBuilder();
+        int m = unsupported(world, at, where2);
+        StringBuilder sd2 = new StringBuilder();
+        int[] st2 = surfaceRoots(world, at.down(), sd2);
+        check(label + ": surface roots go when their ground is carved away", st[0] == 0 || m == 0 && st2[2] == 0 && st2[3] == 0,
+                carved.size() + " carved; " + m + " without:" + where2 + "; before " + sd + "; after " + sd2);
     }
 
     private void propagule(WorldServer world, BlockPos at) {

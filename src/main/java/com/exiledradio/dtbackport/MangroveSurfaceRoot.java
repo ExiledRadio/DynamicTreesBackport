@@ -44,6 +44,26 @@ final class MangroveSurfaceRoot extends BlockSurfaceRoot implements Waterloggabl
 
     MangroveSurfaceRoot(String name) {
         super(Material.WOOD, name);
+        // A random tick checks it still stands: ground can go from under it without a block update (a lake carved in
+        // a neighbor chunk's population).
+        setTickRandomly(true);
+    }
+
+    @Override
+    public void updateTick(net.minecraft.world.World world, BlockPos pos, IBlockState state, java.util.Random rand) {
+        dropIfLoose(world, pos, 3);
+    }
+
+    /** Removes this root if Dynamic Trees' rule no longer holds it (no solid ground under it, or no thicker root or prop
+     * root beside it), keeping its water. @return true if it went */
+    boolean dropIfLoose(net.minecraft.world.World world, BlockPos pos, int flags) {
+        IBlockState state = world.getBlockState(pos);
+        if (state.getBlock() != this || canBlockStay(world, pos, state)) {
+            return false;
+        }
+        boolean wet = com.exiledradio.backportcore.waterlog.Waterlogging.hasWater(world, pos);
+        world.setBlockState(pos, wet ? net.minecraft.init.Blocks.WATER.getDefaultState() : net.minecraft.init.Blocks.AIR.getDefaultState(), flags);
+        return true;
     }
 
     @Override

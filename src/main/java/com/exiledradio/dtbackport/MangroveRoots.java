@@ -295,7 +295,24 @@ final class MangroveRoots {
         return setSurface(world, pos, roots, radius, flags);
     }
 
+    /**
+     * Surface roots placed lately, for {@link #recheckSurface}: a neighbor chunk's population (a lake) can carve the
+     * ground from under one without a block update, which leaves it hanging. Bounded; random ticks catch the rest.
+     */
+    private static final java.util.Map<World, java.util.Set<BlockPos>> PLACED = new java.util.WeakHashMap<World, java.util.Set<BlockPos>>();
+    private static final int PLACED_LIMIT = 8192;
+
     private static int setSurface(World world, BlockPos pos, MangroveSurfaceRoot roots, int radius, int flags) {
+        synchronized (PLACED) {
+            java.util.Set<BlockPos> placed = PLACED.computeIfAbsent(world, w -> java.util.Collections.newSetFromMap(
+                    new java.util.LinkedHashMap<BlockPos, Boolean>(64, 0.75F, false) {
+                        @Override
+                        protected boolean removeEldestEntry(java.util.Map.Entry<BlockPos, Boolean> eldest) {
+                            return size() > PLACED_LIMIT;
+                        }
+                    }));
+            placed.add(pos.toImmutable());
+        }
         IBlockState state = roots.getStateForRadius(radius);
         if (holdsWater(world, pos, world.getBlockState(pos))) {
             Waterlogging.placeWithWater(world, pos, state, flags);
@@ -303,6 +320,52 @@ final class MangroveRoots {
             world.setBlockState(pos, state, flags);
         }
         return radius;
+    }
+
+    /**
+     * After a chunk's population: the surface roots placed near it that lost the ground under them (or the root that
+     * held them) go, as Dynamic Trees' do on a block update, and so do the roots they held.
+     */
+    public static void recheckSurface(World world, net.minecraft.util.math.ChunkPos chunk) {
+        if (surfaceRoots == null) {
+            return;
+        }
+        java.util.List<BlockPos> near = new ArrayList<BlockPos>();
+        int x0 = chunk.getXStart() - 16;
+        int z0 = chunk.getZStart() - 16;
+        synchronized (PLACED) {
+            java.util.Set<BlockPos> placed = PLACED.get(world);
+            if (placed == null) {
+                return;
+            }
+            java.util.Iterator<BlockPos> it = placed.iterator();
+            while (it.hasNext()) {
+                BlockPos p = it.next();
+                if (p.getX() >= x0 && p.getX() < x0 + 64 && p.getZ() >= z0 && p.getZ() < z0 + 64) {
+                    near.add(p);
+                }
+            }
+        }
+        // Each pass takes the roots left without ground or holder; those they held go on the next.
+        boolean changed = true;
+        for (int pass = 0; changed && pass < 16; pass++) {
+            changed = false;
+            for (BlockPos p : near) {
+                if (world.isBlockLoaded(p) && surfaceRoots.dropIfLoose(world, p, 2)) {
+                    changed = true;
+                }
+            }
+        }
+        synchronized (PLACED) {
+            java.util.Set<BlockPos> placed = PLACED.get(world);
+            if (placed != null) {
+                for (BlockPos p : near) {
+                    if (!world.isBlockLoaded(p) || world.getBlockState(p).getBlock() != surfaceRoots) {
+                        placed.remove(p);
+                    }
+                }
+            }
+        }
     }
 
     /**
