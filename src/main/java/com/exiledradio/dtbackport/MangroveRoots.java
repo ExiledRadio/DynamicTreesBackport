@@ -151,9 +151,6 @@ final class MangroveRoots {
     /** The mangrove family's surface root block, made with the family ({@link BackportFamily}). */
     static MangroveSurfaceRoot surfaceRoots;
 
-    /** Surface roots run this many blocks from where a prop root lands, 2 to 4. */
-    private static final int SURFACE_MIN = 2;
-    private static final int SURFACE_MAX = 4;
     /** The trunk's thickness surface roots wait for: none until the scaler gives this radius at least 2. */
     private static final int SURFACE_BASE = 6;
 
@@ -192,18 +189,18 @@ final class MangroveRoots {
             }
             EnumFacing out = facing(trunk, arm.get(0));
             Random rand = new Random(world.getSeed() ^ trunk.toLong() * 31L ^ (a + 1) * 0x5DEECE66DL);
-            int length = SURFACE_MIN + rand.nextInt(SURFACE_MAX - SURFACE_MIN + 1);
-            // One step aside now and then, so the roots wander a little as Dynamic Trees' do.
-            int aside = rand.nextInt(3) == 0 ? 1 + rand.nextInt(length - 1) : -1;
+            // As thick as the prop root it leaves (a whole one: a pixel short of the block), a pixel thinner every block
+            // as Dynamic Trees' roots are, so a whole prop root's run is 7 blocks long and a thin one's grows with it.
+            int base = Math.min(MangroveSurfaceRoot.PROP_ROOT - 1, MangroveSurfaceRoot.propRadius(world.getBlockState(landing)));
+            // One step aside now and then, and a fork about half the time, from a root at least 3 thick.
+            int aside = rand.nextInt(3) == 0 ? 1 + rand.nextInt(Math.max(1, base - 1)) : -1;
             EnumFacing side = rand.nextBoolean() ? out.rotateY() : out.rotateYCCW();
+            int fork = rand.nextBoolean() ? 1 + rand.nextInt(Math.max(1, base - 3)) : -1;
+            EnumFacing forkSide = side.getOpposite();
             BlockPos at = landing;
             int last = MangroveSurfaceRoot.PROP_ROOT;
-            // As thick as the prop root it leaves (a whole one: a pixel short of the block), to a third at the tip.
-            int base = Math.min(MangroveSurfaceRoot.PROP_ROOT - 1, MangroveSurfaceRoot.propRadius(world.getBlockState(landing)));
-            int tip = Math.max(1, Math.round(base / 3.0F));
-            for (int i = 0; i < length; i++) {
-                int in = Math.round(base - (base - tip) * i / (float) Math.max(1, length - 1));
-                int radius = Math.min(last - 1, in);
+            for (int i = 0; last > 1; i++) {
+                int radius = Math.min(last - 1, base - i);
                 if (radius < 1) {
                     break;
                 }
@@ -212,16 +209,33 @@ final class MangroveRoots {
                 if (next == null || !bounds.inBounds(next, true)) {
                     break;
                 }
-                IBlockState here = world.getBlockState(next);
-                if (here.getBlock() == roots && roots.getRadius(here) >= radius) {
-                    // Already this thick (an earlier pulse, or another arm's root): it stays as it is.
-                    last = roots.getRadius(here);
-                } else {
-                    last = setSurface(world, next, roots, radius, flags);
-                }
+                last = lay(world, next, roots, radius, flags);
                 at = next;
+                if (i == fork && last >= 3) {
+                    // The fork: thinner than the root it leaves, tapering on the same way.
+                    BlockPos f = at;
+                    int fl = last;
+                    for (int k = 0; fl > 1; k++) {
+                        BlockPos n = step(world, f, k == 0 ? forkSide : (k % 3 == 2 ? forkSide : out), true);
+                        if (n == null || !bounds.inBounds(n, true)) {
+                            break;
+                        }
+                        fl = lay(world, n, roots, fl - 1, flags);
+                        f = n;
+                    }
+                }
             }
         }
+    }
+
+    /** A surface root here at least {@code radius} thick (one already thicker stays): @return its radius */
+    private static int lay(World world, BlockPos pos, MangroveSurfaceRoot roots, int radius, int flags) {
+        IBlockState here = world.getBlockState(pos);
+        if (here.getBlock() == roots && roots.getRadius(here) >= radius) {
+            // Already this thick (an earlier pulse, or another arm's root): it stays as it is.
+            return roots.getRadius(here);
+        }
+        return setSurface(world, pos, roots, radius, flags);
     }
 
     private static int setSurface(World world, BlockPos pos, MangroveSurfaceRoot roots, int radius, int flags) {
@@ -243,9 +257,14 @@ final class MangroveRoots {
         for (BlockPos p : arm) {
             Block b = world.getBlockState(p).getBlock();
             if (!isRoot(b)) {
-                return null;
+                if (canPlace(world, p)) {
+                    return null; // still growing
+                }
+                break; // stopped for good (kelp in its way): it lands as far as it got
             }
-            if ((found == null || p.getY() <= found.getY()) && MangroveSurfaceRoot.isPropRoot(b) && ground(world, p.down())) {
+            Block under = world.getBlockState(p.down()).getBlock();
+            if ((found == null || p.getY() <= found.getY()) && MangroveSurfaceRoot.isPropRoot(b)
+                    && (ground(world, p.down()) || is(under, WU, "muddy_mangrove_roots") || is(under, WU, "mud"))) {
                 found = p;
             }
         }

@@ -191,6 +191,17 @@ public final class SpeciesCheck {
                     plantRoots(world, new BlockPos(30000 + i * 40, 100, 30900), Integer.parseInt(p[1]), true);
                     continue;
                 }
+                if (p[0].equals("rootruns")) {
+                    // rootruns <water> <runs>: generated and seed grown mangroves on flat mud: surface root runs (blocks
+                    // per run, radii along each) and the step from each prop root to its first surface root
+                    for (int run = 0; run < Integer.parseInt(p[2]); run++) {
+                        i++;
+                        rootRuns(world, new BlockPos(30000 + i * 40, 100, 30960), Integer.parseInt(p[1]), run, false);
+                        i++;
+                        rootRuns(world, new BlockPos(30000 + i * 40, 100, 30960), Integer.parseInt(p[1]), run, true);
+                    }
+                    continue;
+                }
                 if (p[0].equals("propagule")) {
                     // propagule: a grown hanging propagule broken drops Dynamic Trees' mangrove seed
                     i++;
@@ -1523,6 +1534,98 @@ public final class SpeciesCheck {
         String detail = "roots in the plant's place " + onGrass + " (without water " + dry + "), stopping plant replaced " + onStop + " of " + stopAt.size();
         check(label + ": roots grow down through " + grass.getRegistryName(), onGrass > 0 && dry == 0, detail);
         check(label + ": roots never take the place of " + stop.getRegistryName(), onStop == 0, detail);
+    }
+
+    private void rootRuns(WorldServer world, BlockPos at, int water, int run, boolean seedGrown) {
+        floor(world, at, "wildupdatebackport:mud", water);
+        String label = "mangrove surface root runs (water " + water + ", run " + run + (seedGrown ? ", seed grown" : ", generated") + ")";
+        if (seedGrown) {
+            Species species = TreeRegistry.findSpecies(new ResourceLocation("dtbackport", "mangrove"));
+            net.minecraft.item.ItemStack seed = species.getSeedStack(1);
+            ((com.ferreusveritas.dynamictrees.items.Seed) seed.getItem()).doPlanting(world, at, null, seed);
+            IBlockState sap = world.getBlockState(at);
+            if (sap.getBlock() instanceof IGrowable) {
+                ((IGrowable) sap.getBlock()).grow(world, new Random(7 + run), at, sap);
+            }
+            for (int pulses = 0; pulses < 600; pulses++) {
+                if (pulses % 40 == 0) {
+                    new com.ferreusveritas.dynamictrees.systems.substances.SubstanceFertilize().setAmount(15).apply(world, at.down(), at);
+                }
+                TreeHelper.growPulse(world, at.down());
+            }
+        } else if (!DynamicTrees.grow(world, at, new Random(run * 53 + 1), "dtbackport:mangrove")) {
+            check(label + ": grows", false, "");
+            return;
+        }
+        Block surface = block("dtbackport:mangrovesurfaceroot");
+        com.ferreusveritas.dynamictrees.blocks.BlockSurfaceRoot sr = (com.ferreusveritas.dynamictrees.blocks.BlockSurfaceRoot) surface;
+        java.util.Set<BlockPos> all = new java.util.HashSet<BlockPos>();
+        for (BlockPos q : BlockPos.getAllInBox(at.add(-20, -6, -20), at.add(20, 14, 20))) {
+            if (world.getBlockState(q).getBlock() == surface) {
+                all.add(q.toImmutable());
+            }
+        }
+        java.util.Set<BlockPos> seen = new java.util.HashSet<BlockPos>();
+        java.util.List<Integer> lengths = new java.util.ArrayList<Integer>();
+        StringBuilder seqs = new StringBuilder();
+        int worstJump = 0;
+        for (BlockPos q : all) {
+            if (seen.contains(q)) {
+                continue;
+            }
+            // Where the run starts: the root beside a prop root (else any).
+            java.util.List<BlockPos> part = new java.util.ArrayList<BlockPos>();
+            java.util.ArrayDeque<BlockPos> queue = new java.util.ArrayDeque<BlockPos>();
+            queue.add(q);
+            seen.add(q);
+            while (!queue.isEmpty()) {
+                BlockPos c = queue.poll();
+                part.add(c);
+                for (net.minecraft.util.EnumFacing f : net.minecraft.util.EnumFacing.HORIZONTALS) {
+                    for (int dy = -1; dy <= 1; dy++) {
+                        BlockPos n = c.offset(f).up(dy);
+                        if (all.contains(n) && seen.add(n)) {
+                            queue.add(n);
+                        }
+                    }
+                }
+            }
+            part.sort((x, y) -> sr.getRadius(world.getBlockState(y)) - sr.getRadius(world.getBlockState(x)));
+            lengths.add(part.size());
+            seqs.append(" [");
+            for (BlockPos c : part) {
+                int r = sr.getRadius(world.getBlockState(c));
+                seqs.append(r);
+                for (net.minecraft.util.EnumFacing f : net.minecraft.util.EnumFacing.HORIZONTALS) {
+                    IBlockState ns = world.getBlockState(c.offset(f));
+                    if (isPropRoot(ns.getBlock())) {
+                        int pr = 8;
+                        for (net.minecraft.block.properties.IProperty<?> pp : ns.getPropertyKeys()) {
+                            if (pp.getName().equals("radius")) {
+                                pr = (Integer) ns.getValue(pp);
+                            }
+                        }
+                        worstJump = Math.max(worstJump, pr - r);
+                        seqs.append('<').append(pr);
+                    }
+                }
+                seqs.append(' ');
+            }
+            seqs.setLength(seqs.length() - 1);
+            seqs.append(']');
+        }
+        int min = lengths.isEmpty() ? 0 : java.util.Collections.min(lengths);
+        int max = lengths.isEmpty() ? 0 : java.util.Collections.max(lengths);
+        double avg = lengths.isEmpty() ? 0 : lengths.stream().mapToInt(Integer::intValue).average().getAsDouble();
+        StringBuilder sd = new StringBuilder();
+        int[] st = surfaceRoots(world, at.down(), sd);
+        String detail = String.format("%d runs, blocks per run min %d avg %.1f max %d, biggest prop-to-first step %d; radii (r<prop):%s; %s",
+                lengths.size(), min, avg, max, worstJump, seqs, sd);
+        this.out.println("  runs " + label + ": " + detail);
+        // None yet on a tree whose trunk is still too thin for them.
+        check(label + ": runs of several blocks", lengths.isEmpty() || avg >= 3.0, detail);
+        check(label + ": no jump from the prop root to its surface root", worstJump <= 1, detail);
+        check(label + ": every surface root held and from a prop root", st[2] == 0 && st[3] == 0, detail);
     }
 
     private void propagule(WorldServer world, BlockPos at) {
