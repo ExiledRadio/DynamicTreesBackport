@@ -1,10 +1,10 @@
 [
 	{
-		"__comment": "Tricky Trials Backport's pale garden, as Dynamic Trees' roofed forests: pale oaks spaced by multipass, one in ten with a creaking heart (vanilla's pale_garden_vegetation is 0.1 creaking)",
+		"__comment": "Tricky Trials Backport's pale garden, as Dynamic Trees' roofed forests: pale oaks spaced by multipass, one in eighteen with a creaking heart: vanilla rolls 0.1 creaking but its heart needs a log with logs on all six sides, so about 3% of its trees have one, with about twice our trees per chunk; 1 in 18 matches its hearts per area",
 		"select": { "name": "trickytrialsbackport:pale_garden" },
 		"apply": {
 			"cancelvanilla": true,
-			"species": { "random": { "dtbackport:paleoak": 9, "dtbackport:creakingpaleoak": 1 } },
+			"species": { "random": { "dtbackport:paleoak": 17, "dtbackport:creakingpaleoak": 1 } },
 			"density": { "math": { "div": ["noise", 3.0] } },
 			"multipass": true,
 			"chance": 1.0
