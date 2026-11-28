@@ -132,6 +132,15 @@ public final class SpeciesCheck {
                     }
                     continue;
                 }
+                if (p[0].equals("crown")) {
+                    // crown <species> <soil> <runs>: generated trees and seed-grown ones stage by stage, leaves aged
+                    // as random ticks would: leaf count, upper wood without leaves near, canopy fill, a side view
+                    for (int run = 0; run < Integer.parseInt(p[3]); run++) {
+                        i++;
+                        crown(world, p[1], p[2], new BlockPos(30000 + i * 40, 100, 30660), run);
+                    }
+                    continue;
+                }
                 if (p[0].equals("young")) {
                     // young <species> <soil>: a seed grown pulse by pulse; leaves and trunk thickness at each stage
                     i++;
@@ -593,6 +602,192 @@ public final class SpeciesCheck {
             }
         }
         return "; planned logs " + logs.size() + " missing " + missing + miss + "; vanilla canopy " + planned.size() + ", filled " + (100 * have / planned.size()) + "%, leaves outside it " + outside;
+    }
+
+    /**
+     * A tree's crown as it grows: generated, then from seed with its leaves aged (as random ticks would) after every
+     * stage. Leaves, the upper wood (top four layers) with no leaf within two blocks, and how much of the leaves' box
+     * they fill (vanilla's random spread is loose: about half).
+     */
+    private void crown(WorldServer world, String name, String soil, BlockPos at, int run) {
+        String id = "dtbackport:" + name;
+        floor(world, at, soil, 0);
+        if (DynamicTrees.grow(world, at, new Random(run * 17 + name.hashCode()), id)) {
+            age(world, at.down(), 3);
+            int[] c = crownStats(world, at.down());
+            this.out.println("  crown " + name + " generated run " + run + ": " + crownLine(c));
+            check("crown " + name + " generated run " + run + " upper wood has leaves near", c[3] == 0, c[3] + " of " + c[2]);
+            check("crown " + name + " generated run " + run + " canopy is loose (fill under 85%)", c[4] < 85, c[4] + "%");
+            if (run == 0) {
+                sideView(world, at.down());
+            }
+        }
+        BlockPos seedAt = at.add(0, 0, 20);
+        floor(world, seedAt, soil, 0);
+        Species species = TreeRegistry.findSpecies(new ResourceLocation(id));
+        net.minecraft.item.ItemStack seed = species.getSeedStack(1);
+        ((com.ferreusveritas.dynamictrees.items.Seed) seed.getItem()).doPlanting(world, seedAt, null, seed);
+        IBlockState sap = world.getBlockState(seedAt);
+        ((IGrowable) sap.getBlock()).grow(world, new Random(3 + run), seedAt, sap);
+        BlockPos root = seedAt.down();
+        StringBuilder sb = new StringBuilder();
+        int peak = 0;
+        int last = 0;
+        int bareStages = 0;
+        int[] c = null;
+        for (int pulse = 1; pulse <= 600; pulse++) {
+            if (pulse % 40 == 1) {
+                new com.ferreusveritas.dynamictrees.systems.substances.SubstanceFertilize().setAmount(15).apply(world, root, seedAt);
+            }
+            TreeHelper.growPulse(world, root);
+            if (pulse % 2 == 0) {
+                age(world, root, 2);
+            }
+            if (pulse <= 60 ? pulse % 4 == 0 : pulse % 100 == 0) {
+                c = crownStats(world, root);
+                peak = Math.max(peak, c[1]);
+                last = c[1];
+                if (c[0] > 0 && c[3] > 0) {
+                    bareStages++;
+                }
+                sb.append("\n    pulse ").append(pulse).append(": ").append(crownLine(c));
+            }
+        }
+        this.out.println("  crown " + name + " seed run " + run + sb);
+        check("crown " + name + " seed run " + run + " keeps its leaves (final >= 80% of peak)", last * 5 >= peak * 4, last + " of peak " + peak);
+        check("crown " + name + " seed run " + run + " upper wood always has leaves near", bareStages == 0, bareStages + " stages with bare upper wood");
+        if (c != null) {
+            check("crown " + name + " seed run " + run + " canopy is loose (fill under 85%)", c[4] < 85, c[4] + "%");
+        }
+        if (run == 0) {
+            sideView(world, root);
+        }
+    }
+
+    private static String crownLine(int[] c) {
+        return c[0] + " wood, " + c[1] + " leaves, upper wood " + c[2] + " (" + c[3] + " with no leaf within 2), leaves fill " + c[4]
+                + "% of their " + c[5] + "x" + c[6] + "x" + c[7] + " box, trunk bends " + c[8];
+    }
+
+    /** Ages every leaf around a tree, as its random ticks would, some passes. */
+    private static void age(WorldServer world, BlockPos root, int passes) {
+        Random rand = new Random(5);
+        for (int i = 0; i < passes; i++) {
+            for (BlockPos q : BlockPos.getAllInBox(root.add(-10, 0, -10), root.add(10, 24, 10))) {
+                IBlockState s = world.getBlockState(q);
+                if (s.getBlock() instanceof com.ferreusveritas.dynamictrees.blocks.BlockDynamicLeaves) {
+                    ((com.ferreusveritas.dynamictrees.blocks.BlockDynamicLeaves) s.getBlock()).age(world, q, s, rand,
+                            com.ferreusveritas.dynamictrees.util.SafeChunkBounds.ANY);
+                }
+            }
+        }
+    }
+
+    /** {wood, leaves, upper wood, upper wood with no leaf within 2, fill %, box x, y, z, trunk direction changes}. */
+    private static int[] crownStats(WorldServer world, BlockPos root) {
+        java.util.List<BlockPos> wood = new java.util.ArrayList<BlockPos>();
+        java.util.Set<BlockPos> leaves = new java.util.HashSet<BlockPos>();
+        int top = 0;
+        int[] lo = {99, 99, 99};
+        int[] hi = {-99, -99, -99};
+        for (BlockPos q : BlockPos.getAllInBox(root.add(-10, 1, -10), root.add(10, 24, 10))) {
+            IBlockState s = world.getBlockState(q);
+            if (TreeHelper.isBranch(s)) {
+                wood.add(q.toImmutable());
+                top = Math.max(top, q.getY());
+            } else if (TreeHelper.isLeaves(s)) {
+                leaves.add(q.toImmutable());
+                int[] v = {q.getX() - root.getX(), q.getY() - root.getY(), q.getZ() - root.getZ()};
+                for (int k = 0; k < 3; k++) {
+                    lo[k] = Math.min(lo[k], v[k]);
+                    hi[k] = Math.max(hi[k], v[k]);
+                }
+            }
+        }
+        int upper = 0;
+        int bare = 0;
+        for (BlockPos w : wood) {
+            if (w.getY() < top - 3) {
+                continue;
+            }
+            upper++;
+            boolean near = false;
+            for (BlockPos n : BlockPos.getAllInBoxMutable(w.add(-2, -2, -2), w.add(2, 2, 2))) {
+                if (leaves.contains(n)) {
+                    near = true;
+                    break;
+                }
+            }
+            if (!near) {
+                bare++;
+            }
+        }
+        int bx = leaves.isEmpty() ? 0 : hi[0] - lo[0] + 1;
+        int by = leaves.isEmpty() ? 0 : hi[1] - lo[1] + 1;
+        int bz = leaves.isEmpty() ? 0 : hi[2] - lo[2] + 1;
+        int fill = leaves.isEmpty() ? 0 : 100 * leaves.size() / (bx * by * bz);
+        // The trunk from the base: how often it turns (vanilla's bending trunk turns once, up to sideways).
+        int turns = 0;
+        BlockPos at = root.up();
+        EnumFacingHolder prev = new EnumFacingHolder();
+        java.util.Set<BlockPos> seen = new java.util.HashSet<BlockPos>();
+        while (TreeHelper.isBranch(world.getBlockState(at)) && seen.add(at)) {
+            net.minecraft.util.EnumFacing go = null;
+            int best = 0;
+            for (net.minecraft.util.EnumFacing f : net.minecraft.util.EnumFacing.VALUES) {
+                BlockPos n = at.offset(f);
+                IBlockState s = world.getBlockState(n);
+                if (f != net.minecraft.util.EnumFacing.DOWN && !seen.contains(n) && TreeHelper.isBranch(s)) {
+                    int r = TreeHelper.getTreePart(s).getRadius(s);
+                    if (r > best) {
+                        best = r;
+                        go = f;
+                    }
+                }
+            }
+            if (go == null) {
+                break;
+            }
+            if (prev.f != null && prev.f != go) {
+                turns++;
+            }
+            prev.f = go;
+            at = at.offset(go);
+        }
+        return new int[] {wood.size(), leaves.size(), upper, bare, fill, bx, by, bz, turns};
+    }
+
+    private static final class EnumFacingHolder {
+        net.minecraft.util.EnumFacing f;
+    }
+
+    /** Side views of a tree (looking north, then looking east): # wood, o leaves, . air; top row first. */
+    private void sideView(WorldServer world, BlockPos root) {
+        for (int axis = 0; axis < 2; axis++) {
+            this.out.println("    side view " + (axis == 0 ? "x across (looking along z)" : "z across (looking along x)") + ":");
+            for (int y = 16; y >= 1; y--) {
+                StringBuilder row = new StringBuilder("    ");
+                boolean any = false;
+                for (int a = -7; a <= 7; a++) {
+                    char ch = '.';
+                    for (int b = -7; b <= 7; b++) {
+                        BlockPos q = axis == 0 ? root.add(a, y, b) : root.add(b, y, a);
+                        IBlockState s = world.getBlockState(q);
+                        if (TreeHelper.isBranch(s)) {
+                            ch = '#';
+                            break;
+                        } else if (TreeHelper.isLeaves(s)) {
+                            ch = 'o';
+                        }
+                    }
+                    any |= ch != '.';
+                    row.append(ch);
+                }
+                if (any) {
+                    this.out.println(row);
+                }
+            }
+        }
     }
 
     /** One tree's wood and leaves: tips, tips with no leaf touching, thin wood with no leaf near, thin-on-thick joins. */

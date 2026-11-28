@@ -940,7 +940,10 @@ final class BackportSpecies extends Species {
             limbJoints(world, rootPos, plan, worldgen ? 2 : 3);
         }
         if (family.equals("azalea")) {
-            flower(world, rootPos, random, worldgen ? 1.0F : 0.02F);
+            // Planned vanilla leaves already carry their flowering share (Plan#flowering).
+            if (plan.foliage.isEmpty() || !(getLeavesProperties().getCellKit() instanceof VanillaFoliageKit)) {
+                flower(world, rootPos, random, worldgen ? 1.0F : 0.02F);
+            }
             if (worldgen) {
                 Block rooted = Trees.block(Trees.CC, "rooted_dirt");
                 IBlockState below = world.getBlockState(rootPos.down());

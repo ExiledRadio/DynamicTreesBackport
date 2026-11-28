@@ -162,10 +162,14 @@ public final class Trees {
 
         // Vanilla's azalea tree is oak logs with azalea leaves, one in four flowering.
         Def azalea = new Def("azalea", CC, "azalea",
-                list(new LeavesDef("azalea_leaves", 2, "deciduous", 3), new LeavesDef("flowering_azalea_leaves", 3, "deciduous", 3)),
+                list(new LeavesDef("azalea_leaves", 2, "vanilla", 3), new LeavesDef("flowering_azalea_leaves", 3, "vanilla", 3)),
                 list(new SpeciesDef("azalea", Shapes::azalea, 0)),
                 list("azalea", "flowering_azalea"), Collections.<String>emptyList());
         azalea.logOwner = new String[] {"minecraft", "log"};
+        // Vanilla's loose random spread around the top of the trunk, not Dynamic Trees' leaves around twig tips: those
+        // live only on the newest ends, so a growing azalea's leaves moved out with its tips and left the trunk bare.
+        // Its leaves live while wood is within six leaves (Canopy), so it needs no twigs.
+        azalea.twigChance = 0.0F;
         // 1.18's #azalea_grows_on: #dirt, #sand, #terracotta, snow_block, powder_snow (RootSystemFeature).
         azalea.worldgenSoils = new String[] {"sandlike", "hardclaylike", Trees.AZALEA_SNOW};
         DEFS.add(azalea);

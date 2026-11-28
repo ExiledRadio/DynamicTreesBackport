@@ -208,8 +208,8 @@ final class Shapes {
 
     /**
      * {@code azalea_tree}: {@code BendingTrunkPlacer(4, 2, 0, leaves from 3 up, bend 1-2)},
-     * {@code RandomSpreadFoliagePlacer(radius 3, height 2)}: a short trunk that kinks to one side at the top and ends
-     * in a short sideways arm.
+     * {@code RandomSpreadFoliagePlacer(radius 3, height 2)}: a short straight trunk that bends once at the top into a
+     * short sideways arm, under vanilla's loose leaves around each of its attachments.
      */
     static Plan azalea(Random r) {
         Plan p = new Plan();
@@ -217,37 +217,38 @@ final class Shapes {
         int height = 4 + r.nextInt(3) + r.nextInt(1);
         EnumFacing dir = new EnumFacing[] {EnumFacing.NORTH, EnumFacing.EAST, EnumFacing.SOUTH, EnumFacing.WEST}[r.nextInt(4)];
         int logHeight = height - 1;
+        // Vanilla's logs, in its order: up, a diagonal step or two sideways at the top, then the bend's arm.
+        List<BlockPos> vanilla = new ArrayList<BlockPos>();
         BlockPos cursor = Plan.base();
-        BlockPos last = BlockPos.ORIGIN;
         for (int i = 0; i <= logHeight; i++) {
             if (i + 1 >= logHeight + r.nextInt(2)) {
                 cursor = cursor.offset(dir);
             }
-            BlockPos next = p.to(last, cursor, true);
-            if (next == null) {
-                break;
-            }
-            last = next;
+            vanilla.add(cursor);
             if (i >= 3) {
-                p.ends.add(last);
+                p.ends.add(cursor);
             }
             cursor = cursor.up();
         }
         int bend = between(r, 1, 2);
         for (int i = 0; i <= bend; i++) {
-            BlockPos next = p.to(last, cursor, true);
-            if (next == null) {
-                break;
-            }
-            last = next;
-            p.ends.add(last);
+            vanilla.add(cursor);
+            p.ends.add(cursor);
             cursor = cursor.offset(dir);
+        }
+        // Dynamic Trees grows face to face only, so vanilla's diagonal steps become one bend: straight up to the arm's
+        // height, then sideways along it. Following each diagonal step (up, across, up, across) zigzags.
+        BlockPos tip = vanilla.get(vanilla.size() - 1);
+        BlockPos last = p.up(BlockPos.ORIGIN, tip.getY());
+        if (last != null) {
+            p.to(last, tip, false);
         }
         // random_spread_foliage_placer (50 tries) at every attachment, a leaf in four flowering.
         java.util.Set<BlockPos> tree = new java.util.HashSet<BlockPos>();
         for (BlockPos end : new ArrayList<BlockPos>(p.ends)) {
             p.leaves(end, Foliage.randomSpread(r, end, 50, tree, p.flowering, p));
         }
+        p.reach();
         return p;
     }
 

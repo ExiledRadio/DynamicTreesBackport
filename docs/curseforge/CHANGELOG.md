@@ -19,6 +19,7 @@
 *   **Mangroves**: the trunk tapers from the whole log over the roots to the top, instead of a whole log then a thin pole, and branches stop at the crown instead of climbing far above it to a lone clump of leaves.
 *   Faster world generation: leaf litter under Dynamic Trees' trees checks the biome before walking each column, and tree decorations never generate a neighboring chunk.
 *   Fixed: static azalea trees on sand, terracotta and snow, such as a pale garden's shore over a lush cave. The dynamic azalea grows on every ground vanilla's does.
+*   Fixed: dynamic azaleas lost the leaves along their branches as they grew, ending as a bare bent trunk under a block of leaves. They keep vanilla's loose canopy around the top of the trunk, and the trunk bends once at the top instead of zigzagging.
 *   Fixed: static mangroves on clay. Dynamic Trees now takes clay as mangrove soil, as the propagule does.
 *   Fixed: pale gardens had pale oak leaves floating off their trees, and hanging moss with nothing above it. A generated pale oak drops the leaves its branches cannot reach, and a cleared hanging moss goes as a whole strand.
 
