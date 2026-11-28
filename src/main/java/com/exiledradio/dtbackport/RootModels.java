@@ -53,9 +53,22 @@ public final class RootModels {
             this.inner = inner;
         }
 
+        /**
+         * Every face as a general face. Dynamic Trees files a root's faces under a side, and 1.12.2 lights a side's
+         * faces from the neighbor on that side: a solid block there (light 0) blackened a root standing inside its own
+         * block. A general face takes its own block's light unless it lies on the block's edge, as vanilla's own
+         * thin parts do; it is no longer culled by that neighbor, a few hidden faces more.
+         */
         @Override
         public List<BakedQuad> getQuads(@Nullable IBlockState state, @Nullable EnumFacing side, long rand) {
-            return this.inner.getQuads(state, side, rand);
+            if (side != null) {
+                return java.util.Collections.emptyList();
+            }
+            List<BakedQuad> all = new java.util.ArrayList<>(this.inner.getQuads(state, null, rand));
+            for (EnumFacing f : EnumFacing.VALUES) {
+                all.addAll(this.inner.getQuads(state, f, rand));
+            }
+            return all;
         }
 
         @Override
