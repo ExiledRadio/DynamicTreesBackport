@@ -425,6 +425,33 @@ public final class SpeciesCheck {
         this.out.println(String.format("  spacing %s: %d trees in %d columns (%.1f per 32x32), nearest neighbor %s; %s",
                 biome.getRegistryName(), roots.size(), columns, per, dist, kinds));
         check("spacing " + biome.getRegistryName() + ": dynamic trees generated", roots.size() > 0, roots.size());
+        if (String.valueOf(biome.getRegistryName()).endsWith("dappled_forest")) {
+            // 26.3's _leaf_litter poplars: shelf mushrooms on 40% of trunks, leaf litter around their feet.
+            int poplars = 0, mushroomed = 0, littered = 0;
+            for (BlockPos root : roots) {
+                Block trunk = world.getBlockState(root.up()).getBlock();
+                if (trunk.getRegistryName() == null || !trunk.getRegistryName().getPath().contains("poplar")) {
+                    continue;
+                }
+                poplars++;
+                boolean shelf = false, litter = false;
+                for (BlockPos q : BlockPos.getAllInBox(root.add(-1, 1, -1), root.add(1, 6, 1))) {
+                    Block b = world.getBlockState(q).getBlock();
+                    shelf |= b.getRegistryName() != null && b.getRegistryName().getPath().equals("shelf_mushroom");
+                }
+                for (BlockPos q : BlockPos.getAllInBox(root.add(-4, -2, -4), root.add(4, 3, 4))) {
+                    Block b = world.getBlockState(q).getBlock();
+                    litter |= b.getRegistryName() != null && b.getRegistryName().getPath().equals("leaf_litter");
+                }
+                mushroomed += shelf ? 1 : 0;
+                littered += litter ? 1 : 0;
+            }
+            this.out.println(String.format("  dappled forest poplars: %d, with shelf mushrooms %d (%.0f%%), with leaf litter %d",
+                    poplars, mushroomed, poplars == 0 ? 0.0 : mushroomed * 100.0 / poplars, littered));
+            check("dappled forest poplars get shelf mushrooms (about 40%)",
+                    poplars > 0 && mushroomed * 100 >= poplars * 20 && mushroomed * 100 <= poplars * 60, mushroomed + "/" + poplars);
+            check("dappled forest poplars get leaf litter", poplars > 0 && littered * 2 >= poplars, littered + "/" + poplars);
+        }
     }
 
     private void survey(WorldServer world, int x0, int z0, int r) {
@@ -661,7 +688,12 @@ public final class SpeciesCheck {
         }
         IBlockState base = world.getBlockState(root.up());
         int baseR = TreeHelper.isBranch(base) ? TreeHelper.getTreePart(base).getRadius(base) : 0;
-        return String.format("reach %.1f, ", reach) + "wood " + wood.size() + ", base r" + baseR + ", top " + top + ", leaves " + leaves + " (" + (wood.isEmpty() ? 0 : leaves / wood.size())
+        StringBuilder column = new StringBuilder();
+        for (BlockPos c = root.up(); TreeHelper.isBranch(world.getBlockState(c)); c = c.up()) {
+            IBlockState cs = world.getBlockState(c);
+            column.append(column.length() == 0 ? "" : ",").append(TreeHelper.getTreePart(cs).getRadius(cs));
+        }
+        return String.format("reach %.1f, ", reach) + "wood " + wood.size() + ", column r[" + column + "], top " + top + ", leaves " + leaves + " (" + (wood.isEmpty() ? 0 : leaves / wood.size())
                 + " per log), tips " + tips + " bare " + bareTips + ", thin wood " + thin + " bare " + bareWood + ", thin-on-thick " + stubs + where;
     }
 

@@ -77,8 +77,14 @@ final class Decorators {
             hangingPropagules(world, rand, leaves, flags);
         } else if (family.equals("paleoak")) {
             paleMoss(world, rand, logs, leaves, flags);
-        } else if (family.equals("poplar") && flags != 2) {
-            // A generated poplar gets its mushrooms from Game Drops Backport, which grew it; a grown one here.
+        } else if (family.equals("poplar") && (flags != 2 || !grownForBackport())) {
+            // A poplar Game Drops Backport asked Core to grow (a camp's) gets its decorators there. One Dynamic Trees'
+            // biome worldgen placed (the dappled forest's) is 26.3's _leaf_litter tree: leaf litter and shelf mushrooms
+            // here, as is a grown one's mushrooms.
+            if (flags == 2) {
+                leafLitter(world, rand, logs, 96, 4, 2, false, flags);
+                leafLitter(world, rand, logs, 150, 2, 2, true, flags);
+            }
             shelfMushrooms(world, rand, rootPos.up(), flags);
         }
     }
@@ -131,6 +137,96 @@ final class Decorators {
                 ((com.ferreusveritas.dynamictrees.blocks.BlockBranch) s.getBlock()).setRadius(world, base.up(dy), 8, null, flags);
             }
         }
+    }
+
+    private static java.lang.reflect.Method growing;
+    private static boolean lookedForGrowing;
+
+    /** Core 1.5.0's {@code DynamicTrees.growing()}: a backport's own decoration is growing this tree. False on an older Core. */
+    private static boolean grownForBackport() {
+        if (!lookedForGrowing) {
+            lookedForGrowing = true;
+            try {
+                growing = com.exiledradio.backportcore.compat.DynamicTrees.class.getMethod("growing");
+            } catch (NoSuchMethodException | LinkageError e) {
+                growing = null;
+            }
+        }
+        if (growing == null) {
+            return false;
+        }
+        try {
+            return (Boolean) growing.invoke(null);
+        } catch (ReflectiveOperationException | RuntimeException e) {
+            return false;
+        }
+    }
+
+    private static final EnumFacing[] HORIZONTAL = {EnumFacing.NORTH, EnumFacing.EAST, EnumFacing.SOUTH, EnumFacing.WEST};
+
+    /**
+     * Game Drops Backport's {@code leafLitter} (26.3's {@code PlaceOnGroundDecorator}): {@code tries} times, a spot within
+     * {@code radius} of the trunk's bottom and {@code height} of its level; on a full block, air above, open to the sky
+     * through leaves; Tricky Trials Backport's leaf litter, a random facing and 1 to 3 (or 4) segments.
+     */
+    @SuppressWarnings({"unchecked", "rawtypes"})
+    private static void leafLitter(World world, Random rand, List<BlockPos> logs, int tries, int radius, int height,
+            boolean four, int flags) {
+        Block litter = Trees.block(Trees.TT, "leaf_litter");
+        if (litter == null || logs.isEmpty()) {
+            return;
+        }
+        int minY = logs.get(0).getY();
+        int minX = Integer.MAX_VALUE, maxX = Integer.MIN_VALUE, minZ = Integer.MAX_VALUE, maxZ = Integer.MIN_VALUE;
+        for (BlockPos p : logs) {
+            if (p.getY() == minY) {
+                minX = Math.min(minX, p.getX());
+                maxX = Math.max(maxX, p.getX());
+                minZ = Math.min(minZ, p.getZ());
+                maxZ = Math.max(maxZ, p.getZ());
+            }
+        }
+        BlockPos.MutableBlockPos at = new BlockPos.MutableBlockPos();
+        for (int i = 0; i < tries; i++) {
+            at.setPos(minX - radius + rand.nextInt(maxX - minX + 2 * radius + 1),
+                    minY - height + rand.nextInt(2 * height + 1),
+                    minZ - radius + rand.nextInt(maxZ - minZ + 2 * radius + 1));
+            BlockPos above = at.up();
+            if (!world.isBlockLoaded(at)) {
+                continue;
+            }
+            IBlockState aboveState = world.getBlockState(above);
+            IBlockState ground = world.getBlockState(at);
+            if ((aboveState.getBlock().isAir(aboveState, world, above) || aboveState.getBlock() == Blocks.VINE)
+                    && ground.isOpaqueCube() && ground.isFullCube()
+                    && motionBlockingNoLeaves(world, at.getX(), at.getZ()) <= above.getY()) {
+                int pick = rand.nextInt(four ? 16 : 12);
+                IBlockState s = litter.getDefaultState();
+                for (IProperty p : s.getPropertyKeys()) {
+                    if ("facing".equals(p.getName()) && p.getAllowedValues().contains(HORIZONTAL[pick % 4])) {
+                        s = s.withProperty(p, HORIZONTAL[pick % 4]);
+                    } else if ("segment_amount".equals(p.getName()) && p.getAllowedValues().contains(pick / 4 + 1)) {
+                        s = s.withProperty(p, pick / 4 + 1);
+                    }
+                }
+                world.setBlockState(above, s, flags);
+            }
+        }
+    }
+
+    /** {@code MOTION_BLOCKING_NO_LEAVES}: one above the highest solid or liquid block that is not leaves. */
+    private static int motionBlockingNoLeaves(World world, int x, int z) {
+        BlockPos.MutableBlockPos at = new BlockPos.MutableBlockPos(x, world.getHeight(x, z) + 1, z);
+        while (at.getY() > 0) {
+            at.setY(at.getY() - 1);
+            IBlockState s = world.getBlockState(at);
+            if ((s.getMaterial().blocksMovement() || s.getMaterial().isLiquid())
+                    && s.getMaterial() != net.minecraft.block.material.Material.LEAVES
+                    && !(s.getBlock() instanceof BlockDynamicLeaves)) {
+                return at.getY() + 1;
+            }
+        }
+        return 0;
     }
 
     /** {@code isBlockReplaceableWithShelfMushroom}: replaceable, and no water there or beside it. */

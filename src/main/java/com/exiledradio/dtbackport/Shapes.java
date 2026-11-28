@@ -149,6 +149,9 @@ final class Shapes {
         // every branch log, a branch's end and two below it, and one above the trunk's top.
         List<BlockPos> attachments = new ArrayList<BlockPos>();
         BlockPos at = p.up(BlockPos.ORIGIN, 1 + p.rootOffset);
+        // A branch climbs no higher than the crown's center, one above the trunk's top: vanilla's from near the top can stair-step 6 above it, where
+        // Dynamic Trees' leaves make one small clump on a long bare arm.
+        int crown = 1 + p.rootOffset + height - 1;
         for (int i = 0; i < height && at != null; i++) {
             if (i > 0) {
                 BlockPos up = p.step(at, EnumFacing.UP);
@@ -167,7 +170,7 @@ final class Shapes {
                 BlockPos log = at;
                 int x = at.getX();
                 int z = at.getZ();
-                for (int j = start; j < height && steps > 0; j++, steps--) {
+                for (int j = start; j < height && steps > 0 && y + j <= crown + 1; j++, steps--) {
                     if (j >= 1) {
                         x += dir.getXOffset();
                         z += dir.getZOffset();
