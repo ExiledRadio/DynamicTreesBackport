@@ -90,6 +90,8 @@ final class BackportSpecies extends Species {
         addGenFeature(new com.ferreusveritas.dynamictrees.systems.featuregen.FeatureGenClearVolume(6));
         // After Dynamic Trees' clearing: the garden's hanging moss and vines where the crown goes.
         addGenFeature(new ClearVegetation());
+        // First of the post-generation features, so the moss decorator never hangs moss under a leaf that is going.
+        addGenFeature(new SettleLeaves(), IGenFeature.POSTGEN);
         addGenFeature(new com.ferreusveritas.dynamictrees.systems.featuregen.FeatureGenFlareBottom());
         addGenFeature(new com.ferreusveritas.dynamictrees.systems.featuregen.FeatureGenMound(5));
         addGenFeature(new com.ferreusveritas.dynamictrees.systems.featuregen.FeatureGenRoots(13).setScaler((inRadius, trunkRadius) -> {
@@ -155,9 +157,80 @@ final class BackportSpecies extends Species {
                         && !s.getBlock().isReplaceable(world, p) && Canopy.replaceableByTrees(world, p, s)
                         && !world.getBlockState(p.down()).isSideSolid(world, p.down(), EnumFacing.UP)) {
                     world.setBlockState(p, Blocks.AIR.getDefaultState(), 2);
+                    // The strand's lower end, below the cleared box (or on a column cleared top down), would hang from
+                    // nothing: a hanging strand goes whole, as vanilla's breaks block by block from the top.
+                    for (BlockPos q = p.down(); world.getBlockState(q).getBlock() == s.getBlock(); q = q.down()) {
+                        world.setBlockState(q, Blocks.AIR.getDefaultState(), 2);
+                    }
                 }
             }
             return rootPos;
+        }
+    }
+
+    /**
+     * Dynamic Trees' worldgen ages a new tree's leaves three times ({@code TreeHelper.ageVolume}), and a leaf that dies
+     * there does not put its neighbors back in the queue: a neighbor already settled keeps the hydro the dead leaf gave
+     * it. In a pale garden many cluster cells are taken (the slope, a neighbor's trunk or limb, its leaves), so leaves
+     * die in those passes and leave 1-hydro leaves standing alone or in twos, cut off from every branch. Dynamic Trees
+     * would only take them on a random tick, long after. Here the tree's leaves are settled to the end, as their random
+     * ticks would: each leaf the dark oak's cell solver gives 0 goes, and its neighbors are asked again.
+     */
+    private final class SettleLeaves implements com.ferreusveritas.dynamictrees.api.IPostGenFeature {
+        @Override
+        public boolean postGeneration(World world, BlockPos rootPos, Species species, Biome biome, int radius, List<BlockPos> endPoints,
+                SafeChunkBounds bounds, IBlockState initialDirtState) {
+            if (endPoints.isEmpty()) {
+                return false;
+            }
+            ILeavesProperties props = species.getLeavesProperties();
+            int x0 = Integer.MAX_VALUE, y0 = Integer.MAX_VALUE, z0 = Integer.MAX_VALUE;
+            int x1 = Integer.MIN_VALUE, y1 = Integer.MIN_VALUE, z1 = Integer.MIN_VALUE;
+            for (BlockPos e : endPoints) {
+                x0 = Math.min(x0, e.getX());
+                y0 = Math.min(y0, e.getY());
+                z0 = Math.min(z0, e.getZ());
+                x1 = Math.max(x1, e.getX());
+                y1 = Math.max(y1, e.getY());
+                z1 = Math.max(z1, e.getZ());
+            }
+            // The dark oak's leaf cluster reaches 3 out and 3 up from an end, 1 down; one more all round.
+            java.util.ArrayDeque<BlockPos> queue = new java.util.ArrayDeque<BlockPos>();
+            java.util.Set<BlockPos> queued = new java.util.HashSet<BlockPos>();
+            for (BlockPos p : BlockPos.getAllInBox(new BlockPos(x0 - 4, y0 - 2, z0 - 4), new BlockPos(x1 + 4, y1 + 4, z1 + 4))) {
+                if (bounds.inBounds(p, false) && ours(world.getBlockState(p), props)) {
+                    queue.add(p);
+                    queued.add(p);
+                }
+            }
+            int budget = queue.size() * 8;
+            while (!queue.isEmpty() && budget-- > 0) {
+                BlockPos p = queue.poll();
+                queued.remove(p);
+                IBlockState state = world.getBlockState(p);
+                if (!ours(state, props)) {
+                    continue;
+                }
+                int hydro = ((BlockDynamicLeaves) state.getBlock()).getHydrationLevelFromNeighbors(world, p, props);
+                if (hydro == state.getValue(BlockDynamicLeaves.HYDRO)) {
+                    continue;
+                }
+                // A leaf that goes tells its neighbors (flag 1): hanging moss under it falls, as when a leaf decays.
+                world.setBlockState(p, hydro == 0 ? Blocks.AIR.getDefaultState() : props.getDynamicLeavesState(hydro), hydro == 0 ? 3 : 2);
+                for (EnumFacing f : EnumFacing.VALUES) {
+                    BlockPos n = p.offset(f);
+                    if (bounds.inBounds(n, false) && !queued.contains(n) && ours(world.getBlockState(n), props)) {
+                        queue.add(n);
+                        queued.add(n);
+                    }
+                }
+            }
+            return true;
+        }
+
+        private boolean ours(IBlockState state, ILeavesProperties props) {
+            return state.getBlock() instanceof BlockDynamicLeaves
+                    && ((BlockDynamicLeaves) state.getBlock()).getProperties(state).getTree() == props.getTree();
         }
     }
 
