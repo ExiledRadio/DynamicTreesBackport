@@ -1,3 +1,13 @@
+# 1.0.3 (unreleased)
+
+*   Growing mangrove roots (dtbackport:mangroveroot) are see-through: strands broken in staggered gaps over a darker,
+    offset core lattice instead of a solid core (tools/mangrove_root_textures.py; variant 2 of 3). Cutout layer, not
+    cutout mipped; core faces turn with the grain.
+*   dtbackport:mangrovesurfaceroot, the mangrove family's BlockSurfaceRoot (holds water with Fluidlogged API): laid
+    from each prop root's landing block outward, 2-4 blocks, radius 6 tapering to 2 through FeatureGenRoots-style
+    scaler (trunk radius 3 -> none, 8 -> full). A prop root beside one counts as a radius-8 connection, so it stays
+    while the prop root does. Without Fluidlogged API never in water. No ambient occlusion (RootModels).
+
 # 1.0.2 (unreleased)
 
 *   Dynamic Trees' leaf kits (deciduous; dark oak for the pale oak) replace the vanilla foliage placers: leaves grow

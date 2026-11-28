@@ -22,8 +22,8 @@ import net.minecraftforge.fml.relauncher.SideOnly;
 /**
  * Dynamic Trees' surface roots are thin pieces lying on the ground and climbing its steps. With smooth lighting, 1.12.2
  * shades them as if they were full blocks: a root rising beside the trunk takes the trunk's corner shadow, which shows
- * as dark pixels on pale oak's light bark. A surface root is drawn without that ambient occlusion, as other thin
- * decorations are; its light is still its own block's.
+ * as dark pixels on pale oak's light bark. The pale oak's and the mangrove's surface roots are drawn without that ambient
+ * occlusion, as other thin decorations are; their light is still their own block's.
  */
 @SideOnly(Side.CLIENT)
 @Mod.EventBusSubscriber(modid = DynamicTreesBackport.MOD_ID, value = Side.CLIENT)
@@ -34,11 +34,13 @@ public final class RootModels {
 
     @SubscribeEvent
     public static void bake(ModelBakeEvent event) {
-        // Only this key (VintageFix bakes lazily; never walk the registry's keys).
-        ModelResourceLocation key = new ModelResourceLocation(new ResourceLocation(DynamicTreesBackport.MOD_ID, "paleoakroot"), "normal");
-        IBakedModel model = event.getModelRegistry().getObject(key);
-        if (model != null && !(model instanceof NoOcclusion)) {
-            event.getModelRegistry().putObject(key, new NoOcclusion(model));
+        // Only these keys (VintageFix bakes lazily; never walk the registry's keys).
+        for (String root : new String[] {"paleoakroot", "mangrovesurfaceroot"}) {
+            ModelResourceLocation key = new ModelResourceLocation(new ResourceLocation(DynamicTreesBackport.MOD_ID, root), "normal");
+            IBakedModel model = event.getModelRegistry().getObject(key);
+            if (model != null && !(model instanceof NoOcclusion)) {
+                event.getModelRegistry().putObject(key, new NoOcclusion(model));
+            }
         }
     }
 

@@ -149,7 +149,8 @@ final class MangroveRootBlock extends Block implements Waterloggable {
     @Override
     @SideOnly(Side.CLIENT)
     public BlockRenderLayer getRenderLayer() {
-        return BlockRenderLayer.CUTOUT_MIPPED;
+        // Cutout, as vanilla's mangrove roots: mipmapping thins a see-through lattice away to nothing at a distance.
+        return BlockRenderLayer.CUTOUT;
     }
 
     private static Block roots() {

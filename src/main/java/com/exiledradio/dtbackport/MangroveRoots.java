@@ -1,6 +1,7 @@
 package com.exiledradio.dtbackport;
 
 import com.exiledradio.backportcore.waterlog.Waterlogging;
+import com.ferreusveritas.dynamictrees.util.SafeChunkBounds;
 import net.minecraft.block.Block;
 import net.minecraft.block.material.Material;
 import net.minecraft.block.state.IBlockState;
@@ -83,7 +84,7 @@ final class MangroveRoots {
     }
 
     /** @param trunk the trunk log the arms leave from, {@code rootOffset} above the trunk's first log */
-    static void place(World world, Random random, BlockPos trunk, boolean worldgen) {
+    static void place(World world, Random random, BlockPos trunk, boolean worldgen, SafeChunkBounds bounds) {
         int flags = worldgen ? 2 | 16 : 3;
         boolean laid = trunk.equals(laidOutTrunk) && laidOut != null;
         List<List<BlockPos>> arms = laid ? laidOut : arms(world, random, trunk);
@@ -100,6 +101,7 @@ final class MangroveRoots {
         for (BlockPos p : mossy) {
             moss(world, p, flags);
         }
+        surface(world, trunk, arms, flags, bounds);
     }
 
     /** A growing tree's arms, laid out once (the same every time for its trunk) and placed as far as it has grown. */
@@ -141,6 +143,165 @@ final class MangroveRoots {
                 }
             }
         }
+        surface(world, trunk, arms, 3, SafeChunkBounds.ANY);
+    }
+
+    // --- surface roots ---------------------------------------------------------------------------------------------
+
+    /** The mangrove family's surface root block, made with the family ({@link BackportFamily}). */
+    static MangroveSurfaceRoot surfaceRoots;
+
+    /** Surface roots run this many blocks from where a prop root lands, 2 to 4. */
+    private static final int SURFACE_MIN = 2;
+    private static final int SURFACE_MAX = 4;
+    /** A surface root's radius by the prop root and at its tip, with a grown trunk. */
+    private static final int SURFACE_BASE = 6;
+    private static final int SURFACE_TIP = 2;
+
+    /**
+     * FeatureGenRoots' scaler, for the mangrove: a surface root's radius grows with the trunk's. None while the trunk's
+     * radius is 3 or less, full once it is a whole log.
+     */
+    static final java.util.function.BiFunction<Integer, Integer, Integer> SURFACE_SCALER = (inRadius, trunkRadius) -> {
+        float scale = net.minecraft.util.math.MathHelper.clamp((trunkRadius - 3) / 5.0F, 0.0F, 1.0F);
+        return Math.round(inRadius * scale);
+    };
+
+    /**
+     * Dynamic Trees' surface roots where each prop root lands: from the prop root's last block above the ground, 2 to 4
+     * blocks along the ground away from the tree, thick by the prop root and thinner to the tip (each thinner than the
+     * one before, as a Dynamic Trees root must be to stay), scaled by the trunk ({@link #SURFACE_SCALER}). They follow
+     * the ground a step up or down. Without Fluidlogged API they lie only on dry ground and never take the place of
+     * water; with it they keep the water they lie in. A root is never made thinner. Drawn from a random of their own,
+     * so a generated tree's draws stay vanilla's.
+     */
+    static void surface(World world, BlockPos trunk, List<List<BlockPos>> arms, int flags, SafeChunkBounds bounds) {
+        MangroveSurfaceRoot roots = surfaceRoots;
+        if (roots == null || block == null) {
+            return;
+        }
+        int trunkRadius = com.ferreusveritas.dynamictrees.api.TreeHelper.getRadius(world, trunk);
+        if (SURFACE_SCALER.apply(SURFACE_BASE, trunkRadius) < 2) {
+            return;
+        }
+        for (int a = 0; a < arms.size(); a++) {
+            List<BlockPos> arm = arms.get(a);
+            BlockPos landing = landing(world, arm);
+            if (landing == null) {
+                continue;
+            }
+            EnumFacing out = facing(trunk, arm.get(0));
+            Random rand = new Random(world.getSeed() ^ trunk.toLong() * 31L ^ (a + 1) * 0x5DEECE66DL);
+            int length = SURFACE_MIN + rand.nextInt(SURFACE_MAX - SURFACE_MIN + 1);
+            // One step aside now and then, so the roots wander a little as Dynamic Trees' do.
+            int aside = rand.nextInt(3) == 0 ? 1 + rand.nextInt(length - 1) : -1;
+            EnumFacing side = rand.nextBoolean() ? out.rotateY() : out.rotateYCCW();
+            BlockPos at = landing;
+            int last = MangroveSurfaceRoot.PROP_ROOT;
+            for (int i = 0; i < length; i++) {
+                int in = Math.round(SURFACE_BASE - (SURFACE_BASE - SURFACE_TIP) * i / (float) Math.max(1, length - 1));
+                int radius = Math.min(last - 1, SURFACE_SCALER.apply(in, trunkRadius));
+                if (radius < 1) {
+                    break;
+                }
+                // The first lies beside the prop root and level with it: the prop root holds it.
+                BlockPos next = step(world, at, i == aside ? side : out, i > 0);
+                if (next == null || !bounds.inBounds(next, true)) {
+                    break;
+                }
+                IBlockState here = world.getBlockState(next);
+                if (here.getBlock() == roots && roots.getRadius(here) >= radius) {
+                    // Already this thick (an earlier pulse, or another arm's root): it stays as it is.
+                    last = roots.getRadius(here);
+                } else {
+                    last = setSurface(world, next, roots, radius, flags);
+                }
+                at = next;
+            }
+        }
+    }
+
+    private static int setSurface(World world, BlockPos pos, MangroveSurfaceRoot roots, int radius, int flags) {
+        IBlockState state = roots.getStateForRadius(radius);
+        if (world.getBlockState(pos).getMaterial() == Material.WATER || Waterlogging.hasWater(world, pos)) {
+            Waterlogging.placeWithWater(world, pos, state, flags);
+        } else {
+            world.setBlockState(pos, state, flags);
+        }
+        return radius;
+    }
+
+    /**
+     * Where a prop root lands, once it has grown all the way: its lowest block above the ground (a growing root or a
+     * whole one, on whole ground), the furthest out of those.
+     */
+    private static BlockPos landing(World world, List<BlockPos> arm) {
+        BlockPos found = null;
+        for (BlockPos p : arm) {
+            Block b = world.getBlockState(p).getBlock();
+            if (!isRoot(b)) {
+                return null;
+            }
+            if ((found == null || p.getY() <= found.getY()) && MangroveSurfaceRoot.isPropRoot(b) && ground(world, p.down())) {
+                found = p;
+            }
+        }
+        return found;
+    }
+
+    private static EnumFacing facing(BlockPos trunk, BlockPos first) {
+        BlockPos d = first.subtract(trunk);
+        return EnumFacing.getFacingFromVector(d.getX(), 0, d.getZ());
+    }
+
+    /**
+     * The next block of a surface root, {@code dir} of {@code from}: level with it, or (when {@code climb}) a step up or
+     * down, as Dynamic Trees' roots follow the ground. Null where none can go.
+     */
+    private static BlockPos step(World world, BlockPos from, EnumFacing dir, boolean climb) {
+        BlockPos level = from.offset(dir);
+        if (free(world, level)) {
+            if (ground(world, level.down())) {
+                return level;
+            }
+            // Down a step: open air over it, so Dynamic Trees joins it to the root above.
+            BlockPos down = level.down();
+            if (climb && world.isAirBlock(level) && free(world, down) && ground(world, down.down())) {
+                return down;
+            }
+            return null;
+        }
+        // Up a step onto the block in the way, with air over this root and over the step.
+        BlockPos up = level.up();
+        if (climb && ground(world, level) && world.isAirBlock(from.up()) && world.isAirBlock(up)) {
+            return up;
+        }
+        return null;
+    }
+
+    /** Ground a surface root lies on: a whole solid block (Dynamic Trees' rule for a root to stay). */
+    private static boolean ground(World world, BlockPos pos) {
+        return world.getBlockState(pos).isNormalCube();
+    }
+
+    /**
+     * Room for a surface root: air, a plant or snow it grows over, or one already there. Water only with Fluidlogged
+     * API, where the root keeps it: without it a root never takes the place of water.
+     */
+    private static boolean free(World world, BlockPos pos) {
+        IBlockState state = world.getBlockState(pos);
+        Block b = state.getBlock();
+        if (surfaceRoots != null && b == surfaceRoots) {
+            return true;
+        }
+        if (state.getMaterial() == Material.WATER) {
+            return Waterlogging.isAvailable() && b.isReplaceable(world, pos);
+        }
+        if (state.getMaterial().isLiquid() || Waterlogging.hasWater(world, pos)
+                || b instanceof com.ferreusveritas.dynamictrees.blocks.BlockDynamicLeaves) {
+            return false;
+        }
+        return b.isAir(state, world, pos) || b.isReplaceable(world, pos);
     }
 
     /** AboveRootPlacement: a moss carpet on a whole root with air above (from Caves and Cliffs Backport). */
@@ -224,7 +385,7 @@ final class MangroveRoots {
                 || block == Blocks.FLOWING_WATER || block == Blocks.SNOW_LAYER) {
             return true;
         }
-        return (MangroveRoots.block != null && block == MangroveRoots.block) || is(block, WU, "mud") || is(block, WU, "muddy_mangrove_roots") || is(block, WU, "mangrove_roots")
+        return (MangroveRoots.block != null && block == MangroveRoots.block) || (surfaceRoots != null && block == surfaceRoots) || is(block, WU, "mud") || is(block, WU, "muddy_mangrove_roots") || is(block, WU, "mangrove_roots")
                 || is(block, WU, "mangrove_propagule") || is(block, CC, "moss_carpet");
     }
 

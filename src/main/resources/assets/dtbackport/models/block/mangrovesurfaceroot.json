@@ -1,0 +1,7 @@
+{
+	"parent": "dynamictrees:block/smartmodel/branch",
+	"textures": {
+		"bark": "dtbackport:blocks/mangrove_surface_root",
+		"rings": "dtbackport:blocks/mangrove_surface_root"
+	}
+}
