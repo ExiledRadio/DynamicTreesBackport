@@ -174,6 +174,23 @@ public final class SpeciesCheck {
                     }
                     continue;
                 }
+                if (p[0].equals("relogroots")) {
+                    // relogroots <water> <pulses>: a mangrove grown that far, its roots' in-memory arms dropped as a
+                    // relog drops them, grown on: the same arms, no root outside them
+                    i++;
+                    relogRoots(world, new BlockPos(30000 + i * 40, 100, 30840), Integer.parseInt(p[1]), Integer.parseInt(p[2]),
+                            p.length > 3 && p[3].equals("plant"));
+                    continue;
+                }
+                if (p[0].equals("plantroots")) {
+                    // plantroots <water>: seagrass (or grass) over the floor and kelp (or a cobweb) here and there; a
+                    // generated and a seed grown mangrove: roots take the seagrass' place keeping its water, never kelp's
+                    i++;
+                    plantRoots(world, new BlockPos(30000 + i * 40, 100, 30900), Integer.parseInt(p[1]), false);
+                    i++;
+                    plantRoots(world, new BlockPos(30000 + i * 40, 100, 30900), Integer.parseInt(p[1]), true);
+                    continue;
+                }
                 if (p[0].equals("propagule")) {
                     // propagule: a grown hanging propagule broken drops Dynamic Trees' mangrove seed
                     i++;
@@ -1315,6 +1332,197 @@ public final class SpeciesCheck {
         }
         check(label + ": surface roots join their run through a face", loose == 0, loose + " of " + surfaces + " loose:" + where);
         check(label + ": growing prop roots join the trunk through faces", detached == 0, detached + " detached:" + where);
+    }
+
+    /**
+     * A mangrove grown until its roots start and {@code first} pulses more, then a relog as far as the roots know it (their in-memory arms dropped),
+     * then grown on: the arms planned again match the ones grown so far, and no root grows outside them.
+     */
+    @SuppressWarnings("unchecked")
+    private void relogRoots(WorldServer world, BlockPos at, int water, int first, boolean plant) {
+        floor(world, at, "wildupdatebackport:mud", water);
+        Species species = TreeRegistry.findSpecies(new ResourceLocation("dtbackport", "mangrove"));
+        net.minecraft.item.ItemStack seed = species.getSeedStack(1);
+        ((com.ferreusveritas.dynamictrees.items.Seed) seed.getItem()).doPlanting(world, at, null, seed);
+        IBlockState sap = world.getBlockState(at);
+        if (sap.getBlock() instanceof IGrowable) {
+            ((IGrowable) sap.getBlock()).grow(world, new Random(3), at, sap);
+        }
+        BlockPos root = at.down();
+        String label = "mangrove roots after a relog (water " + water + ", " + first + " pulses first" + (plant ? ", a plant grown in each arm's way" : "") + ")";
+        java.util.Map<Long, List<List<BlockPos>>> cache;
+        try {
+            java.lang.reflect.Field f = Class.forName("com.exiledradio.dtbackport.MangroveRoots").getDeclaredField("GROWING");
+            f.setAccessible(true);
+            cache = (java.util.Map<Long, List<List<BlockPos>>>) f.get(null);
+        } catch (ReflectiveOperationException e) {
+            check(label, false, e);
+            return;
+        }
+        synchronized (cache) {
+            cache.clear(); // only this tree's arms from here on
+        }
+        // Grown until it has laid out its arms, then {@code first} pulses more.
+        int extra = -1;
+        for (int pulses = 0; pulses < 400 && extra < first; pulses++) {
+            if (pulses % 40 == 0) {
+                new com.ferreusveritas.dynamictrees.systems.substances.SubstanceFertilize().setAmount(15).apply(world, root, at);
+            }
+            TreeHelper.growPulse(world, root);
+            synchronized (cache) {
+                if (extra >= 0 || !cache.isEmpty()) {
+                    extra++;
+                }
+            }
+        }
+        java.util.Set<BlockPos> planned = new java.util.HashSet<BlockPos>();
+        List<List<BlockPos>> before = null;
+        synchronized (cache) {
+            for (List<List<BlockPos>> arms : cache.values()) {
+                before = arms;
+                for (List<BlockPos> arm : arms) {
+                    planned.addAll(arm);
+                }
+            }
+            cache.clear();
+        }
+        if (before == null) {
+            check(label + ": roots planned before the relog", false, "no arms after " + first + " pulses");
+            return;
+        }
+        // Meanwhile something a root cannot grow through grows where each arm goes next (kelp, a cobweb).
+        java.util.List<BlockPos> plants = new java.util.ArrayList<BlockPos>();
+        Block kelp = block("updateaquaticbackport:kelp");
+        for (List<BlockPos> arm : before) {
+            for (BlockPos q : arm) {
+                IBlockState s = world.getBlockState(q);
+                String id = s.getBlock().getRegistryName() == null ? "" : s.getBlock().getRegistryName().toString();
+                if (plant && !id.startsWith("dtbackport:mangrove") && !id.equals("wildupdatebackport:mangrove_roots")
+                        && !id.equals("wildupdatebackport:muddy_mangrove_roots") && !id.equals("wildupdatebackport:mud")) {
+                    boolean wet = s.getMaterial() == Material.WATER;
+                    world.setBlockState(q, wet && kelp != null ? kelp.getDefaultState() : Blocks.WEB.getDefaultState(), 2);
+                    plants.add(q);
+                    break;
+                }
+            }
+        }
+        for (int pulses = 0; pulses < 200; pulses++) {
+            if (pulses % 40 == 0) {
+                new com.ferreusveritas.dynamictrees.systems.substances.SubstanceFertilize().setAmount(15).apply(world, root, at);
+            }
+            TreeHelper.growPulse(world, root);
+        }
+        List<List<BlockPos>> after = null;
+        synchronized (cache) {
+            for (List<List<BlockPos>> arms : cache.values()) {
+                after = arms;
+            }
+        }
+        StringBuilder diff = new StringBuilder();
+        if (after != null && !after.equals(before)) {
+            for (int a = 0; a < Math.max(before.size(), after.size()); a++) {
+                List<BlockPos> b = a < before.size() ? before.get(a) : java.util.Collections.<BlockPos>emptyList();
+                List<BlockPos> c = a < after.size() ? after.get(a) : java.util.Collections.<BlockPos>emptyList();
+                for (int k = 0; k < Math.max(b.size(), c.size()); k++) {
+                    BlockPos x = k < b.size() ? b.get(k) : null;
+                    BlockPos y = k < c.size() ? c.get(k) : null;
+                    if (x == null || !x.equals(y)) {
+                        diff.append(" arm ").append(a).append(" step ").append(k).append(": ").append(x == null ? null : x.subtract(at))
+                                .append(" -> ").append(y == null ? null : y.subtract(at));
+                        if (x != null) {
+                            diff.append(" (now ").append(world.getBlockState(x).getBlock().getRegistryName()).append(')');
+                        }
+                        break;
+                    }
+                }
+            }
+        }
+        int outside = 0;
+        StringBuilder where = new StringBuilder();
+        for (BlockPos q : BlockPos.getAllInBox(at.add(-16, -6, -16), at.add(16, 14, 16))) {
+            Block b = world.getBlockState(q).getBlock();
+            String id = b.getRegistryName() == null ? "" : b.getRegistryName().toString();
+            if ((id.equals("dtbackport:mangroveroot") || id.equals("wildupdatebackport:mangrove_roots")) && !planned.contains(q)) {
+                outside++;
+                if (outside <= 6) {
+                    where.append(' ').append(q.subtract(at));
+                }
+            }
+        }
+        int eaten = 0;
+        for (BlockPos q : plants) {
+            Block b = world.getBlockState(q).getBlock();
+            if (isPropRoot(b)) {
+                eaten++;
+            }
+        }
+        if (plant) {
+            check(label + ": roots stop at the plant", !plants.isEmpty() && eaten == 0, plants.size() + " plants, " + eaten + " replaced");
+        }
+        check(label + ": the arms planned again are the same", after == null || after.equals(before), diff.length() == 0 ? "same" : diff);
+        check(label + ": no root grows outside the first arms", outside == 0, outside + " outside:" + where);
+    }
+
+    private void plantRoots(WorldServer world, BlockPos at, int water, boolean seedGrown) {
+        floor(world, at, "wildupdatebackport:mud", water);
+        Block grass = water > 0 ? block("updateaquaticbackport:seagrass") : Blocks.TALLGRASS;
+        Block stop = water > 0 ? block("updateaquaticbackport:kelp") : Blocks.WEB;
+        String label = "mangrove roots through plants (water " + water + (seedGrown ? ", seed grown" : ", generated") + ")";
+        if (grass == null || stop == null) {
+            check(label, false, "no seagrass or kelp");
+            return;
+        }
+        java.util.Set<BlockPos> grassAt = new java.util.HashSet<BlockPos>();
+        java.util.Set<BlockPos> stopAt = new java.util.HashSet<BlockPos>();
+        for (BlockPos q : BlockPos.getAllInBox(at.add(-10, 0, -10), at.add(10, 0, 10))) {
+            int d = Math.max(Math.abs(q.getX() - at.getX()), Math.abs(q.getZ() - at.getZ()));
+            if (d < 2) {
+                continue;
+            }
+            boolean kelp = (q.getX() * 7 + q.getZ() * 13 & 7) == 0;
+            IBlockState st = kelp ? stop.getDefaultState() : grass == Blocks.TALLGRASS
+                    ? Blocks.TALLGRASS.getDefaultState().withProperty(net.minecraft.block.BlockTallGrass.TYPE, net.minecraft.block.BlockTallGrass.EnumType.GRASS)
+                    : grass.getDefaultState();
+            world.setBlockState(q, st, 2);
+            (kelp ? stopAt : grassAt).add(q.toImmutable());
+        }
+        if (seedGrown) {
+            Species species = TreeRegistry.findSpecies(new ResourceLocation("dtbackport", "mangrove"));
+            net.minecraft.item.ItemStack seed = species.getSeedStack(1);
+            ((com.ferreusveritas.dynamictrees.items.Seed) seed.getItem()).doPlanting(world, at, null, seed);
+            IBlockState sap = world.getBlockState(at);
+            if (sap.getBlock() instanceof IGrowable) {
+                ((IGrowable) sap.getBlock()).grow(world, new Random(5), at, sap);
+            }
+            for (int pulses = 0; pulses < 300; pulses++) {
+                if (pulses % 40 == 0) {
+                    new com.ferreusveritas.dynamictrees.systems.substances.SubstanceFertilize().setAmount(15).apply(world, at.down(), at);
+                }
+                TreeHelper.growPulse(world, at.down());
+            }
+        } else if (!DynamicTrees.grow(world, at, new Random(11), "dtbackport:mangrove")) {
+            check(label + ": grows", false, "");
+            return;
+        }
+        int onGrass = 0;
+        int dry = 0;
+        for (BlockPos q : grassAt) {
+            if (isPropRoot(world.getBlockState(q).getBlock())) {
+                onGrass++;
+                if (water > 0 && !com.exiledradio.backportcore.waterlog.Waterlogging.hasWater(world, q)) {
+                    dry++;
+                }
+            }
+        }
+        int onStop = 0;
+        for (BlockPos q : stopAt) {
+            if (isPropRoot(world.getBlockState(q).getBlock())) {
+                onStop++;
+            }
+        }
+        String detail = "roots in the plant's place " + onGrass + " (without water " + dry + "), stopping plant replaced " + onStop + " of " + stopAt.size();
+        check(label + ": roots grow down through " + grass.getRegistryName(), onGrass > 0 && dry == 0, detail);
+        check(label + ": roots never take the place of " + stop.getRegistryName(), onStop == 0, detail);
     }
 
     private void propagule(WorldServer world, BlockPos at) {

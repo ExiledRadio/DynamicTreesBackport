@@ -63,7 +63,7 @@ final class MangroveRoots {
         for (EnumFacing dir : Shapes.PLANE) {
             BlockPos start = trunk.offset(dir);
             List<BlockPos> arm = new ArrayList<BlockPos>();
-            if (!simulate(world, random, start, dir, trunk, arm, 0)) {
+            if (!simulate(world, random, start, dir, trunk, arm, 0, false)) {
                 continue;
             }
             order.addAll(arm);
@@ -226,7 +226,7 @@ final class MangroveRoots {
 
     private static int setSurface(World world, BlockPos pos, MangroveSurfaceRoot roots, int radius, int flags) {
         IBlockState state = roots.getStateForRadius(radius);
-        if (world.getBlockState(pos).getMaterial() == Material.WATER || Waterlogging.hasWater(world, pos)) {
+        if (holdsWater(world, pos, world.getBlockState(pos))) {
             Waterlogging.placeWithWater(world, pos, state, flags);
         } else {
             world.setBlockState(pos, state, flags);
@@ -297,8 +297,9 @@ final class MangroveRoots {
         if (surfaceRoots != null && b == surfaceRoots) {
             return true;
         }
-        if (state.getMaterial() == Material.WATER) {
-            return Waterlogging.isAvailable() && b.isReplaceable(world, pos);
+        if (state.getMaterial() == Material.WATER || holdsWater(world, pos, state) && replaceableByTrees(world, pos, state)) {
+            return Waterlogging.isAvailable() && (b.isReplaceable(world, pos) || replaceableByTrees(world, pos, state))
+                    && !(b instanceof com.ferreusveritas.dynamictrees.blocks.BlockDynamicLeaves);
         }
         if (state.getMaterial().isLiquid() || Waterlogging.hasWater(world, pos)
                 || b instanceof com.ferreusveritas.dynamictrees.blocks.BlockDynamicLeaves) {
@@ -333,7 +334,7 @@ final class MangroveRoots {
         for (EnumFacing dir : Shapes.PLANE) {
             BlockPos start = trunk.offset(dir);
             List<BlockPos> arm = new ArrayList<BlockPos>();
-            if (!simulate(world, random, start, dir, trunk, arm, 0)) {
+            if (!simulate(world, random, start, dir, trunk, arm, 0, true)) {
                 continue;
             }
             arm.add(0, start);
@@ -354,7 +355,7 @@ final class MangroveRoots {
             if (!out.isEmpty() && !touches(placed, p)) {
                 BlockPos over = p.up();
                 for (EnumFacing f : EnumFacing.HORIZONTALS) {
-                    if (placed.contains(over.offset(f)) && !placed.contains(over) && canPlace(world, over)) {
+                    if (placed.contains(over.offset(f)) && !placed.contains(over) && canPlan(world, over)) {
                         out.add(over);
                         placed.add(over);
                         break;
@@ -377,14 +378,19 @@ final class MangroveRoots {
         return false;
     }
 
-    private static boolean simulate(World world, Random random, BlockPos pos, EnumFacing dir, BlockPos trunk, List<BlockPos> arm, int depth) {
+    /**
+     * @param plan a growing tree's arms: laid out through anything a root could grow through once it is gone
+     *             ({@link #canPlan}), so they come out the same whenever they are laid out again (after a relog)
+     */
+    private static boolean simulate(World world, Random random, BlockPos pos, EnumFacing dir, BlockPos trunk, List<BlockPos> arm, int depth,
+            boolean plan) {
         if (depth == 15 || arm.size() > 15) {
             return false;
         }
         for (BlockPos next : next(pos, dir, random, trunk)) {
-            if (canPlace(world, next)) {
+            if (plan ? canPlan(world, next) : canPlace(world, next)) {
                 arm.add(next);
-                if (!simulate(world, random, next, dir, trunk, arm, depth + 1)) {
+                if (!simulate(world, random, next, dir, trunk, arm, depth + 1, plan)) {
                     return false;
                 }
             }
@@ -412,19 +418,65 @@ final class MangroveRoots {
         return out;
     }
 
+    /**
+     * Vanilla's rule for a mangrove root: {@code #mangrove_roots_can_grow_through} (mud, muddy and whole mangrove roots,
+     * moss carpet, vine, the propagule, snow) or a tree's valid place (air, or {@code #replaceable_by_trees}), here with
+     * the growing root and surface roots too. Kelp is in neither: a root stops at it, as vanilla's does. Never lava.
+     */
     private static boolean canPlace(World world, BlockPos pos) {
         IBlockState state = world.getBlockState(pos);
         Block block = state.getBlock();
-        // A growing tree's own leaves are there before its roots (vanilla places roots first): roots grow through them.
-        if (block instanceof com.ferreusveritas.dynamictrees.blocks.BlockDynamicLeaves) {
-            return true;
-        }
-        if (block.isAir(state, world, pos) || state.getMaterial() == Material.VINE || block == Blocks.WATER
-                || block == Blocks.FLOWING_WATER || block == Blocks.SNOW_LAYER) {
+        if (block.isAir(state, world, pos) || block == Blocks.SNOW_LAYER || state.getMaterial() == Material.VINE || replaceableByTrees(world, pos, state)) {
             return true;
         }
         return (MangroveRoots.block != null && block == MangroveRoots.block) || (surfaceRoots != null && block == surfaceRoots) || is(block, WU, "mud") || is(block, WU, "muddy_mangrove_roots") || is(block, WU, "mangrove_roots")
-                || is(block, WU, "mangrove_propagule") || is(block, CC, "moss_carpet");
+                || is(block, WU, "mangrove_propagule") || path(block).equals("moss_carpet");
+    }
+
+    /** 26.3's {@code #replaceable_by_trees}, as the 1.12 blocks and the backports' (any mod's of the same name). */
+    private static final java.util.Set<String> REPLACEABLE = new java.util.HashSet<String>(java.util.Arrays.asList(
+            "pale_moss_carpet", "short_grass", "fern", "dead_bush", "vine", "glow_lichen", "sunflower", "lilac", "rose_bush",
+            "peony", "tall_grass", "large_fern", "hanging_roots", "pitcher_plant", "seagrass", "tall_seagrass", "bush",
+            "firefly_bush", "warped_roots", "nether_sprouts", "crimson_roots", "leaf_litter", "short_dry_grass", "tall_dry_grass",
+            "shelf_mushroom"));
+
+    static boolean replaceableByTrees(World world, BlockPos pos, IBlockState state) {
+        Block b = state.getBlock();
+        // A growing tree's own leaves are there before its roots (vanilla places roots first): roots grow through them.
+        if (b instanceof net.minecraft.block.BlockLeaves || b instanceof com.ferreusveritas.dynamictrees.blocks.BlockDynamicLeaves) {
+            return true;
+        }
+        if (b == Blocks.WATER || b == Blocks.FLOWING_WATER || b == Blocks.TALLGRASS || b == Blocks.DEADBUSH || b == Blocks.DOUBLE_PLANT
+                || b instanceof net.minecraft.block.BlockFlower) {
+            return true;
+        }
+        return REPLACEABLE.contains(path(b));
+    }
+
+    /** A plant that holds water where it grows (seagrass): a root in its place keeps the water. */
+    static boolean holdsWater(World world, BlockPos pos, IBlockState state) {
+        return state.getMaterial() == Material.WATER || Waterlogging.hasWater(world, pos) || path(state.getBlock()).contains("seagrass");
+    }
+
+    private static String path(Block b) {
+        return b.getRegistryName() == null ? "" : b.getRegistryName().getPath();
+    }
+
+    /**
+     * Where a growing tree's arm may be laid out: where a root may grow ({@link #canPlace}), or a plant or water that may
+     * be there one day and gone the next (kelp, a flower). The arm only grows where {@link #canPlace} allows; this keeps
+     * its layout the same whatever grows in its way meanwhile. Never lava, solid ground or the tree's wood.
+     */
+    private static boolean canPlan(World world, BlockPos pos) {
+        if (canPlace(world, pos)) {
+            return true;
+        }
+        IBlockState state = world.getBlockState(pos);
+        Material m = state.getMaterial();
+        if (state.getBlock() instanceof com.ferreusveritas.dynamictrees.blocks.BlockBranch) {
+            return false;
+        }
+        return m == Material.WATER || !m.isLiquid() && !m.blocksMovement();
     }
 
     private static boolean is(Block block, String modid, String name) {
@@ -473,7 +525,7 @@ final class MangroveRoots {
         boolean full = radius >= FULL && whole != null;
         IBlockState root = full ? whole.getDefaultState() : block.getDefaultState().withProperty(MangroveRootBlock.RADIUS, radius)
                 .withProperty(MangroveRootBlock.ORIGIN, origin || here == block && MangroveRootBlock.origin(state));
-        if (Waterlogging.hasWater(world, pos) || here == Blocks.WATER || here == Blocks.FLOWING_WATER) {
+        if (holdsWater(world, pos, state)) {
             Waterlogging.placeWithWater(world, pos, root, flags);
         } else {
             world.setBlockState(pos, root, flags);

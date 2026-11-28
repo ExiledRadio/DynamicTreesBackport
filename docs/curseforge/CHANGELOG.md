@@ -12,6 +12,8 @@
 *   **The creaking heart in dynamic pale oaks** (with Tricky Trials Backport 1.1.0): a pale garden's heart tree is a dynamic pale oak with the heart in its trunk. It wakes at night, spawns its creaking and draws the creaking's trail back to the tree. Felling the tree drops the heart with the wood, and its creaking crumbles.
 *   **Pale gardens grown by Dynamic Trees**, spaced as its dark oak forests, with about as many creaking hearts per area as vanilla's. Generated trees grow through leaves, pale moss, hanging moss and other plants, and a tree with no room for its trunk is left out, so no tree ends as a cut-off stump.
 *   **Mangrove roots grow like limbs**: a block further and a little thicker every growth, instead of whole stretches at once. Where a root steps aside and down a ledge, a block over the lower one keeps it joined.
+*   **Mangrove roots grow through plants** as vanilla's do: seagrass (keeping its water), grass, flowers, ferns, glow lichen, hanging roots and the like. They stop at kelp, as vanilla's do.
+*   Fixed: a growing mangrove could start new roots in other places after a relog.
 *   Fixed: Dynamic Trees' cactus looked wrong with Backport Core's modern textures. It now shows the 1.14 cactus, and 1.12's when the modern textures are off.
 *   Fixed: the dappled forest's poplars had no shelf mushrooms or leaf litter. They get 26.3's: shelf mushrooms on the trunk's bottom two logs of about two trees in five, leaf litter around their feet (with Tricky Trials Backport).
 *   **Slimmer poplars**: the trunk tapers from the ground up instead of standing a whole log to its limbs.
