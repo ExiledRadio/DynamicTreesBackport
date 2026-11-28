@@ -20,6 +20,7 @@
 *   Faster world generation: leaf litter under Dynamic Trees' trees checks the biome before walking each column, and tree decorations never generate a neighboring chunk.
 *   Fixed: static azalea trees on sand, terracotta and snow, such as a pale garden's shore over a lush cave. The dynamic azalea grows on every ground vanilla's does.
 *   Fixed: static mangroves on clay. Dynamic Trees now takes clay as mangrove soil, as the propagule does.
+*   Fixed: pale gardens had pale oak leaves floating off their trees, and hanging moss with nothing above it. A generated pale oak drops the leaves its branches cannot reach, and a cleared hanging moss goes as a whole strand.
 
 # 1.0.1
 
