@@ -155,6 +155,14 @@ public final class SpeciesCheck {
                     fellRoots(world, new BlockPos(30000 + i * 40, 100, 30480), p.length > 1 && p[1].equals("surface"));
                     continue;
                 }
+                if (p[0].equals("breakroots")) {
+                    // breakroots [whole]: a mangrove grown until it has surface roots (with "whole", until a root by
+                    // the trunk is a whole block); the root by the trunk broken by a player: no growing prop root or
+                    // surface root is left that no longer reaches the trunk
+                    i++;
+                    breakRoots(world, new BlockPos(30000 + i * 40, 100, 30720), p.length > 1 && p[1].equals("whole"));
+                    continue;
+                }
                 if (p[0].equals("propagule")) {
                     // propagule: a grown hanging propagule broken drops Dynamic Trees' mangrove seed
                     i++;
@@ -1049,6 +1057,157 @@ public final class SpeciesCheck {
                 "growing roots " + before + " -> " + after + ", mangrove_roots dropped " + dropped);
     }
 
+    private void breakRoots(WorldServer world, BlockPos at, boolean whole) {
+        floor(world, at, "wildupdatebackport:mud", 0);
+        Species species = TreeRegistry.findSpecies(new ResourceLocation("dtbackport", "mangrove"));
+        net.minecraft.item.ItemStack seed = species.getSeedStack(1);
+        ((com.ferreusveritas.dynamictrees.items.Seed) seed.getItem()).doPlanting(world, at, null, seed);
+        IBlockState sap = world.getBlockState(at);
+        ((IGrowable) sap.getBlock()).grow(world, new Random(3), at, sap);
+        BlockPos root = at.down();
+        Block wholeRoots = block("wildupdatebackport:mangrove_roots");
+        int pulses = 0;
+        BlockPos target = null;
+        while (pulses < 6000) {
+            if (pulses % 40 == 0) {
+                new com.ferreusveritas.dynamictrees.systems.substances.SubstanceFertilize().setAmount(15).apply(world, root, at);
+            }
+            TreeHelper.growPulse(world, root);
+            pulses++;
+            if (surfaceRoots(world, root, new StringBuilder())[0] == 0) {
+                continue;
+            }
+            if (pulses % 5 == 0) {
+                target = weakest(world, at, whole ? wholeRoots : block("dtbackport:mangroveroot"));
+                if (target != null) {
+                    break;
+                }
+            }
+        }
+        String label = "broken mangrove root" + (whole ? " (whole)" : " (growing)");
+        if (target == null) {
+            check(label + ": cut-off roots go", false, "no arm to break after " + pulses + " pulses");
+            return;
+        }
+        StringBuilder before = new StringBuilder();
+        cutOff(world, at, before, null);
+        int growingBefore = growingRoots(world, at);
+        int[] sb = surfaceRoots(world, root, new StringBuilder());
+        IBlockState state = world.getBlockState(target);
+        net.minecraftforge.common.util.FakePlayer player = net.minecraftforge.common.util.FakePlayerFactory.getMinecraft(world);
+        net.minecraftforge.common.MinecraftForge.EVENT_BUS.post(new net.minecraftforge.event.world.BlockEvent.BreakEvent(world, target, state, player));
+        world.setBlockToAir(target);
+        StringBuilder unchecked = new StringBuilder();
+        int[] u = cutOff(world, at, unchecked, null);
+        com.exiledradio.dtbackport.MangroveRootSupport.process(world);
+        StringBuilder after = new StringBuilder();
+        int[] a = cutOff(world, at, after, null);
+        int growingAfter = growingRoots(world, at);
+        int[] sa = surfaceRoots(world, root, new StringBuilder());
+        String detail = "broke " + state.getBlock().getRegistryName() + " at " + target.subtract(at) + " after " + pulses + " pulses; before: " + before
+                + "; broken, before the check: " + unchecked + "; after: " + after + "; growing roots " + growingBefore + " -> " + growingAfter + ", surface roots " + sb[0] + " -> " + sa[0];
+        check(label + ": cut-off roots go", (whole || u[0] + u[1] > 0) && a[0] == 0 && a[1] == 0, detail);
+        check(label + ": the other arms' roots stay", growingAfter > 0 || sa[0] > 0, detail);
+    }
+
+    /** The root of this kind whose loss would cut the most growing and surface roots off the trunk, or null. */
+    private BlockPos weakest(WorldServer world, BlockPos at, Block kind) {
+        BlockPos found = null;
+        int most = 0;
+        for (BlockPos q : BlockPos.getAllInBox(at.add(-16, -6, -16), at.add(16, 14, 16))) {
+            if (kind == null || world.getBlockState(q).getBlock() != kind) {
+                continue;
+            }
+            int[] lost = cutOff(world, at, new StringBuilder(), q.toImmutable());
+            if (lost[0] + lost[1] > most) {
+                most = lost[0] + lost[1];
+                found = q.toImmutable();
+            }
+        }
+        return found;
+    }
+
+    /**
+     * Dynamic root pieces around a tree that no longer reach its trunk through roots: {growing prop roots, surface
+     * roots}. Roots join through growing and whole ones, sideways, up and down and across an edge.
+     */
+    private int[] cutOff(WorldServer world, BlockPos at, StringBuilder detail, BlockPos without) {
+        Block growing = block("dtbackport:mangroveroot");
+        Block surface = block("dtbackport:mangrovesurfaceroot");
+        java.util.Set<BlockPos> reached = new java.util.HashSet<BlockPos>();
+        java.util.ArrayDeque<BlockPos> queue = new java.util.ArrayDeque<BlockPos>();
+        Iterable<BlockPos> box = BlockPos.getAllInBox(at.add(-16, -6, -16), at.add(16, 14, 16));
+        for (BlockPos q : box) {
+            IBlockState qs = world.getBlockState(q);
+            if (!isPropRoot(qs.getBlock()) || q.equals(without) || qs.getBlock() == growing && !origin(qs)) {
+                continue;
+            }
+            for (net.minecraft.util.EnumFacing f : net.minecraft.util.EnumFacing.HORIZONTALS) {
+                if (TreeHelper.isBranch(world.getBlockState(q.offset(f))) && reached.add(q.toImmutable())) {
+                    queue.add(q.toImmutable());
+                }
+            }
+        }
+        while (!queue.isEmpty()) {
+            BlockPos p = queue.poll();
+            for (int dx = -1; dx <= 1; dx++) {
+                for (int dy = -1; dy <= 1; dy++) {
+                    for (int dz = -1; dz <= 1; dz++) {
+                        int d = Math.abs(dx) + Math.abs(dy) + Math.abs(dz);
+                        BlockPos n = p.add(dx, dy, dz);
+                        Block nb = world.getBlockState(n).getBlock();
+                        // Growing roots join through faces; whole ones touch across an edge too.
+                        boolean edgeOk = world.getBlockState(p).getBlock() != growing && nb != growing;
+                        if ((d == 1 || d == 2 && edgeOk) && !n.equals(without) && !reached.contains(n) && isPropRoot(nb)) {
+                            reached.add(n);
+                            queue.add(n);
+                        }
+                    }
+                }
+            }
+        }
+        int lostGrowing = 0;
+        java.util.Set<BlockPos> surfaces = new java.util.HashSet<BlockPos>();
+        for (BlockPos q : box) {
+            Block b = world.getBlockState(q).getBlock();
+            if (b == growing && !reached.contains(q) && !q.equals(without)) {
+                lostGrowing++;
+            } else if (surface != null && b == surface) {
+                surfaces.add(q.toImmutable());
+            }
+        }
+        // A surface run stays joined if one of its roots lies beside a reached prop root.
+        int lostSurface = 0;
+        java.util.Set<BlockPos> seen = new java.util.HashSet<BlockPos>();
+        for (BlockPos start : surfaces) {
+            if (!seen.add(start)) {
+                continue;
+            }
+            int run = 0;
+            boolean joined = false;
+            queue.add(start);
+            while (!queue.isEmpty()) {
+                BlockPos p = queue.poll();
+                run++;
+                for (net.minecraft.util.EnumFacing f : net.minecraft.util.EnumFacing.HORIZONTALS) {
+                    joined |= reached.contains(p.offset(f));
+                    for (int dy = -1; dy <= 1; dy++) {
+                        BlockPos n = p.offset(f).up(dy);
+                        if (surfaces.contains(n) && seen.add(n)) {
+                            queue.add(n);
+                        }
+                    }
+                }
+            }
+            if (!joined) {
+                lostSurface += run;
+            }
+        }
+        detail.append("cut off: growing ").append(lostGrowing).append(", surface ").append(lostSurface).append(" (of ").append(surfaces.size())
+                .append("), roots reaching the trunk ").append(reached.size());
+        return new int[] {lostGrowing, lostSurface};
+    }
+
     private void propagule(WorldServer world, BlockPos at) {
         floor(world, at, "minecraft:grass", 0);
         Block prop = block("wildupdatebackport:mangrove_propagule");
@@ -1448,6 +1607,15 @@ public final class SpeciesCheck {
         detail.append("surface roots ").append(all.size()).append(" in ").append(runs).append(" runs, radii ").append(radii)
                 .append(", in water ").append(wet).append(", unheld ").append(unheld).append(", runs not from a prop root ").append(stray);
         return new int[] {all.size(), wet, unheld, stray};
+    }
+
+    private static boolean origin(IBlockState state) {
+        for (net.minecraft.block.properties.IProperty<?> p : state.getPropertyKeys()) {
+            if (p.getName().equals("origin")) {
+                return Boolean.TRUE.equals(state.getValue(p));
+            }
+        }
+        return false;
     }
 
     private static boolean isPropRoot(Block b) {

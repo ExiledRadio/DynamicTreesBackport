@@ -154,9 +154,8 @@ final class MangroveRoots {
     /** Surface roots run this many blocks from where a prop root lands, 2 to 4. */
     private static final int SURFACE_MIN = 2;
     private static final int SURFACE_MAX = 4;
-    /** A surface root's radius by the prop root and at its tip, with a grown trunk. */
+    /** The trunk's thickness surface roots wait for: none until the scaler gives this radius at least 2. */
     private static final int SURFACE_BASE = 6;
-    private static final int SURFACE_TIP = 2;
 
     /**
      * FeatureGenRoots' scaler, for the mangrove: a surface root's radius grows with the trunk's. None while the trunk's
@@ -169,8 +168,9 @@ final class MangroveRoots {
 
     /**
      * Dynamic Trees' surface roots where each prop root lands: from the prop root's last block above the ground, 2 to 4
-     * blocks along the ground away from the tree, thick by the prop root and thinner to the tip (each thinner than the
-     * one before, as a Dynamic Trees root must be to stay), scaled by the trunk ({@link #SURFACE_SCALER}). They follow
+     * blocks along the ground away from the tree, as thick as the prop root by it and thinner to the tip (each thinner
+     * than the one before, as a Dynamic Trees root must be to stay), once the trunk is thick enough
+     * ({@link #SURFACE_SCALER}). They follow
      * the ground a step up or down. Without Fluidlogged API they lie only on dry ground and never take the place of
      * water; with it they keep the water they lie in. A root is never made thinner. Drawn from a random of their own,
      * so a generated tree's draws stay vanilla's.
@@ -198,9 +198,12 @@ final class MangroveRoots {
             EnumFacing side = rand.nextBoolean() ? out.rotateY() : out.rotateYCCW();
             BlockPos at = landing;
             int last = MangroveSurfaceRoot.PROP_ROOT;
+            // As thick as the prop root it leaves (a whole one: a pixel short of the block), to a third at the tip.
+            int base = Math.min(MangroveSurfaceRoot.PROP_ROOT - 1, MangroveSurfaceRoot.propRadius(world.getBlockState(landing)));
+            int tip = Math.max(1, Math.round(base / 3.0F));
             for (int i = 0; i < length; i++) {
-                int in = Math.round(SURFACE_BASE - (SURFACE_BASE - SURFACE_TIP) * i / (float) Math.max(1, length - 1));
-                int radius = Math.min(last - 1, SURFACE_SCALER.apply(in, trunkRadius));
+                int in = Math.round(base - (base - tip) * i / (float) Math.max(1, length - 1));
+                int radius = Math.min(last - 1, in);
                 if (radius < 1) {
                     break;
                 }
