@@ -1,32 +1,18 @@
 # 1.1.0
 
-*   **See-through mangrove roots**: growing prop roots have gaps between their strands, as vanilla's mangrove roots do. The trunk stays solid behind them where they join it.
-*   **Mangrove surface roots**: where a prop root reaches the ground, a Dynamic Trees root runs along it, away from the tree: as thick as the prop root, a pixel thinner every block, forking now and then, up to 7 blocks from a whole prop root. It grows with the prop root. In water the roots keep the water (with Fluidlogged API); without it they grow only on dry ground. They stay when the tree is felled, as the dark oak's do; roots on prop roots that are still growing go with them.
-*   **Mangrove surface roots look like the prop roots**: the same see-through strands, as thick as the prop root they leave and joined to its foot. Growing roots and surface roots cut off from the tree when a root is broken go, as Dynamic Trees' branches do.
+The full release. Every backport tree now grows the way Dynamic Trees' own do, and mangroves, pale gardens and azaleas got a lot of new work.
 
-*   **Trees grow like Dynamic Trees' own** inside their vanilla outlines: many small twigs off the limbs, limbs that taper so only the trunk base grows thick, and leaves around the twig ends, leaving the middle of the canopy open.
-*   **Poplars grow like Dynamic Trees' oaks**: a short trunk with limbs that curve out and up, forking, and round crowns.
-*   Fixed: a planted poplar seed or placed sapling could show one color, then change to another.
-*   **Saplings follow Dynamic Trees' replaceVanillaSapling option**, as vanilla's do: with it off (Dynamic Trees' default) a backport's sapling grows its static tree, and the seeds grow the dynamic ones; with it on, saplings become dynamic saplings when placed.
-*   **Mangroves in water**: a mangrove seed planted under water grows a propagule there, and mangrove trunks keep the water they grow through (with Fluidlogged API).
-*   **The creaking heart in dynamic pale oaks** (with Tricky Trials Backport 1.1.0): a pale garden's heart tree is a dynamic pale oak with the heart in its trunk. It wakes at night, spawns its creaking and draws the creaking's trail back to the tree. Felling the tree drops the heart with the wood, and its creaking crumbles.
-*   **Pale gardens grown by Dynamic Trees**, spaced as its dark oak forests, with about as many creaking hearts per area as vanilla's. Generated trees grow through leaves, pale moss, hanging moss and other plants, and a tree with no room for its trunk is left out, so no tree ends as a cut-off stump.
-*   **Mangrove roots grow like limbs**: a block further and a little thicker every growth, instead of whole stretches at once. Where a root steps aside and down a ledge, a block over the lower one keeps it joined.
-*   **Mangrove roots grow through plants** as vanilla's do: seagrass (keeping its water), grass, flowers, ferns, glow lichen, hanging roots and the like. They stop at kelp, as vanilla's do.
-*   Fixed: a growing mangrove could start new roots in other places after a relog.
-*   Fixed: Dynamic Trees' cactus looked wrong with Backport Core's modern textures. It now shows the 1.14 cactus, and 1.12's when the modern textures are off.
-*   Fixed: the dappled forest's poplars had no shelf mushrooms or leaf litter. They get 26.3's: shelf mushrooms on the trunk's bottom two logs of about two trees in five, leaf litter around their feet (with Tricky Trials Backport).
-*   **Slimmer poplars**: the trunk tapers from the ground up instead of standing a whole log to its limbs.
-*   Fixed: orange heart texture on the flat ledge where a thinner branch sits on a creaking heart. The ledge shows the pale oak's grey bark, as the rest of the trunk's ledges do.
-*   Fixed: dark patches on pale oak surface roots with smooth lighting, where a root rises beside the trunk. A block next to a pale oak root no longer darkens it either.
-*   **Mangroves**: the trunk tapers from the whole log over the roots to the top, instead of a whole log then a thin pole, and branches stop at the crown instead of climbing far above it to a lone clump of leaves.
-*   Faster world generation: leaf litter under Dynamic Trees' trees checks the biome before walking each column, and tree decorations never generate a neighboring chunk.
-*   Fixed: static azalea trees on sand, terracotta and snow, such as a pale garden's shore over a lush cave. The dynamic azalea grows on every ground vanilla's does.
-*   Fixed: dynamic azaleas lost the leaves along their branches as they grew, ending as a bare bent trunk under a block of leaves. They now grow as the other trees do: a thin, tapering trunk that bends at the top into forked limbs, with leaves round every twig.
-*   Fixed: an azalea grown from a sapling had almost no flowers. Once grown it flowers one leaf in four, as a generated one does.
-*   Fixed: a mangrove seed planted under water showed as a grey sapling. It has the mangrove leaves color.
-*   Fixed: static mangroves on clay. Dynamic Trees now takes clay as mangrove soil, as the propagule does.
-*   Fixed: pale gardens had pale oak leaves floating off their trees, and hanging moss with nothing above it. A generated pale oak drops the leaves its branches cannot reach, and a cleared hanging moss goes as a whole strand.
+*   **Trees grow like Dynamic Trees' own** inside their vanilla outlines: twigs off the limbs, branches that taper so only the trunk's base grows thick, and leaves around the twig ends.
+*   **Mangroves**: a tapering trunk and prop roots that grow out like limbs, see-through as vanilla's are. They grow through seagrass and other plants, and stop at kelp as vanilla's do.
+*   **Mangrove surface roots**: where a prop root reaches the ground, a Dynamic Trees root runs along it, tapering and forking, up to 7 blocks. They stay when the tree is felled, and roots cut off from the tree go.
+*   **Mangroves in water**: plant a mangrove seed under water. Trunks and roots keep the water they grow through (with Fluidlogged API). Mangroves also grow on clay.
+*   **Creaking hearts in dynamic pale oaks** (with Tricky Trials Backport 1.1.0): the heart sits in the trunk, wakes at night and spawns its creaking. Felling the tree drops the heart.
+*   **Pale gardens grown by Dynamic Trees**, with about as many creaking hearts per area as vanilla's.
+*   **Azaleas**: a thin trunk that bends into forked limbs with leaves on every twig, one leaf in four flowering. They grow on every ground vanilla's do, sand, terracotta and snow included.
+*   **Poplars**: slim, tapering trunks with limbs that curve out and up into round crowns, and 26.3's shelf mushrooms and leaf litter in dappled forests.
+*   **Saplings follow Dynamic Trees' replaceVanillaSapling option**, as vanilla's saplings do.
+*   **Faster world generation** under Dynamic Trees' trees.
+*   Visual fixes for roots, creaking hearts, cactus, leaves and hanging moss.
 
 # 1.0.1
 
