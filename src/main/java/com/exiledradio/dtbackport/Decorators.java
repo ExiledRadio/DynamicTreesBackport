@@ -106,7 +106,8 @@ final class Decorators {
         EnumFacing a = horizontal[rand.nextInt(4)];
         EnumFacing[] sides = {a, a.rotateY()};
         int top = -1;
-        for (int dy = 1; dy <= 4; dy++) {
+        // The trunk's bottom two logs only (vanilla's 1 to 4 up made a dynamic poplar a whole log to its limbs).
+        for (int dy = 0; dy <= 1; dy++) {
             BlockPos log = base.up(dy);
             if (!TreeHelper.isBranch(world.getBlockState(log))) {
                 break;
@@ -130,11 +131,24 @@ final class Decorators {
                 }
             }
         }
-        for (int dy = 0; dy <= top; dy++) {
+        if (top < 0) {
+            return;
+        }
+        // A whole log behind the mushrooms, then two sizes thinner a block up, to the trunk's own thickness; the top two
+        // logs (and the leaves they feed) stay as grown.
+        int height = 0;
+        while (TreeHelper.isBranch(world.getBlockState(base.up(height)))) {
+            height++;
+        }
+        for (int dy = 0; dy < height - 2; dy++) {
+            int want = dy <= top ? 8 : 8 - 2 * (dy - top);
+            if (want <= 1) {
+                break;
+            }
             IBlockState s = world.getBlockState(base.up(dy));
             if (s.getBlock() instanceof com.ferreusveritas.dynamictrees.blocks.BlockBranch
-                    && ((com.ferreusveritas.dynamictrees.blocks.BlockBranch) s.getBlock()).getRadius(s) < 8) {
-                ((com.ferreusveritas.dynamictrees.blocks.BlockBranch) s.getBlock()).setRadius(world, base.up(dy), 8, null, flags);
+                    && ((com.ferreusveritas.dynamictrees.blocks.BlockBranch) s.getBlock()).getRadius(s) < want) {
+                ((com.ferreusveritas.dynamictrees.blocks.BlockBranch) s.getBlock()).setRadius(world, base.up(dy), want, null, flags);
             }
         }
     }

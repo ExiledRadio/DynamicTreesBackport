@@ -9,7 +9,8 @@
 *   **Pale gardens grown by Dynamic Trees**, spaced as its dark oak forests, one pale oak in ten with a creaking heart. Generated trees grow through leaves, pale moss, hanging moss and other plants, and a tree with no room for its trunk is left out, so no tree ends as a cut-off stump.
 *   **Mangrove roots grow like limbs**: a block further and a little thicker every growth, instead of whole stretches at once.
 *   Fixed: Dynamic Trees' cactus looked wrong with Backport Core's modern textures. It now shows the 1.14 cactus, and 1.12's when the modern textures are off.
-*   Fixed: the dappled forest's poplars had no shelf mushrooms or leaf litter. They get 26.3's: shelf mushrooms on about two trunks in five, leaf litter around their feet (with Tricky Trials Backport).
+*   Fixed: the dappled forest's poplars had no shelf mushrooms or leaf litter. They get 26.3's: shelf mushrooms on the trunk's bottom two logs of about two trees in five, leaf litter around their feet (with Tricky Trials Backport).
+*   **Slimmer poplars**: the trunk tapers from the ground up instead of standing a whole log to its limbs.
 *   Fixed: orange heart texture on the flat ledge where a thinner branch sits on a creaking heart. The ledge shows the pale oak log's top.
 *   **Mangroves**: the trunk tapers from the whole log over the roots to the top, instead of a whole log then a thin pole, and branches stop at the crown instead of climbing far above it to a lone clump of leaves.
 *   Faster world generation: leaf litter under Dynamic Trees' trees checks the biome before walking each column, and tree decorations never generate a neighboring chunk.
