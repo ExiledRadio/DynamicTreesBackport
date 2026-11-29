@@ -14,6 +14,11 @@ public final class GrowthStages {
 
     /** The last stage drawn on this thread, for the server check. */
     public static final ThreadLocal<Float> LAST = new ThreadLocal<Float>();
+    /** For the server check: the leaf and moss tidy after growth pulses off (timing). */
+    public static boolean tidyOnGrowth = true;
+    /** For the server check: the tidy as it was (the whole area, every pulse), to time against. */
+    public static boolean tidyEveryPulse = false;
+
     /** For the server check: a stage every tree on this thread takes instead (timing). */
     public static final ThreadLocal<Float> FORCE = new ThreadLocal<Float>();
 

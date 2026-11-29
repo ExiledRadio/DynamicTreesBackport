@@ -257,7 +257,10 @@ final class BackportSpecies extends Species {
 
         @Override
         public boolean postGrow(World world, BlockPos rootPos, BlockPos treePos, Species species, int soilLife, boolean natural) {
-            tidy(world, rootPos, SafeChunkBounds.ANY, 3);
+            // Dynamic Trees grows the pale oak itself (no plan to tell a change by): a tidy every sixteenth pulse.
+            if (GrowthStages.tidyOnGrowth && (GrowthStages.tidyEveryPulse || (BackportSpecies.this.pulses.merge(rootPos.toLong(), 1, Integer::sum) & 15) == 0)) {
+                tidy(world, rootPos, SafeChunkBounds.ANY, 3, null);
+            }
             IBlockState base = world.getBlockState(treePos);
             if (!(base.getBlock() instanceof com.ferreusveritas.dynamictrees.blocks.BlockBranch)
                     || ((com.ferreusveritas.dynamictrees.blocks.BlockBranch) base.getBlock()).getRadius(base) < GROWN_RADIUS
@@ -829,13 +832,40 @@ final class BackportSpecies extends Species {
      * within 16 blocks; only those within 10 of this tree go, so a neighbor's crown is never touched.
      */
     private void tidy(World world, BlockPos rootPos, SafeChunkBounds bounds, int flags) {
+        tidy(world, rootPos, bounds, flags, null);
+    }
+
+    /**
+     * @param plan the tree's plan: the tidy covers its box (leaves reach 6 past wood, so its leaves are within 6 of it,
+     *             a neighbor's held from wood within 6 more); none: the whole 16-block area
+     */
+    private void tidy(World world, BlockPos rootPos, SafeChunkBounds bounds, int flags, @Nullable Plan plan) {
         int reach = 16;
         int keep = 10;
+        BlockPos lo = rootPos.add(-reach, -2, -reach);
+        BlockPos hi = rootPos.add(reach, 34, reach);
+        BlockPos keepLo = rootPos.add(-keep, -2, -keep);
+        BlockPos keepHi = rootPos.add(keep, 34, keep);
+        if (plan != null && !plan.logs().isEmpty()) {
+            int x0 = Integer.MAX_VALUE, y0 = Integer.MAX_VALUE, z0 = Integer.MAX_VALUE, x1 = Integer.MIN_VALUE, y1 = Integer.MIN_VALUE, z1 = Integer.MIN_VALUE;
+            for (BlockPos p : plan.logs()) {
+                x0 = Math.min(x0, p.getX());
+                y0 = Math.min(y0, p.getY());
+                z0 = Math.min(z0, p.getZ());
+                x1 = Math.max(x1, p.getX());
+                y1 = Math.max(y1, p.getY());
+                z1 = Math.max(z1, p.getZ());
+            }
+            keepLo = rootPos.add(x0 - 6, Math.max(-2, y0 - 6), z0 - 6);
+            keepHi = rootPos.add(x1 + 6, y1 + 6, z1 + 6);
+            lo = keepLo.add(-6, 0, -6);
+            hi = keepHi.add(6, 0, 6);
+        }
         Block moss = Trees.block(Trees.TT, "pale_hanging_moss");
         java.util.Set<BlockPos> wood = new java.util.HashSet<BlockPos>();
         java.util.Set<BlockPos> leaves = new java.util.HashSet<BlockPos>();
         java.util.List<BlockPos> mosses = new java.util.ArrayList<BlockPos>();
-        for (BlockPos q : BlockPos.getAllInBox(rootPos.add(-reach, -2, -reach), rootPos.add(reach, 34, reach))) {
+        for (BlockPos q : BlockPos.getAllInBox(lo, hi)) {
             if (!bounds.inBounds(q, true)) {
                 continue;
             }
@@ -867,14 +897,14 @@ final class BackportSpecies extends Species {
             }
         }
         for (BlockPos q : leaves) {
-            if (!held.contains(q) && Math.abs(q.getX() - rootPos.getX()) <= keep && Math.abs(q.getZ() - rootPos.getZ()) <= keep) {
+            if (!held.contains(q) && inside(q, keepLo, keepHi)) {
                 world.setBlockState(q, Blocks.AIR.getDefaultState(), flags);
             }
         }
         // A strand hangs from a leaf, wood or a solid block: one with nothing above goes, all of it.
         mosses.sort((a, b) -> b.getY() - a.getY());
         for (BlockPos q : mosses) {
-            if (Math.abs(q.getX() - rootPos.getX()) > keep || Math.abs(q.getZ() - rootPos.getZ()) > keep || world.getBlockState(q).getBlock() != moss) {
+            if (!inside(q, keepLo, keepHi) || world.getBlockState(q).getBlock() != moss) {
                 continue;
             }
             IBlockState up = world.getBlockState(q.up());
@@ -887,6 +917,19 @@ final class BackportSpecies extends Species {
             }
         }
     }
+
+    private static boolean inside(BlockPos q, BlockPos lo, BlockPos hi) {
+        return q.getX() >= lo.getX() && q.getX() <= hi.getX() && q.getY() >= lo.getY() && q.getY() <= hi.getY() && q.getZ() >= lo.getZ()
+                && q.getZ() <= hi.getZ();
+    }
+
+    /** Growth pulses per pale oak, for its tidy. */
+    private final Map<Long, Integer> pulses = new LinkedHashMap<Long, Integer>(64, 0.75F, true) {
+        @Override
+        protected boolean removeEldestEntry(Map.Entry<Long, Integer> eldest) {
+            return size() > 4096;
+        }
+    };
 
     /**
      * A young tree's crown as a growing one keeps it: a leaf on every tip its wood has reached, and no leaf left joined to
@@ -961,7 +1004,14 @@ final class BackportSpecies extends Species {
         public boolean postGrow(World world, BlockPos rootPos, BlockPos treePos, Species species, int soilLife, boolean natural) {
             Plan plan = planFor(world, rootPos);
             extras(world, rootPos, plan, world.rand, false, SafeChunkBounds.ANY, soilLife);
-            tidy(world, rootPos, SafeChunkBounds.ANY, 3);
+            // Only on a pulse that grew a log, and only over the plan's own box: a grown tree that no longer changes
+            // costs nothing here.
+            float[] s = BackportSpecies.this.stalls.get(rootPos.toLong());
+            if (GrowthStages.tidyOnGrowth && GrowthStages.tidyEveryPulse) {
+                tidy(world, rootPos, SafeChunkBounds.ANY, 3, null);
+            } else if (GrowthStages.tidyOnGrowth && s != null && s[1] == 0) {
+                tidy(world, rootPos, SafeChunkBounds.ANY, 3, plan);
+            }
             return true;
         }
     }

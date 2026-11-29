@@ -283,6 +283,12 @@ public final class SpeciesCheck {
                     audit(world, p[1], p[2], Integer.parseInt(p[3]), new BlockPos(30000 + i * 40, 100, 31380));
                     continue;
                 }
+                if (p[0].equals("tidytime")) {
+                    // tidytime: 50 grown trees of mixed species and 10 growing ones; growth pulses and random ticks
+                    // over their chunks, timed with the leaf and moss tidy on and off
+                    tidyTime(world, new BlockPos(30000, 100, 31500));
+                    continue;
+                }
                 if (p[0].equals("propagule")) {
                     // propagule: a grown hanging propagule broken drops Dynamic Trees' mangrove seed
                     i++;
@@ -2457,6 +2463,98 @@ public final class SpeciesCheck {
     }
 
     private int[] stageCounts = new int[3];
+
+    private void tidyTime(WorldServer world, BlockPos origin) {
+        String[][] kinds = {{"cherry", "minecraft:grass", "0"}, {"azalea", "minecraft:grass", "0"}, {"redpoplar", "minecraft:grass", "0"},
+                {"mangrove", "wildupdatebackport:mud", "1"}, {"paleoak", "minecraft:grass", "0"}};
+        java.util.List<BlockPos> roots = new java.util.ArrayList<BlockPos>();
+        int n = 0;
+        for (int k = 0; k < 60; k++) {
+            String[] kind = kinds[k % kinds.length];
+            BlockPos at = origin.add((k % 10) * 26, 0, (k / 10) * 26);
+            floor(world, at, kind[1], Integer.parseInt(kind[2]));
+            if (k < 50) {
+                com.exiledradio.dtbackport.GrowthStages.FORCE.set(1.0F);
+                try {
+                    if (DynamicTrees.grow(world, at, new Random(k), "dtbackport:" + kind[0])) {
+                        roots.add(at.down());
+                    }
+                } finally {
+                    com.exiledradio.dtbackport.GrowthStages.FORCE.remove();
+                }
+            } else {
+                Species sp = TreeRegistry.findSpecies(new ResourceLocation("dtbackport", kind[0]));
+                net.minecraft.item.ItemStack seed = sp.getSeedStack(1);
+                ((com.ferreusveritas.dynamictrees.items.Seed) seed.getItem()).doPlanting(world, at, null, seed);
+                IBlockState sap = world.getBlockState(at);
+                if (sap.getBlock() instanceof IGrowable) {
+                    ((IGrowable) sap.getBlock()).grow(world, new Random(k), at, sap);
+                }
+                for (int pulse = 0; pulse < 30; pulse++) {
+                    TreeHelper.growPulse(world, at.down());
+                }
+                roots.add(at.down());
+            }
+        }
+        // Growth pulses: every tree, 20 times, the tidy on and off (alternating, twice, to even out warm-up).
+        // Three ways, by turns, twice: 0 the tidy now, 1 off, 2 as it was (the whole area every pulse).
+        double[] pulseMs = new double[3];
+        for (int round = 0; round < 6; round++) {
+            int way = round % 3;
+            com.exiledradio.dtbackport.GrowthStages.tidyOnGrowth = way != 1;
+            com.exiledradio.dtbackport.GrowthStages.tidyEveryPulse = way == 2;
+            long t0 = System.nanoTime();
+            for (int r = 0; r < 20; r++) {
+                for (BlockPos root : roots) {
+                    if (r % 10 == 0) {
+                        new com.ferreusveritas.dynamictrees.systems.substances.SubstanceFertilize().setAmount(15).apply(world, root, root.up());
+                    }
+                    TreeHelper.growPulse(world, root);
+                }
+            }
+            pulseMs[way] += (System.nanoTime() - t0) / 1.0E6 / (20.0 * roots.size()) / 2.0;
+        }
+        // Random ticks as a server gives them: 3 a tick in every 16-cube of the trees' chunks, 400 ticks.
+        java.util.Set<Long> chunks = new java.util.HashSet<Long>();
+        for (BlockPos root : roots) {
+            for (int dx = -16; dx <= 16; dx += 16) {
+                for (int dz = -16; dz <= 16; dz += 16) {
+                    chunks.add(net.minecraft.util.math.ChunkPos.asLong((root.getX() + dx) >> 4, (root.getZ() + dz) >> 4));
+                }
+            }
+        }
+        double[] tickMs = new double[3];
+        Random rand = new Random(9);
+        for (int round = 0; round < 6; round++) {
+            int way = round % 3;
+            com.exiledradio.dtbackport.GrowthStages.tidyOnGrowth = way != 1;
+            com.exiledradio.dtbackport.GrowthStages.tidyEveryPulse = way == 2;
+            long t0 = System.nanoTime();
+            for (int tick = 0; tick < 400; tick++) {
+                for (long c : chunks) {
+                    int cx = (int) (c & 4294967295L);
+                    int cz = (int) (c >>> 32);
+                    for (int section = 5; section <= 8; section++) {
+                        for (int k = 0; k < 3; k++) {
+                            BlockPos q = new BlockPos((cx << 4) + rand.nextInt(16), (section << 4) + rand.nextInt(16), (cz << 4) + rand.nextInt(16));
+                            IBlockState st = world.getBlockState(q);
+                            if (st.getBlock().getTickRandomly()) {
+                                st.getBlock().randomTick(world, q, st, rand);
+                            }
+                        }
+                    }
+                }
+            }
+            tickMs[way] += (System.nanoTime() - t0) / 1.0E6 / 400.0 / 2.0;
+        }
+        com.exiledradio.dtbackport.GrowthStages.tidyOnGrowth = true;
+        com.exiledradio.dtbackport.GrowthStages.tidyEveryPulse = false;
+        String detail = String.format("%d trees (50 grown, 10 growing) in %d chunks: a growth pulse %.3f ms with the tidy, %.3f ms without (tidy %.3f ms a pulse), "
+                + "%.3f ms with the old every-pulse tidy; random ticks a tick %.3f ms with, %.3f without, %.3f with the old", roots.size(), chunks.size(),
+                pulseMs[0], pulseMs[1], pulseMs[0] - pulseMs[1], pulseMs[2], tickMs[0], tickMs[1], tickMs[2]);
+        this.out.println("  tidytime " + detail);
+        check("the leaf and moss tidy costs under 0.1 ms a growth pulse", pulseMs[0] - pulseMs[1] < 0.1, detail);
+    }
 
     /** Leaves (of any tree kind) joined to no wood through leaves, and hanging moss with nothing above, near a tree. */
     private int[] loose(WorldServer world, BlockPos at, StringBuilder where) {

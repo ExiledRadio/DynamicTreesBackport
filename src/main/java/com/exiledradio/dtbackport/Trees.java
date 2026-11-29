@@ -172,6 +172,8 @@ public final class Trees {
         azalea.tapering = 0.15F;
         // 1.18's #azalea_grows_on: #dirt, #sand, #terracotta, snow_block, powder_snow (RootSystemFeature).
         azalea.worldgenSoils = new String[] {"sandlike", "hardclaylike", Trees.AZALEA_SNOW};
+        // Two crowns' width apart (an azalea's reaches about 3 out), as vanilla's lone azaleas over lush caves stand.
+        azalea.minSpacing = 6;
         DEFS.add(azalea);
 
         Def paleOak = new Def("paleoak", TT, "pale_oak_log",
