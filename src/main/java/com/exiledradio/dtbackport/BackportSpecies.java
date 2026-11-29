@@ -745,6 +745,14 @@ final class BackportSpecies extends Species {
             // Dynamic Trees' smaller circles hold younger trees: such a tree is generated part grown, as a tree grown
             // from a seed to that point is, and grows on from there.
             float stage = GrowthStages.stage(world, rootPos, radius, BackportSpecies.this);
+            // A tree whose crown would reach past the chunks being populated would be cut off there (limbs stopped short,
+            // tips without their leaves): it is generated at the largest stage that fits instead, and grows on later.
+            if (stage >= 1.0F && !fits(plan, rootPos, bounds)) {
+                stage = largestFitting(planFor(world, rootPos), rootPos, bounds);
+                if (stage <= 0.0F) {
+                    return true; // not even a young one fits: no tree here (the spot counts as grown)
+                }
+            }
             if (stage < 1.0F && young(world, rootPos, biome, radius, bounds, stage)) {
                 return true;
             }
@@ -760,6 +768,7 @@ final class BackportSpecies extends Species {
                 // with pale oaks): the plan is placed here instead, tapered by how much tree each branch carries.
                 if (placePlan(world, rootPos, plan, bounds)) {
                     extras(world, rootPos, plan, random, true, bounds);
+                    leafy(world, rootPos, bounds, 2);
                     tidy(world, rootPos, bounds, 2);
                     return true;
                 }
@@ -773,9 +782,32 @@ final class BackportSpecies extends Species {
                 return false;
             }
             extras(world, rootPos, plan, random, true, bounds);
+            leafy(world, rootPos, bounds, 2);
             tidy(world, rootPos, bounds, 2);
             return true;
         }
+    }
+
+    /** Every log of the plan, and the leaves 2 out from it, inside the population bounds. */
+    private static boolean fits(Plan plan, BlockPos rootPos, SafeChunkBounds bounds) {
+        for (BlockPos p : plan.logs()) {
+            BlockPos at = rootPos.add(p);
+            if (!bounds.inBounds(at.add(2, 0, 2), true) || !bounds.inBounds(at.add(-2, 0, -2), true) || !bounds.inBounds(at.add(2, 0, -2), true)
+                    || !bounds.inBounds(at.add(-2, 0, 2), true)) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    /** The largest stage (a share of the plan's logs, as {@link Plan#grownTo}) that {@link #fits}, 0 for none. */
+    private static float largestFitting(Plan plan, BlockPos rootPos, SafeChunkBounds bounds) {
+        for (float stage = 0.9F; stage >= 0.2F; stage -= 0.1F) {
+            if (fits(plan.grownTo(stage), rootPos, bounds)) {
+                return stage;
+            }
+        }
+        return 0.0F;
     }
 
     /**
@@ -813,6 +845,7 @@ final class BackportSpecies extends Species {
         } finally {
             MangroveRoots.GROW_BOUNDS.remove();
         }
+        leafy(world, rootPos, bounds, 2);
         settleYoung(world, rootPos, full, bounds);
         // An azalea stands on rooted dirt at any age, as vanilla's does.
         if (this.backportFamily.def.family.equals("azalea")) {
@@ -918,6 +951,53 @@ final class BackportSpecies extends Species {
         }
     }
 
+    /**
+     * Leaves by every branch: a log above the trunk's base with no leaf within 2 gets one beside it (on top if it can),
+     * as Dynamic Trees' own crowns gather leaves along their limbs, so no limb or stub stands bare under the crown.
+     */
+    private void leafy(World world, BlockPos rootPos, SafeChunkBounds bounds, int flags) {
+        java.util.Set<BlockPos> wood = new java.util.HashSet<BlockPos>();
+        java.util.ArrayDeque<BlockPos> queue = new java.util.ArrayDeque<BlockPos>();
+        if (!TreeHelper.isBranch(world.getBlockState(rootPos.up()))) {
+            return;
+        }
+        wood.add(rootPos.up());
+        queue.add(rootPos.up());
+        while (!queue.isEmpty() && wood.size() < 512) {
+            BlockPos q = queue.poll();
+            for (EnumFacing f : EnumFacing.VALUES) {
+                BlockPos n = q.offset(f);
+                if (!wood.contains(n) && TreeHelper.isBranch(world.getBlockState(n))) {
+                    wood.add(n);
+                    queue.add(n);
+                }
+            }
+        }
+        IBlockState leaf = getLeavesProperties().getDynamicLeavesState();
+        int base = rootPos.getY() + (this.backportFamily.def.family.equals("mangrove") ? 2 + planFor(world, rootPos).rootOffset : 3);
+        for (BlockPos q : wood) {
+            if (q.getY() <= base || leafNear(world, q)) {
+                continue;
+            }
+            for (EnumFacing f : new EnumFacing[] {EnumFacing.UP, EnumFacing.NORTH, EnumFacing.SOUTH, EnumFacing.EAST, EnumFacing.WEST}) {
+                BlockPos n = q.offset(f);
+                if (bounds.inBounds(n, true) && world.isAirBlock(n)) {
+                    world.setBlockState(n, leaf, flags);
+                    break;
+                }
+            }
+        }
+    }
+
+    private static boolean leafNear(World world, BlockPos q) {
+        for (BlockPos n : BlockPos.getAllInBox(q.add(-2, -2, -2), q.add(2, 2, 2))) {
+            if (Math.abs(n.getX() - q.getX()) + Math.abs(n.getY() - q.getY()) + Math.abs(n.getZ() - q.getZ()) <= 2 && TreeHelper.isLeaves(world.getBlockState(n))) {
+                return true;
+            }
+        }
+        return false;
+    }
+
     private static boolean inside(BlockPos q, BlockPos lo, BlockPos hi) {
         return q.getX() >= lo.getX() && q.getX() <= hi.getX() && q.getY() >= lo.getY() && q.getY() <= hi.getY() && q.getZ() >= lo.getZ()
                 && q.getZ() <= hi.getZ();
@@ -1010,10 +1090,21 @@ final class BackportSpecies extends Species {
             if (GrowthStages.tidyOnGrowth && GrowthStages.tidyEveryPulse) {
                 tidy(world, rootPos, SafeChunkBounds.ANY, 3, null);
             } else if (GrowthStages.tidyOnGrowth && s != null && s[1] == 0) {
+                leafy(world, rootPos, SafeChunkBounds.ANY, 3);
                 tidy(world, rootPos, SafeChunkBounds.ANY, 3, plan);
             }
             return true;
         }
+    }
+
+    /**
+     * Dynamic Trees sizes a generated tree's branches by its growth rule with the tapering one and a half times over
+     * (getWorldGenTaperingFactor), so a generated cherry's limbs came out whole-width beside a seed grown one's. A
+     * planned tree generates as it grows: the same taper, so a generated tree, young or grown, is the tree a seed grows.
+     */
+    @Override
+    public float getWorldGenTaperingFactor() {
+        return dark() ? super.getWorldGenTaperingFactor() : 1.0F;
     }
 
     /** Planned branches never rot: a bare tip would only grow back, the plan's twigs being where the leaves grow. */

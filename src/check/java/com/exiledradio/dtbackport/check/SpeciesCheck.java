@@ -289,6 +289,30 @@ public final class SpeciesCheck {
                     tidyTime(world, new BlockPos(30000, 100, 31500));
                     continue;
                 }
+                if (p[0].equals("look")) {
+                    // look <biome> <radius> <family> <static log id>: around the nearest such biome: static logs left
+                    // against the family's dynamic wood, and each dynamic tree's stage and look (leaf clumps, wood far
+                    // from leaves, whole-width wood off the trunk)
+                    net.minecraft.world.biome.Biome b = ForgeRegistries.BIOMES.getValue(new ResourceLocation(p[1]));
+                    BlockPos found = null;
+                    for (int range = 512; found == null && b != null && range <= 8192; range *= 2) {
+                        found = world.getBiomeProvider().findBiomePosition(0, 0, range, java.util.Collections.singletonList(b), new Random(1));
+                    }
+                    this.out.println("  " + p[1] + " at " + found);
+                    if (found == null) {
+                        check("look finds " + p[1], false, "none within 8192");
+                    } else {
+                        look(world, found.getX(), found.getZ(), Integer.parseInt(p[2]), p[3], p[4]);
+                    }
+                    continue;
+                }
+                if (p[0].equals("radii")) {
+                    // radii <species> <soil> <water>: radii up the trunk and off it, generated at each stage and seed grown
+                    // to the same number of logs
+                    i++;
+                    radiiCompare(world, p[1], p[2], Integer.parseInt(p[3]), new BlockPos(30000 + i * 40, 100, 31560));
+                    continue;
+                }
                 if (p[0].equals("propagule")) {
                     // propagule: a grown hanging propagule broken drops Dynamic Trees' mangrove seed
                     i++;
@@ -2463,6 +2487,241 @@ public final class SpeciesCheck {
     }
 
     private int[] stageCounts = new int[3];
+    private String radii = "";
+
+    /** {logs, radius histogram text}: a tree's wood from its root, radii up the root's column and off it. */
+    private String radiiOf(WorldServer world, BlockPos root, int[] count) {
+        java.util.Set<BlockPos> wood = new java.util.HashSet<BlockPos>();
+        java.util.ArrayDeque<BlockPos> queue = new java.util.ArrayDeque<BlockPos>();
+        if (TreeHelper.isBranch(world.getBlockState(root.up()))) {
+            wood.add(root.up());
+            queue.add(root.up());
+        }
+        while (!queue.isEmpty() && wood.size() < 600) {
+            BlockPos q = queue.poll();
+            for (net.minecraft.util.EnumFacing f : net.minecraft.util.EnumFacing.VALUES) {
+                BlockPos n = q.offset(f);
+                if (!wood.contains(n) && TreeHelper.isBranch(world.getBlockState(n))) {
+                    wood.add(n);
+                    queue.add(n);
+                }
+            }
+        }
+        StringBuilder col = new StringBuilder();
+        for (BlockPos q = root.up(); wood.contains(q); q = q.up()) {
+            col.append(TreeHelper.getRadius(world, q)).append(',');
+        }
+        java.util.Map<Integer, Integer> off = new java.util.TreeMap<Integer, Integer>();
+        for (BlockPos q : wood) {
+            if (q.getX() != root.getX() || q.getZ() != root.getZ()) {
+                off.merge(TreeHelper.getRadius(world, q), 1, Integer::sum);
+            }
+        }
+        int far = 0;
+        for (BlockPos q : wood) {
+            if (q.getY() <= root.getY() + 3) {
+                continue;
+            }
+            boolean leafy = false;
+            for (BlockPos n : BlockPos.getAllInBox(q.add(-2, -2, -2), q.add(2, 2, 2))) {
+                if (Math.abs(n.getX() - q.getX()) + Math.abs(n.getY() - q.getY()) + Math.abs(n.getZ() - q.getZ()) <= 2 && TreeHelper.isLeaves(world.getBlockState(n))) {
+                    leafy = true;
+                    break;
+                }
+            }
+            far += leafy ? 0 : 1;
+        }
+        count[0] = wood.size();
+        return wood.size() + " logs, column r[" + col + "] off-column " + off + ", wood more than 2 from a leaf " + far;
+    }
+
+    private void radiiCompare(WorldServer world, String name, String soil, int water, BlockPos at) {
+        float[] stages = {1.0F, 0.6F, 0.3F};
+        int[] counts = new int[3];
+        for (int k = 0; k < 3; k++) {
+            BlockPos a = at.add(0, 0, k * 40);
+            floor(world, a, soil, water);
+            com.exiledradio.dtbackport.GrowthStages.FORCE.set(stages[k]);
+            try {
+                DynamicTrees.grow(world, a, new Random(k + 3), "dtbackport:" + name);
+            } finally {
+                com.exiledradio.dtbackport.GrowthStages.FORCE.remove();
+            }
+            int[] c = new int[1];
+            this.out.println(String.format("  radii %s generated %.1f: %s", name, stages[k], radiiOf(world, a.down(), c)));
+            counts[k] = c[0];
+        }
+        BlockPos s0 = at.add(0, 0, 120);
+        floor(world, s0, soil, water);
+        Species species = TreeRegistry.findSpecies(new ResourceLocation("dtbackport", name));
+        net.minecraft.item.ItemStack seed = species.getSeedStack(1);
+        ((com.ferreusveritas.dynamictrees.items.Seed) seed.getItem()).doPlanting(world, s0, null, seed);
+        IBlockState sap = world.getBlockState(s0);
+        if (sap.getBlock() instanceof IGrowable) {
+            ((IGrowable) sap.getBlock()).grow(world, new Random(4), s0, sap);
+        }
+        boolean[] shown = new boolean[3];
+        for (int pulse = 1; pulse <= 900; pulse++) {
+            if (pulse % 40 == 1) {
+                new com.ferreusveritas.dynamictrees.systems.substances.SubstanceFertilize().setAmount(15).apply(world, s0.down(), s0);
+            }
+            TreeHelper.growPulse(world, s0.down());
+            int[] c = new int[1];
+            String r = radiiOf(world, s0.down(), c);
+            for (int k = 2; k >= 0; k--) {
+                if (!shown[k] && c[0] >= counts[k] * (k == 0 ? 0.7F : 1.0F)) {
+                    shown[k] = true;
+                    this.out.println("  radii " + name + " seed grown at pulse " + pulse + " (to match " + stages[k] + "): " + r);
+                }
+            }
+        }
+        int[] c = new int[1];
+        this.out.println("  radii " + name + " seed grown 900 pulses: " + radiiOf(world, s0.down(), c));
+    }
+
+    private void look(WorldServer world, int x0, int z0, int r, String family, String staticLog) {
+        for (int cx = (x0 - r) >> 4; cx <= (x0 + r) >> 4; cx++) {
+            for (int cz = (z0 - r) >> 4; cz <= (z0 + r) >> 4; cz++) {
+                world.getChunk(cx, cz);
+                world.getChunk(cx + 1, cz);
+                world.getChunk(cx, cz + 1);
+                world.getChunk(cx + 1, cz + 1);
+            }
+        }
+        Block stat = block(staticLog);
+        int staticLogs = 0;
+        int dynamicLogs = 0;
+        java.util.List<BlockPos> roots = new java.util.ArrayList<BlockPos>();
+        java.util.Set<BlockPos> staticAt = new java.util.LinkedHashSet<BlockPos>();
+        for (int x = x0 - r; x <= x0 + r; x++) {
+            for (int z = z0 - r; z <= z0 + r; z++) {
+                for (int y = 50; y < 160; y++) {
+                    BlockPos q = new BlockPos(x, y, z);
+                    IBlockState st = world.getBlockState(q);
+                    Block bl = st.getBlock();
+                    if (stat != null && bl == stat) {
+                        staticLogs++;
+                        if (staticAt.size() < 5 && !world.getBlockState(q.down()).getBlock().equals(stat)) {
+                            staticAt.add(q);
+                        }
+                    } else if (TreeHelper.isBranch(st) && String.valueOf(bl.getRegistryName()).contains(family)) {
+                        dynamicLogs++;
+                    } else if (TreeHelper.isRooty(st) && String.valueOf(world.getBlockState(q.up()).getBlock().getRegistryName()).contains(family)) {
+                        roots.add(q);
+                    }
+                }
+            }
+        }
+        this.out.println("  look " + family + ": static " + staticLog + " " + staticLogs + " (bases e.g. " + staticAt + "), dynamic " + family + " wood " + dynamicLogs
+                + ", dynamic trees " + roots.size());
+        check("look " + family + ": no static trees left", staticLogs == 0, staticLogs + " static logs, e.g. " + staticAt);
+        int[] kinds = new int[3];
+        int odd = 0;
+        StringBuilder sb = new StringBuilder();
+        for (BlockPos root : roots) {
+            Species sp = TreeHelper.getExactSpecies(world, root);
+            Set<BlockPos> plan = Trees.plannedLogs(world, root, sp);
+            java.util.Set<BlockPos> wood = new java.util.HashSet<BlockPos>();
+            java.util.ArrayDeque<BlockPos> queue = new java.util.ArrayDeque<BlockPos>();
+            queue.add(root.up());
+            wood.add(root.up());
+            while (!queue.isEmpty() && wood.size() < 600) {
+                BlockPos q = queue.poll();
+                for (net.minecraft.util.EnumFacing f : net.minecraft.util.EnumFacing.VALUES) {
+                    BlockPos n = q.offset(f);
+                    if (!wood.contains(n) && TreeHelper.isBranch(world.getBlockState(n))) {
+                        wood.add(n);
+                        queue.add(n);
+                    }
+                }
+            }
+            int on = 0;
+            for (BlockPos q : wood) {
+                on += plan != null && plan.contains(q) ? 1 : 0;
+            }
+            // A generated grown tree has spent soil (its plan is its worldgen one); a younger one grows on.
+            IBlockState rs = world.getBlockState(root);
+            int life = rs.getBlock() instanceof BlockRooty ? ((BlockRooty) rs.getBlock()).getSoilLife(rs, world, root) : 0;
+            float stage = life == 0 || plan == null || plan.isEmpty() ? 1 : on / (float) plan.size();
+            int kind = stage >= 0.95F ? 0 : stage >= 0.5F ? 1 : 2;
+            kinds[kind]++;
+            // Wood more than 2 from a leaf (above the trunk's base), whole-width wood off the trunk's column, leaf clumps.
+            int far = 0;
+            int whole = 0;
+            for (BlockPos q : wood) {
+                if (q.getY() <= root.getY() + 3) {
+                    continue;
+                }
+                boolean leafy = false;
+                for (BlockPos n : BlockPos.getAllInBox(q.add(-2, -2, -2), q.add(2, 2, 2))) {
+                    if (Math.abs(n.getX() - q.getX()) + Math.abs(n.getY() - q.getY()) + Math.abs(n.getZ() - q.getZ()) <= 2 && TreeHelper.isLeaves(world.getBlockState(n))) {
+                        leafy = true;
+                        break;
+                    }
+                }
+                far += leafy ? 0 : 1;
+                if ((q.getX() != root.getX() || q.getZ() != root.getZ()) && TreeHelper.getRadius(world, q) >= 8) {
+                    whole++;
+                }
+            }
+            java.util.Set<BlockPos> leaves = new java.util.HashSet<BlockPos>();
+            for (BlockPos q : wood) {
+                for (BlockPos n : BlockPos.getAllInBox(q.add(-3, -3, -3), q.add(3, 3, 3))) {
+                    if (TreeHelper.isLeaves(world.getBlockState(n))) {
+                        leaves.add(n.toImmutable());
+                    }
+                }
+            }
+            int clumps = 0;
+            java.util.Set<BlockPos> seen = new java.util.HashSet<BlockPos>();
+            for (BlockPos q : leaves) {
+                if (!seen.add(q)) {
+                    continue;
+                }
+                clumps++;
+                java.util.ArrayDeque<BlockPos> lq = new java.util.ArrayDeque<BlockPos>();
+                lq.add(q);
+                while (!lq.isEmpty()) {
+                    BlockPos c = lq.poll();
+                    for (net.minecraft.util.EnumFacing f : net.minecraft.util.EnumFacing.VALUES) {
+                        BlockPos n = c.offset(f);
+                        if (leaves.contains(n) && seen.add(n)) {
+                            lq.add(n);
+                        }
+                    }
+                }
+            }
+            int tips = 0;
+            for (BlockPos q : wood) {
+                int around = 0;
+                for (net.minecraft.util.EnumFacing f : net.minecraft.util.EnumFacing.VALUES) {
+                    around += wood.contains(q.offset(f)) ? 1 : 0;
+                }
+                tips += around == 1 && q.getY() > root.getY() + 1 ? 1 : 0;
+            }
+            // Radii: up the root's column, and every log off it.
+            StringBuilder col = new StringBuilder();
+            for (BlockPos q = root.up(); wood.contains(q); q = q.up()) {
+                col.append(TreeHelper.getRadius(world, q)).append(',');
+            }
+            java.util.Map<Integer, Integer> off = new java.util.TreeMap<Integer, Integer>();
+            for (BlockPos q : wood) {
+                if (q.getX() != root.getX() || q.getZ() != root.getZ()) {
+                    off.merge(TreeHelper.getRadius(world, q), 1, Integer::sum);
+                }
+            }
+            this.radii = "column r[" + col + "] off-column radii " + off;
+            boolean bad = far > 0 || whole > 0 || clumps == 1 && tips > 2;
+            odd += bad ? 1 : 0;
+            if (bad || sb.length() < 600) {
+                sb.append(String.format(" [%s %.2f: %d logs, %d tips, %d leaf clumps, %d wood far from leaves, %d whole off trunk%s]", root.subtract(new BlockPos(x0, 0, z0)),
+                        stage, wood.size(), tips, clumps, far, whole, bad ? " ODD" : "") + " life " + life + " " + this.radii);
+            }
+        }
+        String detail = family + " trees grown " + kinds[0] + ", mid " + kinds[1] + ", young " + kinds[2] + "; odd-looking " + odd + ":" + sb;
+        this.out.println("  look " + detail);
+        check("look " + family + ": every dynamic tree has leaves by its wood, no whole-width limbs", odd == 0, detail);
+    }
 
     private void tidyTime(WorldServer world, BlockPos origin) {
         String[][] kinds = {{"cherry", "minecraft:grass", "0"}, {"azalea", "minecraft:grass", "0"}, {"redpoplar", "minecraft:grass", "0"},
