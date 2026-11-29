@@ -192,8 +192,8 @@ public final class Trees {
                         new SpeciesDef("yellowpoplar", Shapes::poplar, 2)),
                 list("poplar_sapling"), Collections.<String>emptyList());
         poplar.twigLength = 4;
-        // A poplar's crown reaches 5-7 from its trunk: trunks 10 apart keep crowns from growing into each other.
-        poplar.minSpacing = 10;
+        // A dense forest as vanilla's dappled forest: trunks at least 7 apart, crowns (reaching 5-7) meeting as a canopy.
+        poplar.minSpacing = 7;
         // Many short twigs off its limbs: at 0.3 a block their sum is a whole log up to the fork; 0.15 tapers it.
         poplar.tapering = 0.15F;
         DEFS.add(poplar);
