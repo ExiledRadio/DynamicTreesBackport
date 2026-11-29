@@ -14,13 +14,15 @@ public final class GrowthStages {
 
     /** The last stage drawn on this thread, for the server check. */
     public static final ThreadLocal<Float> LAST = new ThreadLocal<Float>();
+    /** For the server check: a stage every tree on this thread takes instead (timing). */
+    public static final ThreadLocal<Float> FORCE = new ThreadLocal<Float>();
 
     private GrowthStages() {
     }
 
     /** @return 1 for a grown tree, else the share of its logs a younger one has (about a fifth to three quarters) */
     static float stage(World world, BlockPos rootPos, int radius, BackportSpecies species) {
-        float stage = draw(world, rootPos, radius, species);
+        float stage = FORCE.get() != null ? FORCE.get() : draw(world, rootPos, radius, species);
         LAST.set(stage);
         return stage;
     }

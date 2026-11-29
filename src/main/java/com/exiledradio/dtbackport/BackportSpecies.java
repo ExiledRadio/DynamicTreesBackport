@@ -71,6 +71,9 @@ final class BackportSpecies extends Species {
         addGenFeature(new Grown(), IGenFeature.POSTGROW);
     }
 
+    /** The smallest Dynamic Trees circle a creaking pale oak generates as: its trunk then 12 or more thick. */
+    private static final int CREAKING_RADIUS = 5;
+
     /** Whether this tree grows as Dynamic Trees' dark oak ({@link Trees.Def#darkOak}); asked from Species' constructor too. */
     boolean dark() {
         return ((BackportFamily) getFamily()).def.darkOak;
@@ -341,6 +344,10 @@ final class BackportSpecies extends Species {
 
     @Override
     public boolean generate(World world, BlockPos rootPos, Biome biome, Random random, int radius, SafeChunkBounds bounds) {
+        // A creaking heart sits in a grown pale oak's trunk: a creaking pale oak is never one of Dynamic Trees' small ones.
+        if (dark() && this.def.name.equals("creakingpaleoak")) {
+            radius = Math.max(radius, CREAKING_RADIUS);
+        }
         BlockPos floor = floorUnderWater(world, rootPos);
         return floor != null && super.generate(world, floor, biome, random, radius, bounds);
     }
@@ -487,6 +494,37 @@ final class BackportSpecies extends Species {
             probMap[f.getIndex()] = 1;
         }
         return probMap;
+    }
+
+    /** One missing planned log beside its grown parent, nearest the root first, placed thin. */
+    private void finishTwig(World world, BlockPos rootPos, Plan plan) {
+        java.util.Map<BlockPos, Integer> depth = plan.depths();
+        java.util.List<BlockPos> logs = new java.util.ArrayList<BlockPos>(plan.logs());
+        logs.sort((a, b) -> depth.get(a) - depth.get(b));
+        for (BlockPos rel : logs) {
+            BlockPos at = rootPos.add(rel);
+            if (TreeHelper.isBranch(world.getBlockState(at))) {
+                continue;
+            }
+            for (EnumFacing f : EnumFacing.VALUES) {
+                BlockPos parent = rel.offset(f);
+                java.util.List<EnumFacing> next = plan.next(parent);
+                if (next != null && next.contains(f.getOpposite()) && TreeHelper.isBranch(world.getBlockState(rootPos.add(parent)))) {
+                    IBlockState here = world.getBlockState(at);
+                    if (placeable(world, at) || TreeHelper.isLeaves(here)) {
+                        branchKeepingWater(world, at, 1, 3);
+                        // In leaves, as a growing tip is.
+                        IBlockState leaf = getLeavesProperties().getDynamicLeavesState();
+                        for (EnumFacing g : EnumFacing.VALUES) {
+                            if (g != f && world.isAirBlock(at.offset(g))) {
+                                world.setBlockState(at.offset(g), leaf, 3);
+                            }
+                        }
+                        return;
+                    }
+                }
+            }
+        }
     }
 
     /**
@@ -781,10 +819,10 @@ final class BackportSpecies extends Species {
      * no wood (a part grown tree's leaves gathered from the whole plan's ends).
      */
     private void settleYoung(World world, BlockPos rootPos, Plan plan, SafeChunkBounds bounds) {
-        int reach = 10;
+        int reach = 14;
         java.util.Set<BlockPos> wood = new java.util.HashSet<BlockPos>();
         java.util.Set<BlockPos> leaves = new java.util.HashSet<BlockPos>();
-        for (BlockPos q : BlockPos.getAllInBox(rootPos.add(-reach, 0, -reach), rootPos.add(reach, 32, reach))) {
+        for (BlockPos q : BlockPos.getAllInBox(rootPos.add(-reach, -4, -reach), rootPos.add(reach, 36, reach))) {
             if (!bounds.inBounds(q, true)) {
                 continue;
             }
@@ -816,7 +854,7 @@ final class BackportSpecies extends Species {
         }
         for (BlockPos q : leaves) {
             // Only near this tree: another's crown in the box is held by its own wood out of the box.
-            if (!held.contains(q) && Math.abs(q.getX() - rootPos.getX()) <= reach - 2 && Math.abs(q.getZ() - rootPos.getZ()) <= reach - 2) {
+            if (!held.contains(q) && Math.abs(q.getX() - rootPos.getX()) <= reach - 3 && Math.abs(q.getZ() - rootPos.getZ()) <= reach - 3) {
                 world.setBlockToAir(q);
             }
         }
@@ -1018,6 +1056,11 @@ final class BackportSpecies extends Species {
         // still growing, its trunk Dynamic Trees' own), and grows on when its soil is fed again.
         float grown = worldgen ? 1.0F : progress(world, rootPos, plan);
         boolean stopped = !worldgen && stalled(rootPos, grown);
+        // A planned limb Dynamic Trees will not grow (its tip in the shade of the crown, where no leaf can start it): once
+        // growth has stopped short of the plan, it grows a block a pulse from where it stands, thin.
+        if (!worldgen && grown >= 0.3F && grown < 1.0F && stopped) {
+            finishTwig(world, rootPos, plan);
+        }
         if (!worldgen && (grown >= 0.9F || grown >= 0.8F && (soilLife <= 1 || stopped))) {
             grown = 1.0F;
         }
