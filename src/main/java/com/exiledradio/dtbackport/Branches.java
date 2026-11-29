@@ -214,6 +214,36 @@ final class Branches {
             super(name);
         }
 
+        /** The thickest a limb grows: a limb off the trunk stays plainly thinner than the trunk it leaves. */
+        static final int LIMB_RADIUS = 5;
+
+        /**
+         * A log off the trunk (not on the column of logs standing straight up from the tree's root) grows no thicker
+         * than {@link #LIMB_RADIUS}: Dynamic Trees' pipe rule made a cherry's lower limbs, which carry much of its crown,
+         * as wide as its trunk.
+         */
+        @Override
+        public int setRadius(World world, BlockPos pos, int radius, EnumFacing originDir, int flags) {
+            if (radius > LIMB_RADIUS && !onTrunk(world, pos)) {
+                radius = LIMB_RADIUS;
+            }
+            return super.setRadius(world, pos, radius, originDir, flags);
+        }
+
+        /** On a straight column of this tree's logs from its rooty soil. */
+        private static boolean onTrunk(World world, BlockPos pos) {
+            for (BlockPos q = pos.down(); q.getY() > 0 && pos.getY() - q.getY() < 48; q = q.down()) {
+                IBlockState s = world.getBlockState(q);
+                if (com.ferreusveritas.dynamictrees.api.TreeHelper.isRooty(s)) {
+                    return true;
+                }
+                if (!com.ferreusveritas.dynamictrees.api.TreeHelper.isBranch(s)) {
+                    return false;
+                }
+            }
+            return false;
+        }
+
         @Override
         public com.ferreusveritas.dynamictrees.util.BranchDestructionData destroyBranchFromNode(World world, BlockPos cutPos, EnumFacing toolDir,
                 boolean wholeTree) {

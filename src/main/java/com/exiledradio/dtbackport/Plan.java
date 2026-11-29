@@ -378,6 +378,79 @@ final class Plan {
         }
     }
 
+    /**
+     * Twigs where a limb runs bare: on a straight stretch of limb (never the trunk) more than 3 from any tip and from the
+     * crown, a twig of 1 to 3 blocks every 3 or more blocks along it, sideways or up and turning up at its end, so it
+     * ends in a leaf cluster as every twig does. A bare limb right under the crown stays as it is.
+     */
+    void bareLimbTwigs(Random random) {
+        Set<BlockPos> trunk = new java.util.HashSet<BlockPos>(trunk());
+        Set<BlockPos> crown = allLeaves();
+        Map<BlockPos, EnumFacing> in = new java.util.HashMap<BlockPos, EnumFacing>();
+        List<BlockPos> tips = new ArrayList<BlockPos>();
+        for (Map.Entry<BlockPos, List<EnumFacing>> e : this.children.entrySet()) {
+            for (EnumFacing f : e.getValue()) {
+                in.put(e.getKey().offset(f), f);
+            }
+            if (e.getValue().isEmpty()) {
+                tips.add(e.getKey());
+            }
+        }
+        List<BlockPos> starts = new ArrayList<BlockPos>();
+        for (BlockPos log : new ArrayList<BlockPos>(this.children.keySet())) {
+            List<EnumFacing> out = this.children.get(log);
+            EnumFacing came = in.get(log);
+            if (trunk.contains(log) || came == null || out.size() != 1 || out.get(0) != came || log.getY() < 2) {
+                continue;
+            }
+            if (within(tips, log, 3) || within(crown, log, 3) || within(starts, log, 3)) {
+                continue;
+            }
+            List<EnumFacing> ways = new ArrayList<EnumFacing>(5);
+            for (EnumFacing f : EnumFacing.HORIZONTALS) {
+                if (f.getAxis() != came.getAxis()) {
+                    ways.add(f);
+                }
+            }
+            if (came.getAxis().isHorizontal()) {
+                ways.add(EnumFacing.UP);
+            }
+            EnumFacing dir = ways.get(random.nextInt(ways.size()));
+            int length = 1 + random.nextInt(3);
+            List<EnumFacing> path = new ArrayList<EnumFacing>(length);
+            BlockPos at = log;
+            boolean ok = true;
+            for (int i = 0; i < length && ok; i++) {
+                EnumFacing d = i == length - 1 && length >= 2 && dir != EnumFacing.UP ? EnumFacing.UP : dir;
+                BlockPos next = at.offset(d);
+                ok = !crowded(next, at) && !trunk.contains(next);
+                path.add(d);
+                at = next;
+            }
+            if (!ok) {
+                continue;
+            }
+            at = log;
+            for (EnumFacing d : path) {
+                at = step(at, d);
+                if (at == null) {
+                    break;
+                }
+            }
+            starts.add(log);
+            tips.add(at == null ? log : at);
+        }
+    }
+
+    private static boolean within(java.util.Collection<BlockPos> set, BlockPos p, int d) {
+        for (BlockPos q : set) {
+            if (manhattan(q, p) <= d) {
+                return true;
+            }
+        }
+        return false;
+    }
+
     /** Whether a log here would touch a planned log other than the one it grows from. */
     private boolean crowded(BlockPos pos, BlockPos from) {
         if (this.children.containsKey(pos)) {

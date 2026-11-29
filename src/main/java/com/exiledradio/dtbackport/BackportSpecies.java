@@ -466,6 +466,8 @@ final class BackportSpecies extends Species {
         plan.limbTwigs(random, this.backportFamily.def.twigChance, this.backportFamily.def.twigLength);
         plan.limbTwigs(random, this.backportFamily.def.twigChance * 0.8F, this.backportFamily.def.twigLength);
         plan.limbTwigs(random, this.backportFamily.def.twigChance * 0.6F, this.backportFamily.def.twigLength);
+        // A long bare limb, away from the crown: short twigs off it, each ending in Dynamic Trees' leaves.
+        plan.bareLimbTwigs(random);
         return plan;
     }
 
@@ -768,7 +770,6 @@ final class BackportSpecies extends Species {
                 // with pale oaks): the plan is placed here instead, tapered by how much tree each branch carries.
                 if (placePlan(world, rootPos, plan, bounds)) {
                     extras(world, rootPos, plan, random, true, bounds);
-                    leafy(world, rootPos, bounds, 2);
                     tidy(world, rootPos, bounds, 2);
                     return true;
                 }
@@ -782,7 +783,6 @@ final class BackportSpecies extends Species {
                 return false;
             }
             extras(world, rootPos, plan, random, true, bounds);
-            leafy(world, rootPos, bounds, 2);
             tidy(world, rootPos, bounds, 2);
             return true;
         }
@@ -845,7 +845,6 @@ final class BackportSpecies extends Species {
         } finally {
             MangroveRoots.GROW_BOUNDS.remove();
         }
-        leafy(world, rootPos, bounds, 2);
         settleYoung(world, rootPos, full, bounds);
         // An azalea stands on rooted dirt at any age, as vanilla's does.
         if (this.backportFamily.def.family.equals("azalea")) {
@@ -934,6 +933,22 @@ final class BackportSpecies extends Species {
                 world.setBlockState(q, Blocks.AIR.getDefaultState(), flags);
             }
         }
+        // At generation: a lone leaf block (at most one leaf beside it, not part of a cluster) goes, as a cube stuck on
+        // a limb looks wrong. A growing tree's tip leaf is Dynamic Trees' own and stays.
+        if (flags == 2) {
+            for (BlockPos q : leaves) {
+                if (!inside(q, keepLo, keepHi) || !TreeHelper.isLeaves(world.getBlockState(q)) && !(world.getBlockState(q).getBlock() instanceof net.minecraft.block.BlockLeaves)) {
+                    continue;
+                }
+                int n = 0;
+                for (EnumFacing f : EnumFacing.VALUES) {
+                    n += leaves.contains(q.offset(f)) && !world.isAirBlock(q.offset(f)) ? 1 : 0;
+                }
+                if (n <= 1) {
+                    world.setBlockState(q, Blocks.AIR.getDefaultState(), flags);
+                }
+            }
+        }
         // A strand hangs from a leaf, wood or a solid block: one with nothing above goes, all of it.
         mosses.sort((a, b) -> b.getY() - a.getY());
         for (BlockPos q : mosses) {
@@ -949,53 +964,6 @@ final class BackportSpecies extends Species {
                 world.setBlockState(d, Blocks.AIR.getDefaultState(), flags);
             }
         }
-    }
-
-    /**
-     * Leaves by every branch: a log above the trunk's base with no leaf within 2 gets one beside it (on top if it can),
-     * as Dynamic Trees' own crowns gather leaves along their limbs, so no limb or stub stands bare under the crown.
-     */
-    private void leafy(World world, BlockPos rootPos, SafeChunkBounds bounds, int flags) {
-        java.util.Set<BlockPos> wood = new java.util.HashSet<BlockPos>();
-        java.util.ArrayDeque<BlockPos> queue = new java.util.ArrayDeque<BlockPos>();
-        if (!TreeHelper.isBranch(world.getBlockState(rootPos.up()))) {
-            return;
-        }
-        wood.add(rootPos.up());
-        queue.add(rootPos.up());
-        while (!queue.isEmpty() && wood.size() < 512) {
-            BlockPos q = queue.poll();
-            for (EnumFacing f : EnumFacing.VALUES) {
-                BlockPos n = q.offset(f);
-                if (!wood.contains(n) && TreeHelper.isBranch(world.getBlockState(n))) {
-                    wood.add(n);
-                    queue.add(n);
-                }
-            }
-        }
-        IBlockState leaf = getLeavesProperties().getDynamicLeavesState();
-        int base = rootPos.getY() + (this.backportFamily.def.family.equals("mangrove") ? 2 + planFor(world, rootPos).rootOffset : 3);
-        for (BlockPos q : wood) {
-            if (q.getY() <= base || leafNear(world, q)) {
-                continue;
-            }
-            for (EnumFacing f : new EnumFacing[] {EnumFacing.UP, EnumFacing.NORTH, EnumFacing.SOUTH, EnumFacing.EAST, EnumFacing.WEST}) {
-                BlockPos n = q.offset(f);
-                if (bounds.inBounds(n, true) && world.isAirBlock(n)) {
-                    world.setBlockState(n, leaf, flags);
-                    break;
-                }
-            }
-        }
-    }
-
-    private static boolean leafNear(World world, BlockPos q) {
-        for (BlockPos n : BlockPos.getAllInBox(q.add(-2, -2, -2), q.add(2, 2, 2))) {
-            if (Math.abs(n.getX() - q.getX()) + Math.abs(n.getY() - q.getY()) + Math.abs(n.getZ() - q.getZ()) <= 2 && TreeHelper.isLeaves(world.getBlockState(n))) {
-                return true;
-            }
-        }
-        return false;
     }
 
     private static boolean inside(BlockPos q, BlockPos lo, BlockPos hi) {
@@ -1090,7 +1058,6 @@ final class BackportSpecies extends Species {
             if (GrowthStages.tidyOnGrowth && GrowthStages.tidyEveryPulse) {
                 tidy(world, rootPos, SafeChunkBounds.ANY, 3, null);
             } else if (GrowthStages.tidyOnGrowth && s != null && s[1] == 0) {
-                leafy(world, rootPos, SafeChunkBounds.ANY, 3);
                 tidy(world, rootPos, SafeChunkBounds.ANY, 3, plan);
             }
             return true;

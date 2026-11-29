@@ -2531,8 +2531,9 @@ public final class SpeciesCheck {
             }
             far += leafy ? 0 : 1;
         }
+        int lone = loose(world, root.up(), new StringBuilder())[4];
         count[0] = wood.size();
-        return wood.size() + " logs, column r[" + col + "] off-column " + off + ", wood more than 2 from a leaf " + far;
+        return wood.size() + " logs, column r[" + col + "] off-column " + off + ", wood more than 2 from a leaf " + far + ", lone leaves " + lone;
     }
 
     private void radiiCompare(WorldServer world, String name, String soil, int water, BlockPos at) {
@@ -2711,7 +2712,9 @@ public final class SpeciesCheck {
                 }
             }
             this.radii = "column r[" + col + "] off-column radii " + off;
-            boolean bad = far > 0 || whole > 0 || clumps == 1 && tips > 2;
+            int lone = loose(world, root.up(), new StringBuilder())[4];
+            this.radii += ", lone leaves " + lone;
+            boolean bad = far > 0 || whole > 0 || lone > 0;
             odd += bad ? 1 : 0;
             if (bad || sb.length() < 600) {
                 sb.append(String.format(" [%s %.2f: %d logs, %d tips, %d leaf clumps, %d wood far from leaves, %d whole off trunk%s]", root.subtract(new BlockPos(x0, 0, z0)),
@@ -2864,7 +2867,19 @@ public final class SpeciesCheck {
                 }
             }
         }
-        return new int[] {unheld, strays, wood.size(), leaves.size()};
+        // A lone leaf: one with at most one leaf beside it, not part of a cluster.
+        int lone = 0;
+        for (BlockPos q : leaves) {
+            if (Math.abs(q.getX() - at.getX()) > 10 || Math.abs(q.getZ() - at.getZ()) > 10) {
+                continue;
+            }
+            int n = 0;
+            for (net.minecraft.util.EnumFacing f : net.minecraft.util.EnumFacing.VALUES) {
+                n += leaves.contains(q.offset(f)) ? 1 : 0;
+            }
+            lone += n <= 1 ? 1 : 0;
+        }
+        return new int[] {unheld, strays, wood.size(), leaves.size(), lone};
     }
 
     /** Logs at radius 8 or more off the trunk's column: a whole-block limb. */
@@ -2901,11 +2916,12 @@ public final class SpeciesCheck {
         age(world, root, 3);
         StringBuilder w2 = new StringBuilder();
         int[] ga = loose(world, at, w2);
-        String gd = "generated " + (made ? "" : "(none) ") + g[2] + " logs " + g[3] + " leaves: unheld " + g[0] + w + ", stray moss " + g[1]
+        String gd = "generated " + (made ? "" : "(none) ") + g[2] + " logs " + g[3] + " leaves: lone leaves " + g[4] + ", unheld " + g[0] + w + ", stray moss " + g[1]
                 + ", whole limbs " + gWhole + "; after leaf ageing unheld " + ga[0] + w2 + ", stray moss " + ga[1];
         this.out.println("  audit " + name + " " + gd);
         check("audit " + name + " generated: no leaf or moss off its tree", made && g[0] == 0 && g[1] == 0 && ga[0] == 0 && ga[1] == 0, gd);
         check("audit " + name + " generated: no whole-block limbs", gWhole == 0, gd);
+        check("audit " + name + " generated: no lone leaf blocks", g[4] == 0, gd);
         if (name.equals("azalea")) {
             check("audit azalea generated flowers about one leaf in four", flowering(world, at) >= 15 && flowering(world, at) <= 35, flowering(world, at) + "%");
         }
@@ -2964,10 +2980,11 @@ public final class SpeciesCheck {
         int sWhole = wholeLimbs(world, at2);
         String sd = "seed grown 900 pulses: " + sg[2] + " logs" + (plan == null ? "" : " of plan " + plan.size()) + ", whole plan by pulse " + full
                 + ", most new logs in 10 pulses " + maxJump + " of " + peakLogs + ", checks with unheld leaves " + looseStages + " of 90, unheld now "
-                + sg[0] + w3 + ", stray moss " + sg[1] + ", whole limbs " + sWhole;
+                + sg[0] + w3 + ", stray moss " + sg[1] + ", whole limbs " + sWhole + ", lone leaves " + sg[4];
         this.out.println("  audit " + name + " " + sd);
         check("audit " + name + " seed grown: leaves held at every stage", looseStages == 0 && sg[0] == 0 && sg[1] == 0, sd);
         check("audit " + name + " seed grown: no whole-block limbs", sWhole == 0, sd);
+        check("audit " + name + " seed grown: no lone leaf blocks", sg[4] == 0, sd);
         // Gradual: Dynamic Trees' pulse model (a block a growing tip a pulse); the most logs in 10 pulses is in the line.
         if (planned) {
             check("audit " + name + " seed grown: grows all of its plan", full > 0, sd);
