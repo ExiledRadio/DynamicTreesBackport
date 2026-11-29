@@ -251,11 +251,13 @@ final class BackportSpecies extends Species {
             if (BackportSpecies.this.def.name.equals("creakingpaleoak")) {
                 CreakingHearts.place(world, world.rand, rootPos, trunk(world, rootPos));
             }
+            tidy(world, rootPos, bounds, 2);
             return true;
         }
 
         @Override
         public boolean postGrow(World world, BlockPos rootPos, BlockPos treePos, Species species, int soilLife, boolean natural) {
+            tidy(world, rootPos, SafeChunkBounds.ANY, 3);
             IBlockState base = world.getBlockState(treePos);
             if (!(base.getBlock() instanceof com.ferreusveritas.dynamictrees.blocks.BlockBranch)
                     || ((com.ferreusveritas.dynamictrees.blocks.BlockBranch) base.getBlock()).getRadius(base) < GROWN_RADIUS
@@ -360,6 +362,10 @@ final class BackportSpecies extends Species {
         addAcceptableSoils("dirtlike");
         if (((BackportFamily) this.treeFamily).def.throughWater) {
             addAcceptableSoils(Trees.MANGROVE_SOIL);
+        }
+        // An azalea grows where vanilla's does (#azalea_grows_on: sand, terracotta, snow), from a seed as from worldgen.
+        if (((BackportFamily) this.treeFamily).def.worldgenSoils.length > 0) {
+            addAcceptableSoils(((BackportFamily) this.treeFamily).def.worldgenSoils);
         }
     }
 
@@ -751,6 +757,7 @@ final class BackportSpecies extends Species {
                 // with pale oaks): the plan is placed here instead, tapered by how much tree each branch carries.
                 if (placePlan(world, rootPos, plan, bounds)) {
                     extras(world, rootPos, plan, random, true, bounds);
+                    tidy(world, rootPos, bounds, 2);
                     return true;
                 }
                 // Dynamic Trees leaves its rooty soil behind when it discards a tree: the ground goes back as it was.
@@ -763,6 +770,7 @@ final class BackportSpecies extends Species {
                 return false;
             }
             extras(world, rootPos, plan, random, true, bounds);
+            tidy(world, rootPos, bounds, 2);
             return true;
         }
     }
@@ -815,11 +823,77 @@ final class BackportSpecies extends Species {
     }
 
     /**
+     * No leaf left joined to no wood, and no hanging moss strand left with nothing above it, around a tree: Dynamic
+     * Trees' leaf passes (its ageing at generation, a growing branch taking a leaf's place, a leaf that dies) can cut a
+     * leaf or a strand's support off without a block update to take it. Leaves are held through leaves from any wood
+     * within 16 blocks; only those within 10 of this tree go, so a neighbor's crown is never touched.
+     */
+    private void tidy(World world, BlockPos rootPos, SafeChunkBounds bounds, int flags) {
+        int reach = 16;
+        int keep = 10;
+        Block moss = Trees.block(Trees.TT, "pale_hanging_moss");
+        java.util.Set<BlockPos> wood = new java.util.HashSet<BlockPos>();
+        java.util.Set<BlockPos> leaves = new java.util.HashSet<BlockPos>();
+        java.util.List<BlockPos> mosses = new java.util.ArrayList<BlockPos>();
+        for (BlockPos q : BlockPos.getAllInBox(rootPos.add(-reach, -2, -reach), rootPos.add(reach, 34, reach))) {
+            if (!bounds.inBounds(q, true)) {
+                continue;
+            }
+            IBlockState st = world.getBlockState(q);
+            if (TreeHelper.isBranch(st)) {
+                wood.add(q.toImmutable());
+            } else if (st.getBlock() instanceof net.minecraft.block.BlockLeaves || TreeHelper.isLeaves(st)) {
+                leaves.add(q.toImmutable());
+            } else if (moss != null && st.getBlock() == moss) {
+                mosses.add(q.toImmutable());
+            }
+        }
+        java.util.Set<BlockPos> held = new java.util.HashSet<BlockPos>();
+        java.util.ArrayDeque<BlockPos> queue = new java.util.ArrayDeque<BlockPos>();
+        for (BlockPos q : leaves) {
+            for (EnumFacing f : EnumFacing.VALUES) {
+                if (wood.contains(q.offset(f)) && held.add(q)) {
+                    queue.add(q);
+                }
+            }
+        }
+        while (!queue.isEmpty()) {
+            BlockPos q = queue.poll();
+            for (EnumFacing f : EnumFacing.VALUES) {
+                BlockPos n = q.offset(f);
+                if (leaves.contains(n) && held.add(n)) {
+                    queue.add(n);
+                }
+            }
+        }
+        for (BlockPos q : leaves) {
+            if (!held.contains(q) && Math.abs(q.getX() - rootPos.getX()) <= keep && Math.abs(q.getZ() - rootPos.getZ()) <= keep) {
+                world.setBlockState(q, Blocks.AIR.getDefaultState(), flags);
+            }
+        }
+        // A strand hangs from a leaf, wood or a solid block: one with nothing above goes, all of it.
+        mosses.sort((a, b) -> b.getY() - a.getY());
+        for (BlockPos q : mosses) {
+            if (Math.abs(q.getX() - rootPos.getX()) > keep || Math.abs(q.getZ() - rootPos.getZ()) > keep || world.getBlockState(q).getBlock() != moss) {
+                continue;
+            }
+            IBlockState up = world.getBlockState(q.up());
+            if (up.getBlock() == moss || TreeHelper.isLeaves(up) || up.getBlock() instanceof net.minecraft.block.BlockLeaves || TreeHelper.isBranch(up)
+                    || up.isSideSolid(world, q.up(), EnumFacing.DOWN)) {
+                continue;
+            }
+            for (BlockPos d = q; world.getBlockState(d).getBlock() == moss; d = d.down()) {
+                world.setBlockState(d, Blocks.AIR.getDefaultState(), flags);
+            }
+        }
+    }
+
+    /**
      * A young tree's crown as a growing one keeps it: a leaf on every tip its wood has reached, and no leaf left joined to
      * no wood (a part grown tree's leaves gathered from the whole plan's ends).
      */
     private void settleYoung(World world, BlockPos rootPos, Plan plan, SafeChunkBounds bounds) {
-        int reach = 14;
+        int reach = 16;
         java.util.Set<BlockPos> wood = new java.util.HashSet<BlockPos>();
         java.util.Set<BlockPos> leaves = new java.util.HashSet<BlockPos>();
         for (BlockPos q : BlockPos.getAllInBox(rootPos.add(-reach, -4, -reach), rootPos.add(reach, 36, reach))) {
@@ -887,6 +961,7 @@ final class BackportSpecies extends Species {
         public boolean postGrow(World world, BlockPos rootPos, BlockPos treePos, Species species, int soilLife, boolean natural) {
             Plan plan = planFor(world, rootPos);
             extras(world, rootPos, plan, world.rand, false, SafeChunkBounds.ANY, soilLife);
+            tidy(world, rootPos, SafeChunkBounds.ANY, 3);
             return true;
         }
     }
@@ -1058,7 +1133,7 @@ final class BackportSpecies extends Species {
         boolean stopped = !worldgen && stalled(rootPos, grown);
         // A planned limb Dynamic Trees will not grow (its tip in the shade of the crown, where no leaf can start it): once
         // growth has stopped short of the plan, it grows a block a pulse from where it stands, thin.
-        if (!worldgen && grown >= 0.3F && grown < 1.0F && stopped) {
+        if (!worldgen && grown > 0.0F && grown < 1.0F && stopped) {
             finishTwig(world, rootPos, plan);
         }
         if (!worldgen && (grown >= 0.9F || grown >= 0.8F && (soilLife <= 1 || stopped))) {

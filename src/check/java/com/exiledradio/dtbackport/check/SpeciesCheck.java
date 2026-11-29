@@ -274,6 +274,15 @@ public final class SpeciesCheck {
                     this.out.println(String.format("  stagetime %s %s: %d trees, %.2f ms a tree", p[1], force, made, total / 1.0E6 / Math.max(1, made)));
                     continue;
                 }
+                if (p[0].equals("audit")) {
+                    // audit <species> <soil> <water>: the foundations for one species, generated (grown) and seed grown:
+                    // leaves held by wood (and moss strands whole) at generation, after leaf ageing and when grown; no
+                    // whole-block limbs; growth gradual and how fast; the plan the same after its cache is dropped; a
+                    // limb cut takes all beyond it and regrows thin from the cut; azalea flowering share
+                    i++;
+                    audit(world, p[1], p[2], Integer.parseInt(p[3]), new BlockPos(30000 + i * 40, 100, 31380));
+                    continue;
+                }
                 if (p[0].equals("propagule")) {
                     // propagule: a grown hanging propagule broken drops Dynamic Trees' mangrove seed
                     i++;
@@ -2449,6 +2458,268 @@ public final class SpeciesCheck {
 
     private int[] stageCounts = new int[3];
 
+    /** Leaves (of any tree kind) joined to no wood through leaves, and hanging moss with nothing above, near a tree. */
+    private int[] loose(WorldServer world, BlockPos at, StringBuilder where) {
+        java.util.Set<BlockPos> wood = new java.util.HashSet<BlockPos>();
+        java.util.Set<BlockPos> leaves = new java.util.HashSet<BlockPos>();
+        Block moss = block("trickytrialsbackport:pale_hanging_moss");
+        int strays = 0;
+        for (BlockPos q : BlockPos.getAllInBox(at.add(-12, -2, -12), at.add(12, 34, 12))) {
+            IBlockState st = world.getBlockState(q);
+            if (TreeHelper.isBranch(st)) {
+                wood.add(q.toImmutable());
+            } else if (st.getBlock() instanceof net.minecraft.block.BlockLeaves || TreeHelper.isLeaves(st)) {
+                leaves.add(q.toImmutable());
+            } else if (moss != null && st.getBlock() == moss) {
+                IBlockState up = world.getBlockState(q.up());
+                if (up.getBlock() != moss && !TreeHelper.isLeaves(up) && !TreeHelper.isBranch(up) && !up.isNormalCube()) {
+                    strays++;
+                    if (strays <= 3) {
+                        where.append(" moss").append(q.subtract(at)).append(" under ").append(up.getBlock().getRegistryName());
+                    }
+                }
+            }
+        }
+        java.util.Set<BlockPos> held = new java.util.HashSet<BlockPos>();
+        java.util.ArrayDeque<BlockPos> queue = new java.util.ArrayDeque<BlockPos>();
+        for (BlockPos q : leaves) {
+            for (net.minecraft.util.EnumFacing f : net.minecraft.util.EnumFacing.VALUES) {
+                if (wood.contains(q.offset(f)) && held.add(q)) {
+                    queue.add(q);
+                }
+            }
+        }
+        while (!queue.isEmpty()) {
+            BlockPos q = queue.poll();
+            for (net.minecraft.util.EnumFacing f : net.minecraft.util.EnumFacing.VALUES) {
+                BlockPos n = q.offset(f);
+                if (leaves.contains(n) && held.add(n)) {
+                    queue.add(n);
+                }
+            }
+        }
+        int unheld = 0;
+        for (BlockPos q : leaves) {
+            if (!held.contains(q) && Math.abs(q.getX() - at.getX()) <= 10 && Math.abs(q.getZ() - at.getZ()) <= 10) {
+                unheld++;
+                if (unheld <= 3) {
+                    where.append(' ').append(q.subtract(at));
+                }
+            }
+        }
+        return new int[] {unheld, strays, wood.size(), leaves.size()};
+    }
+
+    /** Logs at radius 8 or more off the trunk's column: a whole-block limb. */
+    private static int wholeLimbs(WorldServer world, BlockPos at) {
+        int n = 0;
+        for (BlockPos q : BlockPos.getAllInBox(at.add(-12, 1, -12), at.add(12, 34, 12))) {
+            IBlockState st = world.getBlockState(q);
+            // Above the trunk's base (where a low fork's limbs may start thick, as Dynamic Trees' own do).
+            if (TreeHelper.isBranch(st) && (q.getX() != at.getX() || q.getZ() != at.getZ()) && q.getY() > at.getY() + 2 && TreeHelper.getRadius(world, q) >= 8) {
+                n++;
+            }
+        }
+        return n;
+    }
+
+    @SuppressWarnings("unchecked")
+    private void audit(WorldServer world, String name, String soil, int water, BlockPos at) {
+        Species species = TreeRegistry.findSpecies(new ResourceLocation("dtbackport", name));
+        BlockPos root = at.down();
+        String id = "dtbackport:" + name;
+        boolean planned = Trees.plannedLogs(world, root, species) != null;
+        // Generated (grown).
+        floor(world, at, soil, water);
+        com.exiledradio.dtbackport.GrowthStages.FORCE.set(1.0F);
+        boolean made;
+        try {
+            made = DynamicTrees.grow(world, at, new Random(name.hashCode()), id);
+        } finally {
+            com.exiledradio.dtbackport.GrowthStages.FORCE.remove();
+        }
+        StringBuilder w = new StringBuilder();
+        int[] g = loose(world, at, w);
+        int gWhole = wholeLimbs(world, at);
+        age(world, root, 3);
+        StringBuilder w2 = new StringBuilder();
+        int[] ga = loose(world, at, w2);
+        String gd = "generated " + (made ? "" : "(none) ") + g[2] + " logs " + g[3] + " leaves: unheld " + g[0] + w + ", stray moss " + g[1]
+                + ", whole limbs " + gWhole + "; after leaf ageing unheld " + ga[0] + w2 + ", stray moss " + ga[1];
+        this.out.println("  audit " + name + " " + gd);
+        check("audit " + name + " generated: no leaf or moss off its tree", made && g[0] == 0 && g[1] == 0 && ga[0] == 0 && ga[1] == 0, gd);
+        check("audit " + name + " generated: no whole-block limbs", gWhole == 0, gd);
+        if (name.equals("azalea")) {
+            check("audit azalea generated flowers about one leaf in four", flowering(world, at) >= 15 && flowering(world, at) <= 35, flowering(world, at) + "%");
+        }
+        // Seed grown, pulse by pulse.
+        BlockPos at2 = at.add(0, 0, 40);
+        BlockPos root2 = at2.down();
+        floor(world, at2, soil, water);
+        net.minecraft.item.ItemStack seed = species.getSeedStack(1);
+        if (seed.isEmpty() || !(seed.getItem() instanceof com.ferreusveritas.dynamictrees.items.Seed)) {
+            this.out.println("  audit " + name + ": no seed");
+            return;
+        }
+        ((com.ferreusveritas.dynamictrees.items.Seed) seed.getItem()).doPlanting(world, at2, null, seed);
+        IBlockState sap = world.getBlockState(at2);
+        if (sap.getBlock() instanceof IGrowable) {
+            ((IGrowable) sap.getBlock()).grow(world, new Random(2), at2, sap);
+        }
+        // The species that grew there (a seed can grow another of its family's species, by biome).
+        Species grownAs = TreeHelper.getExactSpecies(world, root2);
+        if (grownAs != null && grownAs != Species.NULLSPECIES) {
+            species = grownAs;
+        }
+        Set<BlockPos> plan = Trees.plannedLogs(world, root2, species);
+        int lastLogs = 0;
+        int maxJump = 0;
+        int full = -1;
+        int looseStages = 0;
+        int peakLogs = 0;
+        for (int pulse = 1; pulse <= 900; pulse++) {
+            if (pulse % 40 == 1) {
+                new com.ferreusveritas.dynamictrees.systems.substances.SubstanceFertilize().setAmount(15).apply(world, root2, at2);
+            }
+            TreeHelper.growPulse(world, root2);
+            if (pulse % 10 == 0) {
+                int logs = 0;
+                int onPlan = 0;
+                for (BlockPos q : BlockPos.getAllInBox(at2.add(-12, 0, -12), at2.add(12, 34, 12))) {
+                    if (TreeHelper.isBranch(world.getBlockState(q))) {
+                        logs++;
+                        onPlan += plan != null && plan.contains(q) ? 1 : 0;
+                    }
+                }
+                maxJump = Math.max(maxJump, logs - lastLogs);
+                lastLogs = logs;
+                peakLogs = Math.max(peakLogs, logs);
+                if (full < 0 && plan != null && onPlan >= plan.size()) {
+                    full = pulse;
+                }
+                if (loose(world, at2, new StringBuilder())[0] > 0) {
+                    looseStages++;
+                }
+            }
+        }
+        StringBuilder w3 = new StringBuilder();
+        int[] sg = loose(world, at2, w3);
+        int sWhole = wholeLimbs(world, at2);
+        String sd = "seed grown 900 pulses: " + sg[2] + " logs" + (plan == null ? "" : " of plan " + plan.size()) + ", whole plan by pulse " + full
+                + ", most new logs in 10 pulses " + maxJump + " of " + peakLogs + ", checks with unheld leaves " + looseStages + " of 90, unheld now "
+                + sg[0] + w3 + ", stray moss " + sg[1] + ", whole limbs " + sWhole;
+        this.out.println("  audit " + name + " " + sd);
+        check("audit " + name + " seed grown: leaves held at every stage", looseStages == 0 && sg[0] == 0 && sg[1] == 0, sd);
+        check("audit " + name + " seed grown: no whole-block limbs", sWhole == 0, sd);
+        // Gradual: Dynamic Trees' pulse model (a block a growing tip a pulse); the most logs in 10 pulses is in the line.
+        if (planned) {
+            check("audit " + name + " seed grown: grows all of its plan", full > 0, sd);
+        }
+        if (name.equals("azalea")) {
+            check("audit azalea seed grown flowers about one leaf in four", flowering(world, at2) >= 15 && flowering(world, at2) <= 35, flowering(world, at2) + "%");
+        }
+        // The plan after a relog: the species' plan cache dropped, laid out again.
+        if (planned) {
+            try {
+                Class<?> cls = Class.forName("com.exiledradio.dtbackport.BackportSpecies");
+                java.lang.reflect.Field f = cls.getDeclaredField("plans");
+                f.setAccessible(true);
+                ((java.util.Map<Long, ?>) f.get(species)).clear();
+            } catch (ReflectiveOperationException e) {
+                check("audit " + name + " plan cache", false, e);
+            }
+            Set<BlockPos> again = Trees.plannedLogs(world, root2, species);
+            check("audit " + name + " the same plan after a relog", again != null && again.equals(plan), (again == null ? 0 : again.size()) + " vs " + plan.size());
+        }
+        // A limb cut: everything beyond it goes, and it grows back thin from the cut.
+        if (planned && plan != null) {
+            BlockPos cut = null;
+            int best = 0;
+            for (BlockPos q : plan) {
+                if (q.getX() == at2.getX() && q.getZ() == at2.getZ() || !TreeHelper.isBranch(world.getBlockState(q))) {
+                    continue;
+                }
+                // A limb log beside the trunk's column, carrying the most.
+                int beyond = 0;
+                for (BlockPos o : plan) {
+                    beyond += Math.abs(o.getX() - at2.getX()) + Math.abs(o.getZ() - at2.getZ()) > Math.abs(q.getX() - at2.getX()) + Math.abs(q.getZ() - at2.getZ()) ? 1 : 0;
+                }
+                if (Math.abs(q.getX() - at2.getX()) + Math.abs(q.getZ() - at2.getZ()) == 1 && beyond > best) {
+                    best = beyond;
+                    cut = q;
+                }
+            }
+            if (cut != null) {
+                IBlockState cs = world.getBlockState(cut);
+                ((com.ferreusveritas.dynamictrees.blocks.BlockBranch) cs.getBlock()).destroyBranchFromNode(world, cut, net.minecraft.util.EnumFacing.DOWN, false);
+                world.setBlockToAir(cut);
+                // Wood no longer joined to the trunk, and leaves held by none.
+                java.util.Set<BlockPos> reached = new java.util.HashSet<BlockPos>();
+                java.util.ArrayDeque<BlockPos> queue = new java.util.ArrayDeque<BlockPos>();
+                reached.add(at2);
+                queue.add(at2);
+                while (!queue.isEmpty()) {
+                    BlockPos q = queue.poll();
+                    for (net.minecraft.util.EnumFacing f : net.minecraft.util.EnumFacing.VALUES) {
+                        BlockPos n = q.offset(f);
+                        if (TreeHelper.isBranch(world.getBlockState(n)) && reached.add(n)) {
+                            queue.add(n);
+                        }
+                    }
+                }
+                int adrift = 0;
+                for (BlockPos q : BlockPos.getAllInBox(at2.add(-12, 0, -12), at2.add(12, 34, 12))) {
+                    if (TreeHelper.isBranch(world.getBlockState(q)) && !reached.contains(q)) {
+                        adrift++;
+                    }
+                }
+                int[] lc = loose(world, at2, new StringBuilder());
+                int firstRadius = -1;
+                int back = -1;
+                for (int pulse = 1; pulse <= 600; pulse++) {
+                    if (pulse % 40 == 1) {
+                        new com.ferreusveritas.dynamictrees.systems.substances.SubstanceFertilize().setAmount(15).apply(world, root2, at2);
+                    }
+                    TreeHelper.growPulse(world, root2);
+                    if (firstRadius < 0 && TreeHelper.isBranch(world.getBlockState(cut))) {
+                        firstRadius = TreeHelper.getRadius(world, cut);
+                    }
+                    if (back < 0 && pulse % 10 == 0) {
+                        int on = 0;
+                        for (BlockPos q : plan) {
+                            on += TreeHelper.isBranch(world.getBlockState(q)) ? 1 : 0;
+                        }
+                        if (on >= plan.size()) {
+                            back = pulse;
+                        }
+                    }
+                }
+                String cd = "cut a limb carrying " + best + ": wood left adrift " + adrift + ", leaves held by none " + lc[0] + "; it came back at radius " + firstRadius
+                        + ", whole plan again by pulse " + back;
+                this.out.println("  audit " + name + " " + cd);
+                check("audit " + name + " a cut limb takes all beyond it", adrift == 0 && lc[0] == 0, cd);
+                check("audit " + name + " a cut limb grows back thin, to its plan", firstRadius >= 1 && firstRadius <= 2 && back > 0, cd);
+            }
+        }
+    }
+
+    /** Flowering azalea leaves as a share of the azalea's leaves near a tree, percent. */
+    private int flowering(WorldServer world, BlockPos at) {
+        int leaves = 0;
+        int flower = 0;
+        for (BlockPos q : BlockPos.getAllInBox(at.add(-10, 0, -10), at.add(10, 20, 10))) {
+            IBlockState st = world.getBlockState(q);
+            if (st.getBlock() instanceof com.ferreusveritas.dynamictrees.blocks.BlockDynamicLeaves) {
+                String props = String.valueOf(((com.ferreusveritas.dynamictrees.blocks.BlockDynamicLeaves) st.getBlock()).getProperties(st).getPrimitiveLeaves().getBlock().getRegistryName());
+                if (props.contains("azalea")) {
+                    leaves++;
+                    flower += props.contains("flowering") ? 1 : 0;
+                }
+            }
+        }
+        return leaves == 0 ? -1 : flower * 100 / leaves;
+    }
+
     private void stage(WorldServer world, String name, String soil, int water, BlockPos at, int k) {
         floor(world, at, soil, water);
         Species species = TreeRegistry.findSpecies(new ResourceLocation("dtbackport", name));
@@ -2478,6 +2749,15 @@ public final class SpeciesCheck {
             return;
         }
         String label = name + " generated " + (kind == 1 ? "mid" : "young") + String.format(" (%.2f, radius %d)", stage, radius);
+        int decor = 0;
+        for (BlockPos q : BlockPos.getAllInBox(at.add(-10, -1, -10), at.add(10, 30, 10))) {
+            String bid = String.valueOf(world.getBlockState(q).getBlock().getRegistryName());
+            // A mangrove's moss carpets lie on its whole roots (vanilla's root placer), not a grown tree's decorations.
+            decor += bid.endsWith("shelf_mushroom") || bid.endsWith("leaf_litter") || bid.endsWith("pale_hanging_moss")
+                    || bid.endsWith("moss_carpet") && !name.contains("mangrove") ? 1 : 0;
+        }
+        check(label + ": no grown tree's decorations", decor == 0, decor + " decoration blocks");
+
         // Wood and leaves: every leaf held by wood (Dynamic Trees' hydration reach), every tip in leaves.
         Set<BlockPos> plan = Trees.plannedLogs(world, root, species);
         int logs = 0;
