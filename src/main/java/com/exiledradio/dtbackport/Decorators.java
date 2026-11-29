@@ -85,7 +85,7 @@ final class Decorators {
                 leafLitter(world, rand, logs, 96, 4, 2, false, flags);
                 leafLitter(world, rand, logs, 150, 2, 2, true, flags);
             }
-            shelfMushrooms(world, rand, rootPos.up(), flags);
+            shelfMushrooms(world, rootPos, flags);
         }
     }
 
@@ -97,8 +97,92 @@ final class Decorators {
      * a whole log, as a shelf mushroom sits against one.
      */
     @SuppressWarnings({"unchecked", "rawtypes"})
-    private static void shelfMushrooms(World world, Random rand, BlockPos base, int flags) {
+    /**
+     * The poplar's one roll for shelf mushrooms (26.3's 0.4 a tree), and the draws that place them: from the world seed
+     * and the tree's root, so a tree rolls once whether its mushrooms come at generation or when it is grown.
+     */
+    private static Random shelfRoll(World world, BlockPos rootPos) {
+        return new Random(world.getSeed() ^ rootPos.toLong() * 0x9E3779B97F4A7C15L ^ 0x7368656c66L);
+    }
+
+    /** Shelf mushrooms (or Game Drops Backport's sprouts) already on the trunk's bottom two logs. */
+    private static int shelvesOn(World world, BlockPos base) {
         Block shelf = Trees.block(Trees.GD, "shelf_mushroom");
+        Block sprout = Trees.block(Trees.GD, "shelf_mushroom_sprout");
+        int top = -1;
+        for (int dy = 0; dy <= 1; dy++) {
+            for (EnumFacing f : EnumFacing.HORIZONTALS) {
+                Block b = world.getBlockState(base.up(dy).offset(f)).getBlock();
+                if (b != Blocks.AIR && (b == shelf || b == sprout)) {
+                    top = dy;
+                }
+            }
+        }
+        return top;
+    }
+
+    /**
+     * A young or middling generated poplar that won its roll: Game Drops Backport's growing shelf mushroom in the
+     * mushroom's place, at a stage by the tree's own, and only against a trunk log thick enough to hold one (the sprout
+     * reaches 2 pixels into the block behind: radius 6 or more), with no thickening. The sprout grows into the mushroom
+     * once the trunk behind it is a whole log; a tree whose trunk is still thinner gets its mushrooms when it is grown.
+     */
+    static void shelfSprouts(World world, BlockPos rootPos, float treeStage, int flags) {
+        Block sprout = Trees.block(Trees.GD, "shelf_mushroom_sprout");
+        Random rand = shelfRoll(world, rootPos);
+        if (sprout == null || rand.nextFloat() >= 0.4F) {
+            return;
+        }
+        BlockPos base = rootPos.up();
+        EnumFacing[] horizontal = {EnumFacing.NORTH, EnumFacing.EAST, EnumFacing.SOUTH, EnumFacing.WEST};
+        EnumFacing a = horizontal[rand.nextInt(4)];
+        EnumFacing[] sides = {a, a.rotateY()};
+        int stage = treeStage < 0.4F ? 0 : treeStage < 0.6F ? 1 : 2;
+        boolean placed = false;
+        // The tree won its roll: it has at least one, the first spot that takes it when the side draws give none.
+        for (int pass = 0; pass < 2 && !placed; pass++) {
+        for (int dy = 0; dy <= 1 && !placed; dy++) {
+            BlockPos log = base.up(dy);
+            IBlockState ls = world.getBlockState(log);
+            if (!TreeHelper.isBranch(ls)) {
+                break;
+            }
+            for (EnumFacing f : pass == 0 ? sides : horizontal) {
+                if (pass == 1 || !(rand.nextFloat() > 0.25F)) {
+                    BlockPos at = log.offset(f);
+                    if (TreeHelper.getRadius(world, log) >= SPROUT_RADIUS && mushroomSpot(world, at)) {
+                        IBlockState state = sprout.getDefaultState();
+                        for (IProperty p : state.getPropertyKeys()) {
+                            if (p.getName().equals("stage")) {
+                                state = state.withProperty(p, stage);
+                            } else if (p.getName().equals("facing") && p.getAllowedValues().contains(f)) {
+                                state = state.withProperty(p, f);
+                            }
+                        }
+                        world.setBlockState(at, state, flags);
+                        placed = true;
+                        break;
+                    }
+                }
+            }
+        }
+        }
+    }
+
+    /** The thinnest trunk a sprout stands against (Game Drops Backport's {@code MIN_BRANCH_RADIUS}). */
+    static final int SPROUT_RADIUS = 4;
+
+    private static void shelfMushrooms(World world, BlockPos rootPos, int flags) {
+        Block shelf = Trees.block(Trees.GD, "shelf_mushroom");
+        BlockPos base = rootPos.up();
+        // Rolled once a tree: a tree that has its sprouts (or mushrooms) from generation gets no second roll, only the
+        // whole log behind them that lets a sprout grow into its mushroom.
+        int already = shelvesOn(world, base);
+        if (already >= 0) {
+            thickenBehind(world, base, already, flags);
+            return;
+        }
+        Random rand = shelfRoll(world, rootPos);
         if (shelf == null || rand.nextFloat() >= 0.4F) {
             return;
         }
@@ -106,14 +190,16 @@ final class Decorators {
         EnumFacing a = horizontal[rand.nextInt(4)];
         EnumFacing[] sides = {a, a.rotateY()};
         int top = -1;
-        // The trunk's bottom two logs only (vanilla's 1 to 4 up made a dynamic poplar a whole log to its limbs).
+        // The trunk's bottom two logs only (vanilla's 1 to 4 up made a dynamic poplar a whole log to its limbs). A tree
+        // that won its roll has at least one: the first spot that takes it when the side draws give none.
+        for (int pass = 0; pass < 2 && top < 0; pass++) {
         for (int dy = 0; dy <= 1; dy++) {
             BlockPos log = base.up(dy);
-            if (!TreeHelper.isBranch(world.getBlockState(log))) {
+            if (!TreeHelper.isBranch(world.getBlockState(log)) || pass == 1 && top >= 0) {
                 break;
             }
-            for (EnumFacing f : sides) {
-                if (!(rand.nextFloat() > 0.25F)) {
+            for (EnumFacing f : pass == 0 ? sides : horizontal) {
+                if (pass == 1 || !(rand.nextFloat() > 0.25F)) {
                     BlockPos at = log.offset(f);
                     if (mushroomSpot(world, at) && world.getBlockState(at.down()).getBlock() != shelf) {
                         IBlockState state = shelf.getDefaultState();
@@ -131,11 +217,18 @@ final class Decorators {
                 }
             }
         }
+        }
         if (top < 0) {
             return;
         }
-        // A whole log behind the mushrooms, then two sizes thinner a block up, to the trunk's own thickness; the top two
-        // logs (and the leaves they feed) stay as grown.
+        thickenBehind(world, base, top, flags);
+    }
+
+    /**
+     * A whole log behind the mushrooms (up to the trunk's {@code top} log from its base), then two sizes thinner a block
+     * up, to the trunk's own thickness; the top two logs (and the leaves they feed) stay as grown.
+     */
+    private static void thickenBehind(World world, BlockPos base, int top, int flags) {
         int height = 0;
         while (TreeHelper.isBranch(world.getBlockState(base.up(height)))) {
             height++;

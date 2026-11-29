@@ -846,6 +846,10 @@ final class BackportSpecies extends Species {
             MangroveRoots.GROW_BOUNDS.remove();
         }
         settleYoung(world, rootPos, full, bounds);
+        // A young poplar's shelf mushrooms: Game Drops Backport's sprouts where its trunk holds them (its one roll).
+        if (this.backportFamily.def.family.equals("poplar")) {
+            Decorators.shelfSprouts(world, rootPos, stage, 2);
+        }
         // An azalea stands on rooted dirt at any age, as vanilla's does.
         if (this.backportFamily.def.family.equals("azalea")) {
             Block rooted = Trees.block(Trees.CC, "rooted_dirt");

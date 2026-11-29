@@ -604,7 +604,7 @@ public final class SpeciesCheck {
         check("spacing " + biome.getRegistryName() + ": dynamic trees generated", roots.size() > 0, roots.size());
         if (String.valueOf(biome.getRegistryName()).endsWith("dappled_forest")) {
             // 26.3's _leaf_litter poplars: shelf mushrooms on 40% of trunks, leaf litter around their feet.
-            int poplars = 0, mushroomed = 0, littered = 0;
+            int poplars = 0, mushroomed = 0, littered = 0, younger = 0, youngShelved = 0, sprouts = 0, thinBehind = 0, mushroomThin = 0;
             for (BlockPos root : roots) {
                 Block trunk = world.getBlockState(root.up()).getBlock();
                 if (trunk.getRegistryName() == null || !trunk.getRegistryName().getPath().contains("poplar")) {
@@ -612,10 +612,35 @@ public final class SpeciesCheck {
                 }
                 poplars++;
                 boolean shelf = false, litter = false;
+                IBlockState rs = world.getBlockState(root);
+                boolean young = rs.getBlock() instanceof BlockRooty && ((BlockRooty) rs.getBlock()).getSoilLife(rs, world, root) > 0;
+                younger += young ? 1 : 0;
                 for (BlockPos q : BlockPos.getAllInBox(root.add(-1, 1, -1), root.add(1, 6, 1))) {
-                    Block b = world.getBlockState(q).getBlock();
-                    shelf |= b.getRegistryName() != null && b.getRegistryName().getPath().equals("shelf_mushroom");
+                    IBlockState qs = world.getBlockState(q);
+                    Block b = qs.getBlock();
+                    String path = b.getRegistryName() == null ? "" : b.getRegistryName().getPath();
+                    boolean mush = path.equals("shelf_mushroom");
+                    boolean spr = path.equals("shelf_mushroom_sprout");
+                    shelf |= mush || spr;
+                    if (mush || spr) {
+                        // What it stands against: the block its facing points away from.
+                        net.minecraft.util.EnumFacing facing = net.minecraft.util.EnumFacing.NORTH;
+                        for (net.minecraft.block.properties.IProperty<?> pp : qs.getPropertyKeys()) {
+                            if (pp.getName().equals("facing")) {
+                                facing = (net.minecraft.util.EnumFacing) qs.getValue(pp);
+                            }
+                        }
+                        BlockPos behind = q.offset(facing.getOpposite());
+                        int behindR = TreeHelper.isBranch(world.getBlockState(behind)) ? TreeHelper.getRadius(world, behind) : 8;
+                        if (spr) {
+                            sprouts++;
+                            thinBehind += behindR < 4 ? 1 : 0;
+                        } else {
+                            mushroomThin += behindR < 8 ? 1 : 0;
+                        }
+                    }
                 }
+                youngShelved += young && shelf ? 1 : 0;
                 for (BlockPos q : BlockPos.getAllInBox(root.add(-4, -2, -4), root.add(4, 3, 4))) {
                     Block b = world.getBlockState(q).getBlock();
                     litter |= b.getRegistryName() != null && b.getRegistryName().getPath().equals("leaf_litter");
@@ -623,10 +648,13 @@ public final class SpeciesCheck {
                 mushroomed += shelf ? 1 : 0;
                 littered += litter ? 1 : 0;
             }
-            this.out.println(String.format("  dappled forest poplars: %d, with shelf mushrooms %d (%.0f%%), with leaf litter %d",
-                    poplars, mushroomed, poplars == 0 ? 0.0 : mushroomed * 100.0 / poplars, littered));
+            this.out.println(String.format("  dappled forest poplars: %d, with shelf mushrooms or sprouts %d (%.0f%%), with leaf litter %d; "
+                    + "young or mid %d, of them with mushrooms or sprouts %d; sprouts %d (beside a branch under radius 4: %d), mushrooms beside a branch under 8: %d",
+                    poplars, mushroomed, poplars == 0 ? 0.0 : mushroomed * 100.0 / poplars, littered, younger, youngShelved, sprouts, thinBehind, mushroomThin));
+            check("dappled forest: no sprout beside a branch thinner than radius 4, no mushroom beside one under 8", thinBehind == 0 && mushroomThin == 0,
+                    thinBehind + " sprouts, " + mushroomThin + " mushrooms");
             check("dappled forest poplars get shelf mushrooms (about 40%)",
-                    poplars > 0 && mushroomed * 100 >= poplars * 20 && mushroomed * 100 <= poplars * 60, mushroomed + "/" + poplars);
+                    poplars > 0 && mushroomed * 100 >= poplars * 30 && mushroomed * 100 <= poplars * 50, mushroomed + "/" + poplars);
             check("dappled forest poplars get leaf litter", poplars > 0 && littered * 2 >= poplars, littered + "/" + poplars);
         }
     }
