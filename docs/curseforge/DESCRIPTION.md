@@ -38,6 +38,8 @@ Minecraft 1.12.2 with Forge 14.23.5.2859 or newer, [Dynamic Trees](https://www.c
 
 ***
 
+**Recommended: [JustEnoughIDs](https://www.curseforge.com/minecraft/mc-mods/jeid) or [Roughly Enough IDs](https://www.curseforge.com/minecraft/mc-mods/reid).** Minecraft 1.12.2 has 4096 block ids, and the backports together register a lot of blocks and items. With several backports in a big pack the game can run out of ids and crash at startup ("Invalid id 4096 - maximum id range exceeded"). Either mod raises the limit.
+
 ## Credits
 
 **Original content: [Minecraft](https://www.minecraft.net), by [Mojang Studios](https://www.minecraft.net/en-us/about-minecraft).** The trees' shapes are Minecraft's. **[Dynamic Trees](https://www.curseforge.com/minecraft/mc-mods/dynamictrees)** is by ferreusveritas and its team; this add-on is not made by them.
