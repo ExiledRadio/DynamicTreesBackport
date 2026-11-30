@@ -182,6 +182,25 @@ public final class SpeciesCheck {
                             p.length > 3 && p[3].equals("plant"));
                     continue;
                 }
+                if (p[0].equals("paleplantroots")) {
+                    // paleplantroots <runs>: the same generated pale oaks on bare pale moss and on pale moss under
+                    // carpets, flowers and tall grass: the roots run as far through the plants as over bare ground
+                    int bare = 0;
+                    int planted = 0;
+                    int floating = 0;
+                    for (int run = 0; run < Integer.parseInt(p[1]); run++) {
+                        i++;
+                        bare += paleRoots(world, new BlockPos(30000 + i * 40, 100, 31020), run, false)[0];
+                        i++;
+                        int[] r = paleRoots(world, new BlockPos(30000 + i * 40, 100, 31020), run, true);
+                        planted += r[0];
+                        floating += r[1];
+                    }
+                    String d = "roots on bare ground " + bare + ", through plants " + planted + ", plant tops left floating " + floating;
+                    check("pale oak roots grow through pale moss carpets and plants", bare > 0 && planted >= bare * 9 / 10, d);
+                    check("pale oak roots leave no floating plant tops", floating == 0, d);
+                    continue;
+                }
                 if (p[0].equals("plantroots")) {
                     // plantroots <water>: seagrass (or grass) over the floor and kelp (or a cobweb) here and there; a
                     // generated and a seed grown mangrove: roots take the seagrass' place keeping its water, never kelp's
@@ -1613,6 +1632,48 @@ public final class SpeciesCheck {
         }
         check(label + ": the arms planned again are the same", after == null || after.equals(before), diff.length() == 0 ? "same" : diff);
         check(label + ": no root grows outside the first arms", outside == 0, outside + " outside:" + where);
+    }
+
+    /** @return the pale oak's surface roots around a generated tree, and the two-block plant tops left without a bottom */
+    private int[] paleRoots(WorldServer world, BlockPos at, int run, boolean plants) {
+        floor(world, at, "trickytrialsbackport:pale_moss_block", 0);
+        Block carpet = block("trickytrialsbackport:pale_moss_carpet");
+        if (plants) {
+            for (BlockPos q : BlockPos.getAllInBox(at.add(-11, 0, -11), at.add(11, 0, 11))) {
+                if (Math.max(Math.abs(q.getX() - at.getX()), Math.abs(q.getZ() - at.getZ())) < 2) {
+                    continue;
+                }
+                int k = (q.getX() * 7 + q.getZ() * 13) & 7;
+                if (k < 4 && carpet != null) {
+                    world.setBlockState(q, carpet.getDefaultState(), 2);
+                } else if (k == 4) {
+                    world.setBlockState(q, Blocks.RED_FLOWER.getDefaultState(), 2);
+                } else if (k == 5) {
+                    world.setBlockState(q, Blocks.DOUBLE_PLANT.getDefaultState().withProperty(net.minecraft.block.BlockDoublePlant.VARIANT,
+                            net.minecraft.block.BlockDoublePlant.EnumPlantType.ROSE), 2);
+                    world.setBlockState(q.up(), Blocks.DOUBLE_PLANT.getDefaultState().withProperty(net.minecraft.block.BlockDoublePlant.HALF,
+                            net.minecraft.block.BlockDoublePlant.EnumBlockHalf.UPPER), 2);
+                }
+            }
+        }
+        if (!DynamicTrees.grow(world, at, new Random(run * 71 + 3), "dtbackport:paleoak")) {
+            check("pale oak roots through plants (run " + run + "): grows", false, "");
+            return new int[] {0, 0};
+        }
+        int roots = 0;
+        int floating = 0;
+        for (BlockPos q : BlockPos.getAllInBox(at.add(-12, 0, -12), at.add(12, 1, 12))) {
+            Block b = world.getBlockState(q).getBlock();
+            if (b instanceof com.ferreusveritas.dynamictrees.blocks.BlockSurfaceRoot) {
+                roots++;
+            }
+            if (b == Blocks.DOUBLE_PLANT && world.getBlockState(q).getValue(net.minecraft.block.BlockDoublePlant.HALF)
+                    == net.minecraft.block.BlockDoublePlant.EnumBlockHalf.UPPER && world.getBlockState(q.down()).getBlock() != Blocks.DOUBLE_PLANT) {
+                floating++;
+            }
+        }
+        this.out.println("  pale oak roots (run " + run + (plants ? ", through plants" : ", bare") + "): " + roots + " roots, " + floating + " floating tops");
+        return new int[] {roots, floating};
     }
 
     private void plantRoots(WorldServer world, BlockPos at, int water, boolean seedGrown) {

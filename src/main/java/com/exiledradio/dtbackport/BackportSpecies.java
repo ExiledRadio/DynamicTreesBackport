@@ -97,7 +97,7 @@ final class BackportSpecies extends Species {
         addGenFeature(new SettleLeaves(), IGenFeature.POSTGEN);
         addGenFeature(new com.ferreusveritas.dynamictrees.systems.featuregen.FeatureGenFlareBottom());
         addGenFeature(new com.ferreusveritas.dynamictrees.systems.featuregen.FeatureGenMound(5));
-        addGenFeature(new com.ferreusveritas.dynamictrees.systems.featuregen.FeatureGenRoots(13).setScaler((inRadius, trunkRadius) -> {
+        addGenFeature(new VegetationRoots(13).setScaler((inRadius, trunkRadius) -> {
             float scale = net.minecraft.util.math.MathHelper.clamp(trunkRadius >= 13 ? trunkRadius / 24.0F : 0.0F, 0.0F, 1.0F);
             return (int) (inRadius * scale);
         }));

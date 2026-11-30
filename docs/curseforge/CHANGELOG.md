@@ -1,3 +1,7 @@
+# 1.1.1
+
+*   **Pale oak roots grow through plants**: pale moss carpets, pale hanging moss, flowers, bushes and tall grass no longer cut a generated pale oak's surface roots short. The roots take their place, as a vanilla tree grows through them; a tall plant's top goes with its bottom.
+
 # 1.1.0
 
 The full release. Every backport tree now grows the way Dynamic Trees' own do, and mangroves, pale gardens and azaleas got a lot of new work.
