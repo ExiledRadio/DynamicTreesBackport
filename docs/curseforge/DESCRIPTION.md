@@ -12,17 +12,29 @@ Compatibility between [Dynamic Trees](https://www.curseforge.com/minecraft/mc-mo
 
 > 💬 [Join the Discord](https://discord.gg/kxQvMDJBTN) for bug reports and questions.
 
+![Dynamic Trees cherry, mangrove, azalea, pale oak and poplar trees in a grove](https://media.forgecdn.net/attachments/2315/536/dtb-grove-jpg.jpg)
+
 ## The trees
 
 **Cherry** ([Trails & Tales Backport](https://www.curseforge.com/minecraft/mc-mods/trails-tales-backport)): one to three branches. With one, the trunk stops and the crown leans off to the side. Cherry leaves drop their petals.
 
+![Dynamic cherry trees over pink petals](https://media.forgecdn.net/attachments/2315/537/dtb-cherry-jpg.jpg)
+
 **Mangrove** ([Wild Update Backport](https://www.curseforge.com/minecraft/mc-mods/wild-update-backport)): a raised trunk with branches reaching up and out, and prop roots arching down into the mud or water. Roots in water are waterlogged, roots that reach mud turn muddy. Tall mangroves too. Propagules grow in water.
+
+![Dynamic mangroves in mud and water](https://media.forgecdn.net/attachments/2315/538/dtb-mangrove-jpg.jpg)
 
 **Azalea** ([Caves & Cliffs Backport](https://www.curseforge.com/minecraft/mc-mods/caves-cliffs-backport)): a short oak trunk bending at the top, azalea leaves with one in four flowering, over the lush caves.
 
+![Dynamic azaleas on moss](https://media.forgecdn.net/attachments/2315/539/dtb-azalea-jpg.jpg)
+
 **Pale oak** ([Tricky Trials Backport](https://www.curseforge.com/minecraft/mc-mods/trials-backport)): a thick trunk that leans near the top, limbs hanging from a flat crown. Grows from one sapling or acorn. A creaking heart's tree stays a normal tree.
 
+![Dynamic pale oaks on pale moss](https://media.forgecdn.net/attachments/2315/540/dtb-pale-oak-jpg.jpg)
+
 **Poplar** ([Game Drops Backport](https://www.curseforge.com/minecraft/mc-mods/game-drops-backport)): a tall trunk with short branches near the top, in red, orange and yellow, with leaf litter around it. The dappled forest's spruces become Dynamic Trees' spruces.
+
+![Dynamic poplars in red, orange and yellow](https://media.forgecdn.net/attachments/2315/541/dtb-poplars-jpg.jpg)
 
 **Huge crimson and warped fungi** ([Nether Update Backport](https://www.curseforge.com/minecraft/mc-mods/nether-backport)): vanilla's fungi block for block, with a stem of whole blocks on rooty nylium, a hat of wart blocks and shroomlights, and weeping vines under crimson hats. Felled, the hat falls with the stem. A fungus on its nylium grows one with bone meal, as in vanilla.
 
