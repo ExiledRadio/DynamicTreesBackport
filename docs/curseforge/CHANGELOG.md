@@ -1,14 +1,14 @@
 # 1.2.0
 
-Needs Tricky Trials Backport 1.2.1 or newer when it is installed.
+Needs Tricky Trials Backport 1.2.0 or newer when it is installed.
 
-*   **Huge crimson and warped fungi** (with Nether Update Backport 1.2.2): dynamic fungi in the crimson and warped forests, and from a fungus with bone meal. Each is vanilla's fungus block for block: a stem of whole blocks on rooty nylium, a hat of wart blocks with shroomlights, weeping vines under crimson hats. Forests keep the same fungi in the same places. Felled, the hat and its shroomlights fall with the stem and drop as blocks; the vines break. A hat cut off from its stem stays, as vanilla's do. Thick (3x3) fungi stay static.
+*   **Huge crimson and warped fungi** (with Nether Update Backport 1.3.0): dynamic fungi in the crimson and warped forests, and from a fungus with bone meal. Each is vanilla's fungus block for block: a stem of whole blocks on rooty nylium, a hat of wart blocks with shroomlights, weeping vines under crimson hats. Forests keep the same fungi in the same places. Felled, the hat and its shroomlights fall with the stem and drop as blocks; the vines break. A hat cut off from its stem stays, as vanilla's do. Thick (3x3) fungi stay static.
 *   **Azaleas grown from a seed or sapling** put rooted dirt under them, as a bone-mealed vanilla azalea does.
 *   **Cherry leaves need no light**, as vanilla's: a cherry in a taller tree's shade grows its whole crown.
 *   **Cut-off mangrove roots stay**, as vanilla's do: breaking a root no longer takes the roots beyond it.
 *   **Mangrove roots grow into the ground**: where a prop root reaches dirt, grass, clay, sand, rooted dirt or moss, it grows on into it as muddy mangrove roots, up to 2 blocks deep. Vanilla's roots only go into mud. Never into stone. The list and depth are in `config/dtbackport.cfg` (`mangrove.growThrough`, block names or `ore:` names; `mangrove.groundDepth`).
 *   **Felling a creaking heart drops what vanilla's does**: the heart itself with Silk Touch, otherwise 1-3 resin clumps (more with Fortune), and 20-24 experience from a heart the tree grew. Before, it always dropped the heart and gave no experience.
-*   **The heart glows**: with Tricky Trials Backport 1.2.1's Glowing Creaking Hearts on, the awake heart in a pale oak's trunk slowly brightens and dims and gives off light, as Tricky Trials' own does.
+*   **The heart glows**: with Tricky Trials Backport 1.2.0's Glowing Creaking Hearts on, the awake heart in a pale oak's trunk slowly brightens and dims and gives off light, as Tricky Trials' own does.
 
 Needs Backport Core 1.4.9 or newer.
 
