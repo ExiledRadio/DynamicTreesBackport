@@ -20,7 +20,7 @@ decoration asks Backport Core's `DynamicTrees.grow` first. Leaves keep their bac
 A creaking heart's pale oak stays a static tree (the heart lives in its trunk).
 
 Requires Dynamic Trees 0.9.27+ (Forge 14.23.5.2859+) and Backport Core 1.4.9+; the backports' tree hooks are in
-Trails & Tales 1.0.5, Wild Update 1.1.4, Caves & Cliffs 1.1.6, Tricky Trials 1.0.3 and Game Drops 1.0.2.
+Trails & Tales 1.0.5, Wild Update 1.1.4, Caves & Cliffs 1.1.6, Tricky Trials 1.1.0 and Game Drops 1.0.2.
 
 ## How the shapes work
 
