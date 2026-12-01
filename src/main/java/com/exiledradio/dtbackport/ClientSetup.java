@@ -40,6 +40,9 @@ public final class ClientSetup {
             if (w.family != null) {
                 ModelHelper.regModel(w.family.getDynamicBranch());
                 ModelHelper.regModel(w.family);
+                // One model for every soil life, as Dynamic Trees maps its own rooty blocks (its "normal" variant).
+                ModelLoader.setCustomStateMapper(w.rooty, new net.minecraft.client.renderer.block.statemap.StateMap.Builder()
+                        .ignore(com.ferreusveritas.dynamictrees.blocks.BlockRooty.LIFE).build());
             }
         }
     }
