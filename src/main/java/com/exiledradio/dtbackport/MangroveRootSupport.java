@@ -20,14 +20,27 @@ import java.util.Set;
 import java.util.WeakHashMap;
 
 /**
- * A dynamic mangrove's roots cut off from the tree go, as Dynamic Trees' branches do: when a player breaks a mangrove
- * roots block (a whole one or a growing prop root), the growing prop roots ({@link MangroveRootBlock}) no longer joined
- * to a trunk through other roots go, dropping as they do when the tree is felled, and the surface roots
- * ({@link MangroveSurfaceRoot}) on that cut-off piece go as Dynamic Trees' roots do, without drops. Whole mangrove roots
- * stay, as vanilla's do.
+ * A dynamic mangrove's roots cut off from the tree when a player breaks a mangrove roots block (a whole one or a
+ * growing prop root). By default they stay, every one, as vanilla's mangrove roots do (plain blocks that nothing
+ * removes): {@link CutOff#KEEP_ALL}. Modern Dynamic Trees keeps only roots in water or mud ({@link CutOff#KEEP_WET}):
+ * then the growing prop roots ({@link MangroveRootBlock}) no longer joined to a trunk through other roots go unless
+ * they stand in water or on mud, dropping as they do when the tree is felled, and the surface roots
+ * ({@link MangroveSurfaceRoot}) beside them go as Dynamic Trees' roots do, without drops. Whole mangrove roots always
+ * stay.
  */
 @Mod.EventBusSubscriber(modid = DynamicTreesBackport.MOD_ID)
 public final class MangroveRootSupport {
+
+    /** Which cut-off roots stay. */
+    public enum CutOff {
+        /** Every one, as vanilla's (the default). */
+        KEEP_ALL,
+        /** Only those in water or on mud, as modern Dynamic Trees' (its roots in water never rot; covered ones stay). */
+        KEEP_WET
+    }
+
+    /** Vanilla's rule unless the user picks modern Dynamic Trees' (T1 in docs/FUNGI_PLAN.md). */
+    public static CutOff cutOff = CutOff.KEEP_ALL;
 
     /** Roots looked through per break before giving up (a piece this big is left as it is). */
     private static final int LIMIT = 1024;
@@ -85,8 +98,11 @@ public final class MangroveRootSupport {
         }
     }
 
-    /** Each root piece beside {@code pos} that no longer reaches a trunk goes. */
+    /** Each root piece beside {@code pos} that no longer reaches a trunk goes, as far as {@link #cutOff} lets it. */
     static void cut(World world, BlockPos pos) {
+        if (cutOff == CutOff.KEEP_ALL) {
+            return;
+        }
         Set<BlockPos> seen = new HashSet<BlockPos>();
         for (BlockPos n : around(pos)) {
             if (seen.contains(n) || !connector(world.getBlockState(n).getBlock())) {
@@ -100,6 +116,9 @@ public final class MangroveRootSupport {
             seen.addAll(piece);
             for (BlockPos p : piece) {
                 IBlockState state = world.getBlockState(p);
+                if (wet(world, p)) {
+                    continue;
+                }
                 for (EnumFacing f : EnumFacing.HORIZONTALS) {
                     BlockPos s = p.offset(f);
                     if (MangroveRoots.surfaceRoots != null && world.getBlockState(s).getBlock() == MangroveRoots.surfaceRoots) {
@@ -147,6 +166,15 @@ public final class MangroveRootSupport {
             }
         }
         return false;
+    }
+
+    /** In water, or on mud or muddy roots: a root modern Dynamic Trees never takes. */
+    private static boolean wet(World world, BlockPos pos) {
+        if (Waterlogging.hasWater(world, pos) || world.getBlockState(pos).getMaterial() == net.minecraft.block.material.Material.WATER) {
+            return true;
+        }
+        net.minecraft.util.ResourceLocation below = world.getBlockState(pos.down()).getBlock().getRegistryName();
+        return below != null && below.getNamespace().equals(Trees.WU) && (below.getPath().equals("mud") || below.getPath().equals("muddy_mangrove_roots"));
     }
 
     /** The 18 blocks sharing a face or an edge with {@code pos}. */

@@ -12,6 +12,7 @@ the Backport family. The family's new trees become dynamic trees, shaped like th
 | Azalea | Caves & Cliffs | `BendingTrunkPlacer`: oak logs bending at the top, azalea leaves, one in four flowering, rooted dirt below |
 | Pale oak | Tricky Trials | `DarkOakTrunkPlacer`: a thick trunk leaning near the top, limbs hanging from the crown; grows from one sapling or acorn |
 | Poplar (red, orange, yellow) | Game Drops | 26.x `poplar_trunk_placer`: a tall trunk with short branches four from the top |
+| Huge crimson and warped fungi | Nether Update | 1.16's `HugeFungusFeature`, draw for draw: whole-block stem on rooty nylium, wart-block hat (`WartLeaves`) with shroomlights, weeping vines; thick 3x3 ones stay static |
 
 Each tree exists only when its backport is installed. Each tree has a seed (`dtbackport:<tree>seed`); a
 placed sapling (the propagule, the azalea bush) becomes Dynamic Trees' sapling of the tree at once. Generated trees grow where the backport puts its static ones: its biome
@@ -33,4 +34,5 @@ for its root (seeded by world seed and position), one block a growth pulse, and 
 Dynamic Trees cannot run in the 2847 dev environment. `gradlew checkJar reobfCheckJar -Pcheck` builds
 `check/SpeciesCheck`; with `dtb-check.txt` in a Forge 2860 server's folder (see `E:\MincraftModding\testservers\dtrees`)
 it grows every species from its sapling and generates one, writes `dtb-check-result.txt` and `dtb-trees.txt`, and
-`tools/render_trees.py` draws the trees. Rebuild without `-Pcheck` for release.
+`tools/render_trees.py` draws the trees. The fungi have their own check (`check/FungusCheck`, plan `dtb-fungi.txt`, in
+the Nether; rig `G:\VBPTest\dtfungi`). Rebuild without `-Pcheck` for release.

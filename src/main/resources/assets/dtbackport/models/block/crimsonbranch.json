@@ -1,0 +1,7 @@
+{
+	"parent": "dynamictrees:block/smartmodel/branch",
+	"textures": {
+		"bark": "netherupdatebackport:block/crimson_stem",
+		"rings": "netherupdatebackport:block/crimson_stem_top"
+	}
+}

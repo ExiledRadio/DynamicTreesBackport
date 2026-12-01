@@ -36,6 +36,30 @@ public final class ClientSetup {
                 ModelLoader.setCustomModelResourceLocation(seed, 0, new ModelResourceLocation(seed.getRegistryName(), "inventory"));
             }
         }
+        for (Fungi.Wood w : Fungi.WOODS) {
+            if (w.family != null) {
+                ModelHelper.regModel(w.family.getDynamicBranch());
+                ModelHelper.regModel(w.family);
+                // One model for every soil life, as Dynamic Trees maps its own rooty blocks (its "normal" variant).
+                ModelLoader.setCustomStateMapper(w.rooty, new net.minecraft.client.renderer.block.statemap.StateMap.Builder()
+                        .ignore(com.ferreusveritas.dynamictrees.blocks.BlockRooty.LIFE).build());
+            }
+        }
+    }
+
+    /** Rooty nylium is Dynamic Trees' roots over the nylium it copies, as its rooty dirt is over dirt. */
+    @SubscribeEvent
+    public static void bake(net.minecraftforge.client.event.ModelBakeEvent event) {
+        for (Fungi.Wood w : Fungi.WOODS) {
+            if (w.rooty == null) {
+                continue;
+            }
+            ModelResourceLocation at = new ModelResourceLocation(w.rooty.getRegistryName(), "normal");
+            net.minecraft.client.renderer.block.model.IBakedModel roots = event.getModelRegistry().getObject(at);
+            if (roots != null) {
+                event.getModelRegistry().putObject(at, new com.ferreusveritas.dynamictrees.models.bakedmodels.BakedModelBlockRooty(roots));
+            }
+        }
     }
 
     /** A dynamic leaf takes the tint its backport leaves would have there (mangrove's; untinted leaves stay white). */

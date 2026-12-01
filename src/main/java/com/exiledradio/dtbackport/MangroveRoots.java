@@ -63,7 +63,7 @@ final class MangroveRoots {
         for (EnumFacing dir : Shapes.PLANE) {
             BlockPos start = trunk.offset(dir);
             List<BlockPos> arm = new ArrayList<BlockPos>();
-            if (!simulate(world, random, start, dir, trunk, arm, 0, false)) {
+            if (!simulate(world, random, start, dir, trunk, arm, 0, false, 0)) {
                 continue;
             }
             order.addAll(arm);
@@ -889,7 +889,7 @@ final class MangroveRoots {
         for (EnumFacing dir : Shapes.PLANE) {
             BlockPos start = trunk.offset(dir);
             List<BlockPos> arm = new ArrayList<BlockPos>();
-            if (!simulate(world, random, start, dir, trunk, arm, 0, true)) {
+            if (!simulate(world, random, start, dir, trunk, arm, 0, true, 0)) {
                 continue;
             }
             arm.add(0, start);
@@ -937,20 +937,34 @@ final class MangroveRoots {
      * @param plan a growing tree's arms: laid out through anything a root could grow through once it is gone
      *             ({@link #canPlan}), so they come out the same whenever they are laid out again (after a relog)
      */
+    /**
+     * @param ground how many blocks of ground ({@link DTBConfig.Mangrove#growThrough}) the arm has just grown into in a
+     *               row: past vanilla's rule a root also grows into that ground, as far as
+     *               {@link DTBConfig.Mangrove#groundDepth}, each block of it becoming muddy mangrove roots
+     */
     private static boolean simulate(World world, Random random, BlockPos pos, EnumFacing dir, BlockPos trunk, List<BlockPos> arm, int depth,
-            boolean plan) {
+            boolean plan, int ground) {
         if (depth == 15 || arm.size() > 15) {
             return false;
         }
         for (BlockPos next : next(pos, dir, random, trunk)) {
-            if (plan ? canPlan(world, next) : canPlace(world, next)) {
+            boolean vanilla = plan ? canPlan(world, next) : canPlace(world, next);
+            boolean into = !vanilla && ground < DTBConfig.mangrove.groundDepth && growsInto(world, next);
+            if (vanilla || into) {
                 arm.add(next);
-                if (!simulate(world, random, next, dir, trunk, arm, depth + 1, plan)) {
+                if (!simulate(world, random, next, dir, trunk, arm, depth + 1, plan, into ? ground + 1 : 0)) {
                     return false;
                 }
             }
         }
         return true;
+    }
+
+    /** Ground a root grows into beyond vanilla's mud ({@link DTBConfig.Mangrove#growThrough}); mud itself is vanilla's. */
+    static boolean growsInto(World world, BlockPos pos) {
+        IBlockState state = world.getBlockState(pos);
+        return !is(state.getBlock(), WU, "mud") && !is(state.getBlock(), WU, "muddy_mangrove_roots") && Trees.block(WU, "muddy_mangrove_roots") != null
+                && DTBConfig.rootsGrowThrough(world, pos, state);
     }
 
     private static List<BlockPos> next(BlockPos pos, EnumFacing dir, Random random, BlockPos trunk) {
@@ -1060,7 +1074,8 @@ final class MangroveRoots {
     private static boolean root(World world, BlockPos pos, int radius, int flags, boolean gradual, boolean origin) {
         IBlockState state = world.getBlockState(pos);
         Block here = state.getBlock();
-        if (is(here, WU, "mud") || is(here, WU, "muddy_mangrove_roots")) {
+        // Mud, as vanilla's placer (#muddy_roots_in), and the ground a root grows into past vanilla's rule.
+        if (is(here, WU, "mud") || is(here, WU, "muddy_mangrove_roots") || DTBConfig.rootsGrowThrough(world, pos, state)) {
             Block muddy = Trees.block(WU, "muddy_mangrove_roots");
             if (muddy != null && here != muddy) {
                 world.setBlockState(pos, muddy.getDefaultState(), flags);

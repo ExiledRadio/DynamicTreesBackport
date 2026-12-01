@@ -19,6 +19,9 @@ public final class GrowthStages {
     /** For the server check: the tidy as it was (the whole area, every pulse), to time against. */
     public static boolean tidyEveryPulse = false;
 
+    /** For the server check: the light requirement every backport tree's leaves take instead of their own (T3). */
+    public static Integer lightRequirement;
+
     /** For the server check: a stage every tree on this thread takes instead (timing). */
     public static final ThreadLocal<Float> FORCE = new ThreadLocal<Float>();
 
