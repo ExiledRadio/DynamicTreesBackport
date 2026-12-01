@@ -16,7 +16,7 @@ import org.apache.logging.log4j.Logger;
         updateJSON = "https://raw.githubusercontent.com/ExiledRadio/BackportCore/main/updates/dtbackport.json",
         dependencies = "required-after:dynamictrees@[0.9.27,);required-after:backportcore@[1.4.9,);"
                 + "after:trailsandtalesbackport;after:wildupdatebackport;after:cavesandcliffsbackport;"
-                + "after:trickytrialsbackport@[1.1.0,);after:gamedropsbackport;after:buzzybeesbackport;after:netherupdatebackport")
+                + "after:trickytrialsbackport@[1.2.0,);after:gamedropsbackport;after:buzzybeesbackport;after:netherupdatebackport")
 public final class DynamicTreesBackport {
 
     public static final String MOD_ID = "dtbackport";
