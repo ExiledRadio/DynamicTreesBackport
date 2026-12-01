@@ -99,6 +99,28 @@ Their sources are in `common/src/main/{java,resources}` on `release/1.21.1`: `Ne
 - **Screenshots:** a crimson and a warped forest from the same seed, before and after, with shaders per the family rule. Grown fungi side by side with vanilla's shape.
 - **Versions:** DTB minor bump (1.2.0), NUB patch bump, and Core only if `grow` needs changes. Changelog lines in each. DTB's CurseForge description gets a fungi line.
 
+### F1-F6 results (2026-12-01)
+- **Branches** (not pushed, not merged):
+  - DTB `claude/dtb-fungi` (worktree `Workspaces/DynamicTreesBackport-fungi`), 1.2.0.
+  - NUB `claude/nu-dynamic-fungi` (worktree `Workspaces/release/NetherUpdateBackport-dtfungi`), 1.2.2, cut from `release-1128` at a028cef (1.2.1). `release-1128` has since moved to 1.3.0 (Core 1.6.0), so rebase before merging.
+- **FungusCheck** (`fungi 100`, `growth`): 92 pass, 0 fail.
+  - The dynamic fungus equals NUB's static one block for block and draw for draw: 100/100 per wood, 6 of them thick and static.
+  - A second fungus on the same spot: 25/25.
+  - Wrong nylium refused with no draw. Planted: 40/40 dynamic and none thick. Bone meal through NUB's hook: 12/12 dynamic.
+  - Felling takes the hat, shroomlights and vines, and the hat drops as wart blocks. A cut-off hat becomes plain wart blocks. The soil goes back to nylium. Shroomlights are lit 15. The hat has flammability 0.
+- **F4 counts** (`survey`, seed 8675309, five areas; stem columns standing on nylium):
+  - DTB + NUB 1.2.2 against NUB 1.2.1's static fungi: identical in every area (749, 388, 184, 42, 145).
+  - NUB 1.2.2 without DTB (Dynamic Trees installed): also identical.
+  - Two causes had to go before the counts matched:
+    - Vanilla's checks for a wart block (vine features, mob spawning) and for nylium under a second fungus on the same spot. NUB's `FungusContent.wart` and `HugeFungus.onNylium` now accept a block whose pick block is the wart block or the nylium.
+    - A stem broken by something in its way now goes on as static stem blocks, as vanilla's does.
+- **F5, by code, not run in game:**
+  - BoP's nether biomes in NUB's BOTH mode get no NUB forest decoration, so no fungi there, dynamic or not.
+  - Fluidlogged API: no block of the fungus holds water.
+  - Existing static fungi stay static. Only new growth is dynamic.
+  - Dynamic Trees' dimension blacklist and `worldGen` off make Core's `grow` answer no, and NUB places the static fungus.
+- **Mega (3x3) dynamic fungus: not built.** Vanilla has none: planted fungi are 1 wide, and the generated thick ones stay static. **The user decides.**
+
 ## Smaller items from the same comparison (T1-T5)
 
 The same review of modern Dynamic Trees turned up a few smaller things worth taking. Each is its own small change. Vanilla still wins where they disagree.

@@ -47,6 +47,11 @@ final class FungusSpecies extends Species {
         return soil.getBlock() == this.wood.nylium || soil.getBlock() == this.wood.rooty;
     }
 
+    /** Placed by vanilla's feature, never from Dynamic Trees' recorded shapes: no JoCode file to look for. */
+    @Override
+    public void addJoCodes() {
+    }
+
     @Override
     public BlockRooty getRootyBlock(World world, BlockPos rootPos) {
         return this.wood.rooty;
