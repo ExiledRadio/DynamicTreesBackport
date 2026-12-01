@@ -568,6 +568,16 @@ final class BackportSpecies extends Species {
             world.setBlockState(at, getLeavesProperties().getDynamicLeavesState());
         }
         placeRootyDirtBlock(world, root, 15);
+        // A bone-mealed vanilla azalea turns the dirt under it to rooted dirt (AZALEA_TREE's forceDirt); here the rooty
+        // soil is that block, so the dirt under it, as a generated one has. Hanging roots are worldgen's only (the root
+        // system over a lush cave, Caves & Cliffs Backport's), never from bone meal.
+        if (this.backportFamily.def.family.equals("azalea")) {
+            Block rooted = Trees.block(Trees.CC, "rooted_dirt");
+            IBlockState below = world.getBlockState(root.down());
+            if (rooted != null && (below.getBlock() == Blocks.DIRT || below.getBlock() == Blocks.GRASS)) {
+                world.setBlockState(root.down(), rooted.getDefaultState(), 3);
+            }
+        }
         return true;
     }
 

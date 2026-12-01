@@ -8,10 +8,17 @@ import net.minecraft.block.state.IBlockState;
 final class BackportLeavesProperties extends LeavesProperties {
 
     private final int smother;
+    private final int light;
 
-    BackportLeavesProperties(IBlockState primitive, ICellKit cellKit, int smother) {
+    BackportLeavesProperties(IBlockState primitive, ICellKit cellKit, int smother, int light) {
         super(primitive, cellKit);
         this.smother = smother;
+        this.light = light;
+    }
+
+    @Override
+    public int getLightRequirement() {
+        return GrowthStages.lightRequirement != null ? GrowthStages.lightRequirement : this.light;
     }
 
     @Override

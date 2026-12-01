@@ -1,3 +1,10 @@
+# 1.2.0
+
+*   **Huge crimson and warped fungi** (with Nether Update Backport 1.2.2): dynamic fungi in the crimson and warped forests, and from a fungus with bone meal. Each is vanilla's fungus block for block: a stem of whole blocks on rooty nylium, a hat of wart blocks with shroomlights, weeping vines under crimson hats. Forests keep the same fungi in the same places. Felled, the hat and its shroomlights fall with the stem and drop as blocks; the vines break. A hat cut off from its stem stays, as vanilla's do. Thick (3x3) fungi stay static.
+*   **Azaleas grown from a seed or sapling** put rooted dirt under them, as a bone-mealed vanilla azalea does.
+*   **Cherry leaves need no light**, as vanilla's: a cherry in a taller tree's shade grows its whole crown.
+*   **Cut-off mangrove roots stay**, as vanilla's do: breaking a root no longer takes the roots beyond it.
+
 # 1.1.1
 
 *   **Pale oak roots grow through plants**: pale moss carpets, pale hanging moss, flowers, bushes and tall grass no longer cut a generated pale oak's surface roots short. The roots take their place, as a vanilla tree grows through them; a tall plant's top goes with its bottom.

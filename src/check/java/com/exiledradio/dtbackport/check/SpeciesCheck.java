@@ -132,6 +132,24 @@ public final class SpeciesCheck {
                     }
                     continue;
                 }
+                if (p[0].equals("azaleadirt")) {
+                    // azaleadirt: an azalea seed on grass grown into a tree: rooted dirt under its rooty soil, as a
+                    // bone-mealed vanilla azalea has under its trunk (T5)
+                    i++;
+                    azaleaDirt(world, new BlockPos(30000 + i * 40, 100, 31320));
+                    continue;
+                }
+                if (p[0].equals("shade")) {
+                    // shade <species> <soil> <runs> <light requirement>...: grown from a seed in the open and under a
+                    // roof (a shaded grove), each light requirement in turn: final leaves and canopy fill
+                    for (int k = 4; k < p.length; k++) {
+                        for (int run = 0; run < Integer.parseInt(p[3]); run++) {
+                            i++;
+                            shade(world, p[1], p[2], Integer.parseInt(p[k]), new BlockPos(30000 + i * 40, 100, 31200), run);
+                        }
+                    }
+                    continue;
+                }
                 if (p[0].equals("crown")) {
                     // crown <species> <soil> <runs>: generated trees and seed-grown ones stage by stage, leaves aged
                     // as random ticks would: leaf count, upper wood without leaves near, canopy fill, a side view
@@ -869,6 +887,67 @@ public final class SpeciesCheck {
         }
     }
 
+    private void azaleaDirt(WorldServer world, BlockPos at) {
+        floor(world, at, "minecraft:grass", 0);
+        // Grass on dirt, as the ground is.
+        world.setBlockState(at.down(2), Blocks.DIRT.getDefaultState(), 2);
+        Species species = TreeRegistry.findSpecies(new ResourceLocation("dtbackport:azalea"));
+        net.minecraft.item.ItemStack seed = species.getSeedStack(1);
+        ((com.ferreusveritas.dynamictrees.items.Seed) seed.getItem()).doPlanting(world, at, null, seed);
+        IBlockState sap = world.getBlockState(at);
+        ((IGrowable) sap.getBlock()).grow(world, new Random(7), at, sap);
+        IBlockState root = world.getBlockState(at.down());
+        IBlockState under = world.getBlockState(at.down(2));
+        check("azalea from a seed: rooted dirt under its rooty soil", TreeHelper.isRooty(root) && TreeHelper.isBranch(world.getBlockState(at))
+                && under.getBlock() == block("cavesandcliffsbackport:rooted_dirt"), "root " + root + ", under " + under);
+    }
+
+    /** One seed grown in the open and one under a stone roof 16 up, 7 out each way (sky light under it about 8-9). */
+    private void shade(WorldServer world, String name, String soil, int light, BlockPos at, int run) {
+        Integer before = com.exiledradio.dtbackport.GrowthStages.lightRequirement;
+        com.exiledradio.dtbackport.GrowthStages.lightRequirement = light;
+        try {
+            int[] open = seedGrown(world, name, soil, at, run, false);
+            int[] shaded = seedGrown(world, name, soil, at.add(0, 0, 20), run, true);
+            check("shade " + name + " light " + light + " run " + run, true, "open: " + crownLine(open) + " | shaded: " + crownLine(shaded)
+                    + " | shaded/open leaves " + (open[1] == 0 ? 0 : shaded[1] * 100 / open[1]) + "%");
+        } finally {
+            com.exiledradio.dtbackport.GrowthStages.lightRequirement = before;
+        }
+    }
+
+    private int[] seedGrown(WorldServer world, String name, String soil, BlockPos seedAt, int run, boolean roof) {
+        floor(world, seedAt, soil, 0);
+        if (roof) {
+            for (BlockPos p : BlockPos.getAllInBox(seedAt.add(-7, 16, -7), seedAt.add(7, 16, 7))) {
+                world.setBlockState(p, Blocks.STONE.getDefaultState(), 2);
+            }
+        }
+        Species species = TreeRegistry.findSpecies(new ResourceLocation("dtbackport:" + name));
+        net.minecraft.item.ItemStack seed = species.getSeedStack(1);
+        ((com.ferreusveritas.dynamictrees.items.Seed) seed.getItem()).doPlanting(world, seedAt, null, seed);
+        IBlockState sap = world.getBlockState(seedAt);
+        ((IGrowable) sap.getBlock()).grow(world, new Random(3 + run), seedAt, sap);
+        BlockPos root = seedAt.down();
+        for (int pulse = 1; pulse <= 600; pulse++) {
+            if (pulse % 40 == 1) {
+                new com.ferreusveritas.dynamictrees.systems.substances.SubstanceFertilize().setAmount(15).apply(world, root, seedAt);
+            }
+            TreeHelper.growPulse(world, root);
+            if (pulse % 2 == 0) {
+                age(world, root, 2);
+            }
+        }
+        age(world, root, 4);
+        int[] c = crownStats(world, root);
+        if (roof) {
+            for (BlockPos p : BlockPos.getAllInBox(seedAt.add(-7, 16, -7), seedAt.add(7, 16, 7))) {
+                world.setBlockState(p, Blocks.AIR.getDefaultState(), 2);
+            }
+        }
+        return c;
+    }
+
     private static String crownLine(int[] c) {
         return c[0] + " wood, " + c[1] + " leaves, upper wood " + c[2] + " (" + c[3] + " with no leaf within 2), leaves fill " + c[4]
                 + "% of their " + c[5] + "x" + c[6] + "x" + c[7] + " box, trunk bends " + c[8] + (c.length > 9 ? ", flowering " + c[9] : "");
@@ -1305,7 +1384,8 @@ public final class SpeciesCheck {
         int[] sa = surfaceRoots(world, root, new StringBuilder());
         String detail = "broke " + state.getBlock().getRegistryName() + " at " + target.subtract(at) + " after " + pulses + " pulses; before: " + before
                 + "; broken, before the check: " + unchecked + "; after: " + after + "; growing roots " + growingBefore + " -> " + growingAfter + ", surface roots " + sb[0] + " -> " + sa[0];
-        check(label + ": cut-off roots go", (whole || u[0] + u[1] > 0) && a[0] == 0 && a[1] == 0, detail);
+        // Vanilla's rule, the default (MangroveRootSupport.CutOff.KEEP_ALL): the cut-off roots stay, every one.
+        check(label + ": cut-off roots stay (vanilla)", (whole || u[0] + u[1] > 0) && a[0] == u[0] && a[1] == u[1], detail);
         check(label + ": the other arms' roots stay", growingAfter > 0 || sa[0] > 0, detail);
     }
 
@@ -2020,7 +2100,14 @@ public final class SpeciesCheck {
         net.minecraftforge.common.util.FakePlayer player = net.minecraftforge.common.util.FakePlayerFactory.getMinecraft(world);
         net.minecraftforge.common.MinecraftForge.EVENT_BUS.post(new net.minecraftforge.event.world.BlockEvent.BreakEvent(world, target, state, player));
         world.setBlockToAir(target);
-        com.exiledradio.dtbackport.MangroveRootSupport.process(world);
+        // Modern Dynamic Trees' rule (KEEP_WET): the dry roots past the cut go.
+        com.exiledradio.dtbackport.MangroveRootSupport.CutOff mode = com.exiledradio.dtbackport.MangroveRootSupport.cutOff;
+        com.exiledradio.dtbackport.MangroveRootSupport.cutOff = com.exiledradio.dtbackport.MangroveRootSupport.CutOff.KEEP_WET;
+        try {
+            com.exiledradio.dtbackport.MangroveRootSupport.process(world);
+        } finally {
+            com.exiledradio.dtbackport.MangroveRootSupport.cutOff = mode;
+        }
         StringBuilder after = new StringBuilder();
         int[] lost = cutOff(world, at, after, null);
         int left = 0;

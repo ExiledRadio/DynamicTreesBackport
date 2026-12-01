@@ -40,6 +40,20 @@ Their sources are in `common/src/main/{java,resources}` on `release/1.21.1`: `Ne
   - does Core's `DynamicTrees.grow` find our species there.
 - Write the answers here before any real work. If the rooty block can't look like nylium, the fallback is a DTB rooty nylium block (crimson and warped) that copies nylium's model and drops nylium.
 
+**F0 answers (2026-12-01, rig `G:\VBPTest\dtfungi`: Forge 2860, Dynamic Trees 0.9.29, Core 1.5.1, NUB 1.2.1, check `check/FungusCheck`, plan `dtb-fungi.txt`):**
+- **Growth in the Nether: yes.** The Nether uses Dynamic Trees' default biome database (its blacklist holds only dim 7), so rooty blocks tick and grow there: an oak in the Nether grew at rate 0.8 (a branch per few pulses). Its leaves did not grow: the Nether has no sky light (0), and Dynamic Trees' leaves want 13.
+- **Wart leaves with no light and no burning: yes.** `LeavesProperties` takes a light requirement of 0 and flammability and fire spread 0. Our `WartLeaves` also skips the light check, takes the wart block's material, hardness, sound and drop, and is a solid opaque cube.
+- **Rooty block on nylium: no.** Dynamic Trees' rooty dirt copies only grass- and ground-material dirt-like soils (nylium is rock), falls back to dirt and decays to dirt. So DTB has its own `rootycrimsonnylium` / `rootywarpednylium`: Dynamic Trees' roots model over the nylium, decaying to that nylium. It drops netherrack, as vanilla nylium does without silk touch.
+- **Core's `DynamicTrees.grow` in the Nether: yes.** Add-on species only need Dynamic Trees active in the dimension. `grow(world, pos, rand, "dtbackport:crimson")` returns true in dim -1.
+
+**Design changes these led to (F1-F3 as built):**
+- **The fungus grows whole, at once, as vanilla's does.** It is not grown step by step through `NetherFungusLogic`. `HugeFungusPlacer` is NUB's `HugeFungus` draw for draw, so a dynamic fungus is block for block the static one from the same random. A forest therefore keeps its fungi and everything placed after them. Once standing, it does not grow, rot or drop seeds: felling, rooty soil and the wart hat are what make it dynamic.
+- **Nylium only, never netherrack.** Vanilla's `validBaseState` is the nylium, and allowing netherrack would add fungi.
+- **A thick (3x3) generated fungus stays static** (6% in vanilla). It is placed from the same draws with NUB's blocks. The mega question is still open.
+- **No DT seed item.** The NUB fungus is what you plant, and bone meal (40%, vanilla) grows it through `HugeFungus.grow`. A bone-mealed fungus is told from a generated one by its random: `ItemDye` hands over `world.rand`.
+- **No stripping.** Dynamic Trees 1.12 has no stripped branches, so felled stems drop NUB's stems, which strip as usual.
+- **A cut-off hat stays.** A wart block with no stem through its hat becomes the plain wart block, as vanilla's hats never decay.
+
 ### F1. Families, species and blocks (DTB)
 - **Families:** `dtbackport:crimson` and `dtbackport:warped`. Fireproof stems drop NUB's stems, and stripping gives NUB's stripped stems. Use NUB's stem and hyphae blocks as the primitive logs, and take them from NUB by name, as the mangrove takes Wild Update's.
 - **Leaves:** a wart leaves type per fungus (nether wart block, warped wart block): no light requirement, not flammable, never decays into nothing. Drops follow vanilla: breaking a wart block gives the block.
@@ -100,15 +114,29 @@ The same review of modern Dynamic Trees turned up a few smaller things worth tak
   - (b) check that growth thickening turns roots into muddy roots where they enter mud, as vanilla's placer does at worldgen;
   - (c) test that waterlogged roots keep their water through growth and felling.
 
+**Done (2026-12-01):**
+- (a) Before, a cut-off growing prop root went; whole roots stayed. Now `MangroveRootSupport.cutOff` defaults to `KEEP_ALL` (vanilla: every cut-off root stays). `KEEP_WET` is modern DT's rule (dry ones go, those in water or on mud stay). **The user picks.** The SpeciesCheck root lines test both.
+- (b) Checked: `MangroveRoots.root` turns a growing root into muddy mangrove roots where it reaches mud, at growth as at worldgen.
+- (c) Checked: growth places a root with the water that was there (`holdsWater`), and felling leaves water where a wet root stood (`fellRoots`).
+
 ### T2. Water planting: `BlockRootyWater` vs `WetSapling`
 - DT 1.12 ships `BlockRootyWater`, a rooty block for trees on water. Check whether it can replace or simplify `WetSapling` and `SeededPropagules`, which let a propagule planted under water grow.
 - Keep whichever is closer to vanilla: in vanilla, a propagule grows on mud, dirt or clay under water, never floating on the surface.
 - If nothing changes, write down why.
 
+**Done (2026-12-01): no change.** Dynamic Trees 1.12's `BlockRootyWater` makes a water block the tree's root, so the tree stands floating in the water. Vanilla's propagule roots on the mud, dirt or clay under it. `WetSapling` (a sapling holding the water on the floor) matches vanilla and stays.
+
 ### T3. Cherry leaves light requirement
 - Modern DT's cherry leaves need light level 14 to grow.
 - Check what ours use, and whether light changes how fast or how fully a cherry canopy grows compared with vanilla's cherry, which ignores light once placed.
 - Pick the setting that gives a vanilla-looking canopy in shaded groves.
+
+**Done (2026-12-01): cherry leaves need light 0.** Ours were Dynamic Trees' default 13, and modern DT's is 14. Measured with SpeciesCheck's `shade cherry minecraft:grass <runs> <light>...`: seed-grown, 600 pulses, in the open vs under a stone roof 16 up and 7 out (rig `G:\VBPTest\dtfungi-t3`):
+- **light 13:** open 347 leaves on average (6 trees, 45% fill); shaded 14 (0-47).
+- **light 0:** open 329 leaves (46% fill); shaded 323.
+- 11 and 14 were also tried (2 trees each). Shaded, they kept 16-21% and 0-4%.
+
+A vanilla canopy ignores light once placed. At 0 a shaded cherry grows its crown as one in the open does, and the open one does not change. Other trees keep 13 (not measured).
 
 ### T4. Podzol under old azaleas (optional, not vanilla)
 - Modern DT turns the soil around old azaleas into podzol (its soil rot feature). Vanilla azaleas don't do this.
@@ -118,6 +146,11 @@ The same review of modern Dynamic Trees turned up a few smaller things worth tak
 - The comparison couldn't confirm who places hanging roots under azalea trees.
 - Check: Caves & Cliffs' `LushCaveGenerator` (line 298 grows the tree and places the rooted dirt column), DTB's rooted dirt at any age (`BackportSpecies.java:853, 1300`), and a bone-mealed azalea on the surface.
 - Vanilla's `rooted_dirt` tree feature places hanging roots under the rooted dirt column in worldgen and from bone meal. Make DTB match in both cases. If C&C already does it at worldgen, only bone meal may need it.
+
+**Done (2026-12-01):**
+- **Worldgen: already there.** Caves & Cliffs' `LushCaveGenerator.rootedTree` grows the dynamic azalea through Core, then `placeRoots` lays the rooted dirt column and the hanging roots in the cave below.
+- **Bone meal: vanilla places no hanging roots.** `AZALEA_TREE` has `forceDirt` rooted dirt under the trunk and no root placer. Hanging roots come only from worldgen's `RootSystemFeature`.
+- **DTB:** only a generated azalea had rooted dirt under its rooty soil. `BackportSpecies.plant` now gives a seed- or sapling-grown one the same.
 
 ### Order for T1-T5
 One small DTB session at medium effort, branch off `main`, in the order T5, T1, T2, T3, T4. T4 waits on the user's call. Changes ship in DTB's next patch, or in 1.2.0 with the fungi if that's sooner.

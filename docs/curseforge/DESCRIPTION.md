@@ -24,6 +24,8 @@ Compatibility between [Dynamic Trees](https://www.curseforge.com/minecraft/mc-mo
 
 **Poplar** ([Game Drops Backport](https://www.curseforge.com/minecraft/mc-mods/game-drops-backport)): a tall trunk with short branches near the top, in red, orange and yellow, with leaf litter around it. The dappled forest's spruces become Dynamic Trees' spruces.
 
+**Huge crimson and warped fungi** ([Nether Update Backport](https://www.curseforge.com/minecraft/mc-mods/nether-backport)): vanilla's fungi block for block, with a stem of whole blocks on rooty nylium, a hat of wart blocks and shroomlights, and weeping vines under crimson hats. Felled, the hat falls with the stem. A fungus on its nylium grows one with bone meal, as in vanilla.
+
 Each tree is there only when its backport is installed.
 
 ## How it works
@@ -34,7 +36,7 @@ Mud, muddy mangrove roots, moss, rooted dirt and pale moss are soil to every Dyn
 
 ## Requirements
 
-Minecraft 1.12.2 with Forge 14.23.5.2859 or newer, [Dynamic Trees](https://www.curseforge.com/minecraft/mc-mods/dynamictrees) 0.9.27 or newer and [Backport Core](https://www.curseforge.com/minecraft/mc-mods/backport-core) 1.4.9 or newer. The trees need Trails & Tales 1.0.5, Wild Update 1.1.4, Caves & Cliffs 1.1.6, Tricky Trials 1.1.0 or Game Drops 1.0.2 or newer.
+Minecraft 1.12.2 with Forge 14.23.5.2859 or newer, [Dynamic Trees](https://www.curseforge.com/minecraft/mc-mods/dynamictrees) 0.9.27 or newer and [Backport Core](https://www.curseforge.com/minecraft/mc-mods/backport-core) 1.4.9 or newer. The trees need Trails & Tales 1.0.5, Wild Update 1.1.4, Caves & Cliffs 1.1.6, Tricky Trials 1.1.0, Game Drops 1.0.2 or Nether Update 1.2.2 or newer.
 
 ***
 
