@@ -1,3 +1,10 @@
+# 1.3.0
+
+*   **Felling a creaking heart drops what vanilla's does**: the heart itself with Silk Touch, otherwise 1-3 resin clumps (more with Fortune), and 20-24 experience from a heart the tree grew. Before, it always dropped the heart and gave no experience.
+*   **The heart glows**: with Tricky Trials Backport 1.2.1's Glowing Creaking Hearts on, the awake heart in a pale oak's trunk slowly brightens and dims and gives off light, as Tricky Trials' own does.
+
+Needs Tricky Trials Backport 1.2.1 or newer when it is installed.
+
 # 1.1.1
 
 *   **Pale oak roots grow through plants**: pale moss carpets, pale hanging moss, flowers, bushes and tall grass no longer cut a generated pale oak's surface roots short. The roots take their place, as a vanilla tree grows through them; a tall plant's top goes with its bottom.

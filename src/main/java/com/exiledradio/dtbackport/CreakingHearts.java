@@ -7,11 +7,17 @@ import com.ferreusveritas.dynamictrees.api.TreeHelper;
 import com.ferreusveritas.dynamictrees.blocks.BlockBranch;
 import net.minecraft.block.Block;
 import net.minecraft.block.state.IBlockState;
+import net.minecraft.enchantment.EnchantmentHelper;
+import net.minecraft.entity.EntityLivingBase;
+import net.minecraft.entity.item.EntityXPOrb;
+import net.minecraft.entity.player.EntityPlayer;
+import net.minecraft.init.Enchantments;
 import net.minecraft.item.Item;
 import net.minecraft.item.ItemStack;
 import net.minecraft.tileentity.TileEntity;
 import net.minecraft.util.ResourceLocation;
 import net.minecraft.util.math.BlockPos;
+import net.minecraft.util.math.MathHelper;
 import net.minecraft.world.IBlockAccess;
 import net.minecraft.world.World;
 import net.minecraftforge.fml.common.registry.ForgeRegistries;
@@ -24,7 +30,15 @@ import java.util.Random;
  * The creaking heart in a dynamic pale oak's trunk (Tricky Trials Backport's {@code pale_oak_creaking}): one trunk
  * block is a heart, a pale oak branch that Tricky Trials treats as its creaking heart ({@link CreakingHeartHost}). It
  * carries the heart's tile, so it wakes at night, spawns its creaking and draws the creaking's trail back to this tree;
- * the night's heart and the day's are two blocks, swapped with the tile kept. Felled, it drops the heart with the wood.
+ * the night's heart and the day's are two blocks, swapped with the tile kept.
+ *
+ * <p>Felled, it drops as vanilla's heart does when broken ({@code blocks/creaking_heart}): itself if the feller's tool
+ * has Silk Touch, otherwise 1-3 resin clumps (more with Fortune, at most 9), and a heart a tree grew gives the feller
+ * 20-24 experience either way; its creaking crumbles. Modern Dynamic Trees ({@code CreakingHeartBranchBlock}) does the
+ * same. Dynamic Trees fells from the cut block, so {@link Branches.Thick#futureBreak} keeps who cut for the heart.
+ *
+ * <p>Awake, it gives off Tricky Trials' glow light ({@code paleGarden.creakingHeartGlow}, Tricky Trials 1.2.1); the
+ * awake heart's model names Tricky Trials' {@code creaking_heart_awake} texture, so it throbs as Tricky Trials' does.
  *
  * <p>Only made with Tricky Trials Backport installed (the pale oak needs it), so this class is the only one that names
  * Tricky Trials' classes.
@@ -99,7 +113,49 @@ final class CreakingHearts {
     /** The thickest a heart gets: past it Dynamic Trees' thick branch is its pair block, which is no heart. */
     static final int MAX_RADIUS = 16;
 
-    /** Tricky Trials' creaking heart item, which a felled heart drops. */
+    /** Tricky Trials' resin clump, which a felled heart drops without Silk Touch (none with resin off). */
+    @Nullable
+    static Item resinItem() {
+        return ForgeRegistries.ITEMS.getValue(new ResourceLocation("trickytrialsbackport", "resin_clump"));
+    }
+
+    /**
+     * Vanilla's {@code blocks/creaking_heart} and the natural heart's experience ({@code playerWillDestroy}) for a heart
+     * taken down by {@code by} (null: rotted, blown up, or anything with no feller).
+     */
+    static void dropHeart(World world, BlockPos pos, @Nullable TileEntity tile, @Nullable EntityLivingBase by) {
+        EntityPlayer player = by instanceof EntityPlayer ? (EntityPlayer) by : null;
+        if (player != null && player.capabilities.isCreativeMode) {
+            return;
+        }
+        ItemStack tool = by != null ? by.getHeldItemMainhand() : ItemStack.EMPTY;
+        if (EnchantmentHelper.getEnchantmentLevel(Enchantments.SILK_TOUCH, tool) > 0) {
+            Item heart = heartItem();
+            if (heart != null) {
+                Block.spawnAsEntity(world, pos, new ItemStack(heart));
+            }
+        } else {
+            Item resin = resinItem();
+            if (resin != null) {
+                int fortune = EnchantmentHelper.getEnchantmentLevel(Enchantments.FORTUNE, tool);
+                int count = 1 + world.rand.nextInt(3);
+                if (fortune > 0) {
+                    count += world.rand.nextInt(fortune + 1);
+                }
+                Block.spawnAsEntity(world, pos, new ItemStack(resin, Math.min(count, 9)));
+            }
+        }
+        if (player != null && !player.isSpectator() && tile instanceof TileCreakingHeart && ((TileCreakingHeart) tile).isNatural()) {
+            int xp = MathHelper.getInt(world.rand, 20, 24);
+            while (xp > 0) {
+                int orb = EntityXPOrb.getXPSplit(xp);
+                xp -= orb;
+                world.spawnEntity(new EntityXPOrb(world, pos.getX() + 0.5D, pos.getY() + 0.5D, pos.getZ() + 0.5D, orb));
+            }
+        }
+    }
+
+    /** Tricky Trials' creaking heart item, which a felled heart drops with Silk Touch. */
     @Nullable
     static Item heartItem() {
         Block b = ForgeRegistries.BLOCKS.getValue(new ResourceLocation("trickytrialsbackport", "creaking_heart"));
@@ -114,6 +170,13 @@ final class CreakingHearts {
         Heart(String name, boolean isAwake) {
             super(name);
             this.isAwake = isAwake;
+        }
+
+        /** Tricky Trials' glow: its light when awake with {@code paleGarden.creakingHeartGlow} on, else none. */
+        @Override
+        @SuppressWarnings("deprecation")
+        public int getLightValue(IBlockState state) {
+            return heartLight(state);
         }
 
         /** Never thicker than {@link #MAX_RADIUS}, as the trunk thickens around it. */
@@ -153,7 +216,8 @@ final class CreakingHearts {
 
         /**
          * Gone from the tree (felled, rotted, blown up): its creaking crumbles, as when vanilla's heart is broken, and
-         * the heart drops. Turning from the night's heart to the day's is not this: the tile stays.
+         * it drops as vanilla's does ({@link #dropHeart}). Turning from the night's heart to the day's is not this: the
+         * tile stays.
          */
         @Override
         public void breakBlock(World world, BlockPos pos, IBlockState state) {
@@ -162,13 +226,11 @@ final class CreakingHearts {
             }
             TileEntity tile = world.getTileEntity(pos);
             if (!world.isRemote) {
+                EntityLivingBase by = Branches.FELLER.get();
                 if (tile instanceof TileCreakingHeart) {
-                    ((TileCreakingHeart) tile).removed(null);
+                    ((TileCreakingHeart) tile).removed(by);
                 }
-                Item item = heartItem();
-                if (item != null) {
-                    spawnAsEntity(world, pos, new ItemStack(item));
-                }
+                dropHeart(world, pos, tile, by);
             }
             super.breakBlock(world, pos, state);
         }

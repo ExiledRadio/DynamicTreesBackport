@@ -25,6 +25,39 @@ final class Branches {
     private Branches() {
     }
 
+    /**
+     * Who is felling a tree on this thread while Dynamic Trees takes it down ({@link Thick#futureBreak}), for the
+     * creaking heart's drops. Here, not in {@code CreakingHearts}: that class names Tricky Trials' classes.
+     */
+    static final ThreadLocal<net.minecraft.entity.EntityLivingBase> FELLER = new ThreadLocal<>();
+
+    /** A thick branch's pair block, as Dynamic Trees makes it, keeping who cut ({@link #FELLER}). */
+    static final class Pair extends BlockBranchThick {
+        Pair(String name) {
+            super(net.minecraft.block.material.Material.WOOD, name, true);
+        }
+
+        @Override
+        public void futureBreak(IBlockState state, World world, BlockPos cutPos, net.minecraft.entity.EntityLivingBase entity) {
+            felledBy(entity, () -> super.futureBreak(state, world, cutPos, entity));
+        }
+    }
+
+    /** Runs a branch's {@code futureBreak} with {@link #FELLER} set to who cut. */
+    static void felledBy(net.minecraft.entity.EntityLivingBase entity, Runnable fell) {
+        net.minecraft.entity.EntityLivingBase was = FELLER.get();
+        FELLER.set(entity);
+        try {
+            fell.run();
+        } finally {
+            if (was == null) {
+                FELLER.remove();
+            } else {
+                FELLER.set(was);
+            }
+        }
+    }
+
     /** @param holdsWater the mangrove's: its trunk grows up through water and keeps it (Backport Core's waterlogging) */
     static BlockBranch create(String name, boolean thick, boolean holdsWater) {
         return thick ? new Thick(name) : holdsWater ? new Wet(name) : new Basic(name);
@@ -214,6 +247,12 @@ final class Branches {
             super(name);
         }
 
+        /** Keeps who cut for a creaking heart in the felled part ({@link Branches#FELLER}). */
+        @Override
+        public void futureBreak(IBlockState state, World world, BlockPos cutPos, net.minecraft.entity.EntityLivingBase entity) {
+            felledBy(entity, () -> super.futureBreak(state, world, cutPos, entity));
+        }
+
         /** The thickest a limb grows: a limb off the trunk stays plainly thinner than the trunk it leaves. */
         static final int LIMB_RADIUS = 5;
 
@@ -269,6 +308,12 @@ final class Branches {
     static class Thick extends BlockBranchThick {
         Thick(String name) {
             super(name);
+            // Dynamic Trees makes the pair block (radius 17-24, "<name>x") as its own class; ours keeps who cut, as a
+            // trunk that thick is where a creaking pale oak is cut. Swapped before anything registers it.
+            Pair pair = new Pair(name + "x");
+            pair.otherBlock = this;
+            this.otherBlock = pair;
+            cacheBranchThickStates();
         }
 
         /**
@@ -301,6 +346,12 @@ final class Branches {
                 Map<BlockPos, IBlockState> destroyedLeaves, List<BlockItemStack> drops) {
             super.destroyLeaves(world, cutPos, species, endPoints, destroyedLeaves, drops);
             unheldLeaves(this, world, cutPos, species, endPoints, destroyedLeaves, drops);
+        }
+
+        /** Keeps who cut for a creaking heart in the felled part ({@link Branches#FELLER}). */
+        @Override
+        public void futureBreak(IBlockState state, World world, BlockPos cutPos, net.minecraft.entity.EntityLivingBase entity) {
+            felledBy(entity, () -> super.futureBreak(state, world, cutPos, entity));
         }
 
         @Override

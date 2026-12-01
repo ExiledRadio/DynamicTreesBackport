@@ -17,10 +17,14 @@ Each tree exists only when its backport is installed. Each tree has a seed (`dtb
 placed sapling (the propagule, the azalea bush) becomes Dynamic Trees' sapling of the tree at once. Generated trees grow where the backport puts its static ones: its biome
 decoration asks Backport Core's `DynamicTrees.grow` first. Leaves keep their backport's particles and tint.
 
-A creaking heart's pale oak stays a static tree (the heart lives in its trunk).
+A creaking pale oak is a dynamic tree with the heart in its trunk: a pale oak branch block that is Tricky Trials'
+creaking heart (`CreakingHearts`), placed in a grown trunk on worldgen pale oaks (one in eighteen, about vanilla's
+hearts per area). It wakes at night, spawns and tethers its creaking, and glows with Tricky Trials' glow switch.
+Felled, it drops as vanilla's heart breaks (itself with Silk Touch, otherwise resin, plus experience) and its creaking
+crumbles.
 
 Requires Dynamic Trees 0.9.27+ (Forge 14.23.5.2859+) and Backport Core 1.4.9+; the backports' tree hooks are in
-Trails & Tales 1.0.5, Wild Update 1.1.4, Caves & Cliffs 1.1.6, Tricky Trials 1.1.0 and Game Drops 1.0.2.
+Trails & Tales 1.0.5, Wild Update 1.1.4, Caves & Cliffs 1.1.6, Tricky Trials 1.2.1 and Game Drops 1.0.2.
 
 ## How the shapes work
 

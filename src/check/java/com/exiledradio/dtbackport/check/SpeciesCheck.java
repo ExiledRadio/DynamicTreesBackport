@@ -3472,7 +3472,68 @@ public final class SpeciesCheck {
     // --- the creaking heart ---------------------------------------------------------------------------
 
     private BlockPos heart;
+    private BlockPos silkHeart;
+    private BlockPos creakingAt;
+    private int xpBefore;
     private net.minecraftforge.common.util.FakePlayer near;
+
+    private static int blockLight(WorldServer world, BlockPos p) {
+        return world.getLightFor(net.minecraft.world.EnumSkyBlock.BLOCK, p);
+    }
+
+    private static int count(WorldServer world, BlockPos h, String item) {
+        int n = 0;
+        for (net.minecraft.entity.item.EntityItem e : world.getEntitiesWithinAABB(net.minecraft.entity.item.EntityItem.class,
+                new net.minecraft.util.math.AxisAlignedBB(h).grow(16))) {
+            if (e.getItem().getItem().getRegistryName().getPath().equals(item)) {
+                n += e.getItem().getCount();
+            }
+        }
+        return n;
+    }
+
+    private static void clearDrops(WorldServer world, BlockPos h) {
+        for (net.minecraft.entity.Entity e : world.getEntitiesWithinAABB(net.minecraft.entity.Entity.class,
+                new net.minecraft.util.math.AxisAlignedBB(h).grow(16))) {
+            if (e instanceof net.minecraft.entity.item.EntityItem || e instanceof net.minecraft.entity.item.EntityXPOrb) {
+                e.setDead();
+            }
+        }
+    }
+
+    /** Experience from a felled heart: its orbs still lying there plus what the fake player near it picked up. */
+    private int xp(WorldServer world, BlockPos h) {
+        int n = this.near.experienceTotal - this.xpBefore;
+        for (net.minecraft.entity.item.EntityXPOrb e : world.getEntitiesWithinAABB(net.minecraft.entity.item.EntityXPOrb.class,
+                new net.minecraft.util.math.AxisAlignedBB(h).grow(16))) {
+            n += e.getXpValue();
+        }
+        return n;
+    }
+
+    /** Fells the tree under {@code h} from its lowest trunk block, as an axe does, by {@code who} holding {@code axe}. */
+    private static void fell(WorldServer world, BlockPos h, net.minecraftforge.common.util.FakePlayer who, net.minecraft.item.ItemStack axe) {
+        BlockPos trunk = h.down();
+        while (TreeHelper.isBranch(world.getBlockState(trunk.down()))) {
+            trunk = trunk.down();
+        }
+        IBlockState st = world.getBlockState(trunk);
+        who.setHeldItem(net.minecraft.util.EnumHand.MAIN_HAND, axe);
+        ((com.ferreusveritas.dynamictrees.blocks.BlockBranch) st.getBlock()).futureBreak(st, world, trunk, who);
+    }
+
+    private BlockPos growCreaking(WorldServer world, BlockPos at) {
+        floor(world, at, "minecraft:grass", 0);
+        DynamicTrees.grow(world, at, new Random(5), "dtbackport:creakingpaleoak");
+        BlockPos found = null;
+        for (BlockPos p : BlockPos.getAllInBox(at.add(-3, 0, -3), at.add(3, 12, 3))) {
+            Block b = world.getBlockState(p).getBlock();
+            if (b.getRegistryName() != null && b.getRegistryName().getPath().startsWith("creakingheart")) {
+                found = p.toImmutable();
+            }
+        }
+        return found;
+    }
 
     private void creakingSetup(WorldServer world, BlockPos at) {
         floor(world, at, "minecraft:grass", 0);
@@ -3494,6 +3555,7 @@ public final class SpeciesCheck {
             return;
         }
         this.heart = found;
+        this.creakingAt = at;
         // Night, monsters on, and a player 6 blocks off (no real player on this server).
         world.setWorldTime(18000);
         world.getWorldInfo().setDifficulty(net.minecraft.world.EnumDifficulty.NORMAL);
@@ -3503,13 +3565,15 @@ public final class SpeciesCheck {
     }
 
     private void creakingTick(WorldServer world, int t) {
-        if (this.heart == null) {
+        if (this.heart == null && this.silkHeart == null) {
             return;
         }
         BlockPos h = this.heart;
         if (t == 40) {
             Block b = world.getBlockState(h).getBlock();
             check("heart is awake at night", b.getRegistryName().getPath().equals("creakingheartawakebranch"), world.getBlockState(h));
+            // Tricky Trials' glow (paleGarden.creakingHeartGlow, on by default).
+            check("the awake heart gives light 6", blockLight(world, h) == 6, blockLight(world, h));
         }
         if (t == 300) {
             List<com.exiledradio.trickytrialsbackport.creaking.EntityCreaking> c = world.getEntitiesWithinAABB(
@@ -3519,28 +3583,18 @@ public final class SpeciesCheck {
             check("the creaking is linked to the heart", tile != null
                     && com.exiledradio.trickytrialsbackport.creaking.CreakingHeartHook.creaking(tile) != null, "");
             // Items already lying here (a reused test world) are not this tree's.
-            for (net.minecraft.entity.item.EntityItem e : world.getEntitiesWithinAABB(net.minecraft.entity.item.EntityItem.class,
-                    new net.minecraft.util.math.AxisAlignedBB(h).grow(16))) {
-                e.setDead();
-            }
-            // Fell the tree from its trunk, as an axe does.
-            BlockPos trunk = h.down();
-            while (TreeHelper.isBranch(world.getBlockState(trunk.down()))) {
-                trunk = trunk.down();
-            }
-            IBlockState st = world.getBlockState(trunk);
-            this.near.setHeldItem(net.minecraft.util.EnumHand.MAIN_HAND, new net.minecraft.item.ItemStack(net.minecraft.init.Items.DIAMOND_AXE));
-            ((com.ferreusveritas.dynamictrees.blocks.BlockBranch) st.getBlock()).futureBreak(st, world, trunk, this.near);
+            clearDrops(world, h);
+            // Fell the tree from its trunk with a plain axe: vanilla's heart broken without Silk Touch.
+            this.xpBefore = this.near.experienceTotal;
+            fell(world, h, this.near, new net.minecraft.item.ItemStack(net.minecraft.init.Items.DIAMOND_AXE));
         }
         if (t == 340) {
-            int hearts = 0;
-            for (net.minecraft.entity.item.EntityItem e : world.getEntitiesWithinAABB(net.minecraft.entity.item.EntityItem.class,
-                    new net.minecraft.util.math.AxisAlignedBB(h).grow(16))) {
-                if (e.getItem().getItem().getRegistryName().getPath().equals("creaking_heart")) {
-                    hearts += e.getItem().getCount();
-                }
-            }
-            check("felled tree drops the creaking heart", hearts == 1, hearts);
+            int hearts = count(world, h, "creaking_heart");
+            int resin = count(world, h, "resin_clump");
+            check("felled without Silk Touch: no heart", hearts == 0, hearts);
+            check("felled without Silk Touch: 1-3 resin clumps", resin >= 1 && resin <= 3, resin);
+            check("a heart the tree grew gives 20-24 experience", xp(world, h) >= 20 && xp(world, h) <= 24, xp(world, h));
+            check("no light left where the heart was", blockLight(world, h) == 0, blockLight(world, h));
             List<com.exiledradio.trickytrialsbackport.creaking.EntityCreaking> c = world.getEntitiesWithinAABB(
                     com.exiledradio.trickytrialsbackport.creaking.EntityCreaking.class, new net.minecraft.util.math.AxisAlignedBB(h).grow(40));
             boolean gone = true;
@@ -3548,8 +3602,45 @@ public final class SpeciesCheck {
                 gone &= e.isDead || e.getHealth() <= 0;
             }
             check("its creaking goes with the heart", gone, c.size() + " left");
-            world.playerEntities.remove(this.near);
             this.heart = null;
+            // A second heart tree by day, for the dawn and dusk light and the Silk Touch drop.
+            world.setWorldTime(6000);
+            this.silkHeart = growCreaking(world, this.creakingAt.add(0, 0, 40));
+            check("second creaking pale oak has a heart", this.silkHeart != null, "");
+            if (this.silkHeart != null) {
+                check("placed by day: the heart is dormant", world.getBlockState(this.silkHeart).getBlock().getRegistryName().getPath()
+                        .equals("creakingheartbranch"), world.getBlockState(this.silkHeart));
+                check("a dormant heart gives no light", blockLight(world, this.silkHeart) == 0, blockLight(world, this.silkHeart));
+                world.setWorldTime(13000);
+            }
+        }
+        if (this.silkHeart == null) {
+            return;
+        }
+        BlockPos s = this.silkHeart;
+        if (t == 400) {
+            check("at dusk it wakes", world.getBlockState(s).getBlock().getRegistryName().getPath().equals("creakingheartawakebranch"),
+                    world.getBlockState(s));
+            check("at dusk it lights up", blockLight(world, s) == 6, blockLight(world, s));
+            world.setWorldTime(23500);
+        }
+        if (t == 460) {
+            check("at dawn it sleeps", world.getBlockState(s).getBlock().getRegistryName().getPath().equals("creakingheartbranch"),
+                    world.getBlockState(s));
+            check("at dawn its light goes out", blockLight(world, s) == 0, blockLight(world, s));
+            clearDrops(world, s);
+            net.minecraft.item.ItemStack silk = new net.minecraft.item.ItemStack(net.minecraft.init.Items.DIAMOND_AXE);
+            silk.addEnchantment(net.minecraft.init.Enchantments.SILK_TOUCH, 1);
+            this.near.setPosition(s.getX() + 6.5, s.getY() - 2, s.getZ() + 0.5);
+            this.xpBefore = this.near.experienceTotal;
+            fell(world, s, this.near, silk);
+        }
+        if (t == 500) {
+            check("felled with Silk Touch: the heart", count(world, s, "creaking_heart") == 1, count(world, s, "creaking_heart"));
+            check("felled with Silk Touch: no resin", count(world, s, "resin_clump") == 0, count(world, s, "resin_clump"));
+            check("with Silk Touch it still gives experience", xp(world, s) >= 20 && xp(world, s) <= 24, xp(world, s));
+            world.playerEntities.remove(this.near);
+            this.silkHeart = null;
         }
     }
 
@@ -3634,7 +3725,7 @@ public final class SpeciesCheck {
                 this.out.println("  " + tree[1] + " chopped " + chopped);
             }
         }
-        if (t >= (this.potions.isEmpty() ? 400 : 2400)) {
+        if (t >= (this.potions.isEmpty() ? (this.creakingAt != null ? 540 : 400) : 2400)) {
             this.potionTick = -2;
             for (Object[] tree : this.potions) {
                 String last = (String) tree[2];
