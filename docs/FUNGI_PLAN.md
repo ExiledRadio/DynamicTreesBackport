@@ -144,6 +144,18 @@ The same review of modern Dynamic Trees turned up a few smaller things worth tak
 **Done (2026-12-01):**
 - (a) Before, a cut-off growing prop root went; whole roots stayed. Now `MangroveRootSupport.cutOff` defaults to `KEEP_ALL` (vanilla: every cut-off root stays). `KEEP_WET` is modern DT's rule (dry ones go, those in water or on mud stay). **The user picks.** The SpeciesCheck root lines test both.
 - (b) Checked: `MangroveRoots.root` turns a growing root into muddy mangrove roots where it reaches mud, at growth as at worldgen.
+- (d) Added 2026-12-01 at the user's request, going past vanilla: roots grow into the ground.
+  - Config `mangrove.growThrough` (default: dirt, grass, mycelium, clay, sand, grass path, farmland, rooted dirt, moss block, pale moss block; `modid:block` or `ore:name`) and `mangrove.groundDepth` (default 2).
+  - Where vanilla's step is refused but the block is listed ground, the arm takes the step. `MangroveRoots.simulate` counts the run of ground blocks, and `root()` turns each one into muddy mangrove roots, as with mud. The step choices (`next()`) stay vanilla's.
+  - Never grown through: blocks with a tile entity, unbreakable blocks, and Dynamic Trees' own blocks.
+  - Mud is not counted against the depth (vanilla's rule). Felling leaves the muddy roots, and the dirt drops nothing.
+  - The path now differs from vanilla's where a mangrove stands on ground, so later swamp decoration draws differ there.
+  - Checked with SpeciesCheck `groundroots`, 2 runs on G:\VBPTest\dtfungi-t3 and 1 on the full shots modpack, all passed:
+    - generated on grass over dirt: muddy roots 1 and 2 deep, none at 3;
+    - on grass over stone: only in the grass, all stone kept;
+    - an empty list gives none;
+    - seed-grown, pulse by pulse: the same.
+  - Shot (shaders, the ground in front cleared): `Releases/DynamicTrees-Backport-screenshots/mangrove/mangrove-ground-roots.png`.
 - (c) Checked: growth places a root with the water that was there (`holdsWater`), and felling leaves water where a wet root stood (`fellRoots`).
 
 ### T2. Water planting: `BlockRootyWater` vs `WetSapling`

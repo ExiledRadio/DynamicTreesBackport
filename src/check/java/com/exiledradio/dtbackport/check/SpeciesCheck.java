@@ -132,6 +132,15 @@ public final class SpeciesCheck {
                     }
                     continue;
                 }
+                if (p[0].equals("groundroots")) {
+                    // groundroots <runs>: mangroves on ground past vanilla's mud: their arms grow into it as muddy
+                    // mangrove roots, as deep as the config's groundDepth, never into stone; off with the config
+                    for (int run = 0; run < Integer.parseInt(p[1]); run++) {
+                        i++;
+                        groundRoots(world, new BlockPos(30000 + i * 40, 100, 31440), run);
+                    }
+                    continue;
+                }
                 if (p[0].equals("azaleadirt")) {
                     // azaleadirt: an azalea seed on grass grown into a tree: rooted dirt under its rooty soil, as a
                     // bone-mealed vanilla azalea has under its trunk (T5)
@@ -885,6 +894,82 @@ public final class SpeciesCheck {
         if (run == 0) {
             sideView(world, root);
         }
+    }
+
+    /** Muddy mangrove roots per layer below the floor's top (y -1, -2, -3) around a tree. */
+    private static int[] muddyLayers(WorldServer world, BlockPos at) {
+        Block muddy = block("wildupdatebackport:muddy_mangrove_roots");
+        int[] n = new int[3];
+        for (BlockPos q : BlockPos.getAllInBox(at.add(-10, -3, -10), at.add(10, -1, 10))) {
+            if (world.getBlockState(q).getBlock() == muddy) {
+                n[at.getY() - 1 - q.getY()]++;
+            }
+        }
+        return n;
+    }
+
+    private void groundRoots(WorldServer world, BlockPos at, int run) {
+        String[] list = com.exiledradio.dtbackport.DTBConfig.mangrove.growThrough;
+        int depth = com.exiledradio.dtbackport.DTBConfig.mangrove.groundDepth;
+        com.exiledradio.dtbackport.GrowthStages.FORCE.set(1.0F);
+        try {
+            // Grass over two of dirt: the arms grow into the grass and the dirt under it, two deep (groundDepth 2).
+            BlockPos a = at;
+            floor(world, a, "minecraft:grass", 0);
+            for (BlockPos q : BlockPos.getAllInBox(a.add(-12, -3, -12), a.add(12, -2, 12))) {
+                world.setBlockState(q, Blocks.DIRT.getDefaultState(), 2);
+            }
+            DynamicTrees.grow(world, a, new Random(run * 7 + 1), "dtbackport:mangrove");
+            int[] ga = muddyLayers(world, a);
+            check("mangrove on dirt: arms grow into it as muddy roots, " + depth + " deep (run " + run + ")",
+                    ga[0] > 0 && (depth < 2 || ga[1] > 0) && ga[2] == 0, "muddy roots at y-1/-2/-3: " + ga[0] + "/" + ga[1] + "/" + ga[2]);
+            // Grass over stone: into the grass, never the stone.
+            BlockPos b = at.add(0, 0, 20);
+            floor(world, b, "minecraft:grass", 0);
+            DynamicTrees.grow(world, b, new Random(run * 7 + 1), "dtbackport:mangrove");
+            int[] gb = muddyLayers(world, b);
+            int stone = 0;
+            for (BlockPos q : BlockPos.getAllInBox(b.add(-12, -3, -12), b.add(12, -2, 12))) {
+                stone += world.getBlockState(q).getBlock() == Blocks.STONE ? 1 : 0;
+            }
+            check("mangrove on grass over stone: roots in the grass, none in the stone (run " + run + ")",
+                    gb[0] > 0 && gb[1] == 0 && gb[2] == 0 && stone == 25 * 25 * 2, "muddy " + gb[0] + "/" + gb[1] + "/" + gb[2] + ", stone " + stone);
+            // The config off (no ground listed): vanilla's rule, the grass stays grass.
+            com.exiledradio.dtbackport.DTBConfig.mangrove.growThrough = new String[0];
+            com.exiledradio.dtbackport.DTBConfig.reload();
+            BlockPos c = at.add(0, 0, 40);
+            floor(world, c, "minecraft:grass", 0);
+            DynamicTrees.grow(world, c, new Random(run * 7 + 1), "dtbackport:mangrove");
+            int[] gc = muddyLayers(world, c);
+            check("growThrough empty: no roots in the ground (run " + run + ")", gc[0] + gc[1] + gc[2] == 0, gc[0] + "/" + gc[1] + "/" + gc[2]);
+        } finally {
+            com.exiledradio.dtbackport.DTBConfig.mangrove.growThrough = list;
+            com.exiledradio.dtbackport.DTBConfig.reload();
+            com.exiledradio.dtbackport.GrowthStages.FORCE.remove();
+        }
+        // Grown from a seed on grass over dirt, pulse by pulse: the arms reach into the ground the same way.
+        BlockPos d = at.add(0, 0, 60);
+        floor(world, d, "minecraft:grass", 0);
+        for (BlockPos q : BlockPos.getAllInBox(d.add(-12, -3, -12), d.add(12, -2, 12))) {
+            world.setBlockState(q, Blocks.DIRT.getDefaultState(), 2);
+        }
+        Species species = TreeRegistry.findSpecies(new ResourceLocation("dtbackport:mangrove"));
+        net.minecraft.item.ItemStack seed = species.getSeedStack(1);
+        ((com.ferreusveritas.dynamictrees.items.Seed) seed.getItem()).doPlanting(world, d, null, seed);
+        IBlockState sap = world.getBlockState(d);
+        if (sap.getBlock() instanceof IGrowable) {
+            ((IGrowable) sap.getBlock()).grow(world, new Random(3 + run), d, sap);
+        }
+        BlockPos root = d.down();
+        for (int pulse = 1; pulse <= 400; pulse++) {
+            if (pulse % 40 == 1) {
+                new com.ferreusveritas.dynamictrees.systems.substances.SubstanceFertilize().setAmount(15).apply(world, root, d);
+            }
+            TreeHelper.growPulse(world, root);
+        }
+        int[] gd = muddyLayers(world, d);
+        check("seed-grown mangrove on dirt: arms grow into it (run " + run + ")", gd[0] > 0 && gd[2] == 0,
+                "muddy " + gd[0] + "/" + gd[1] + "/" + gd[2] + ", trunk " + world.getBlockState(d));
     }
 
     private void azaleaDirt(WorldServer world, BlockPos at) {

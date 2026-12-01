@@ -4,6 +4,7 @@
 *   **Azaleas grown from a seed or sapling** put rooted dirt under them, as a bone-mealed vanilla azalea does.
 *   **Cherry leaves need no light**, as vanilla's: a cherry in a taller tree's shade grows its whole crown.
 *   **Cut-off mangrove roots stay**, as vanilla's do: breaking a root no longer takes the roots beyond it.
+*   **Mangrove roots grow into the ground**: where a prop root reaches dirt, grass, clay, sand, rooted dirt or moss, it grows on into it as muddy mangrove roots, up to 2 blocks deep. Vanilla's roots only go into mud. Never into stone. The list and depth are in `config/dtbackport.cfg` (`mangrove.growThrough`, block names or `ore:` names; `mangrove.groundDepth`).
 
 # 1.1.1
 
