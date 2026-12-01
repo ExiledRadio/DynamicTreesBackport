@@ -119,6 +119,11 @@ Their sources are in `common/src/main/{java,resources}` on `release/1.21.1`: `Ne
   - Fluidlogged API: no block of the fungus holds water.
   - Existing static fungi stay static. Only new growth is dynamic.
   - Dynamic Trees' dimension blacklist and `worldGen` off make Core's `grow` answer no, and NUB places the static fungus.
+- **Screenshots (Complementary r5.7.1, the family preset):** `Releases/DynamicTrees-Backport-screenshots/fungi/`, with a crimson and a warped forest before (NUB 1.2.1, static) and after (DTB 1.2.0 + NUB 1.2.2), plus `fungi-before-after-sheet.jpg`.
+  - The rig is `G:\VBPTest\dtfungi-shots`: a server and a client copied from showcase-ccdtb, with ShotProbe on port 25786 taking a `cmd` request. Same seed and camera tour for both worlds.
+  - The pairs match block for block; only DT's roots on the nylium differ.
+  - The crimson framing is weak (dark, the fungi far back), so it needs a better spot before anything is published.
+  - Don't send `/forge setdim` over RCON: it runs off the server thread and crashed the server. Send it through the client's chat (ShotProbe `cmd`).
 - **Mega (3x3) dynamic fungus: not built.** Vanilla has none: planted fungi are 1 wide, and the generated thick ones stay static. **The user decides.**
 
 ## Smaller items from the same comparison (T1-T5)
