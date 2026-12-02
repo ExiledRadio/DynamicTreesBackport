@@ -50,6 +50,8 @@ Each tree is there only when its backport is installed.
 
 Each tree has its own seed, drawn like Dynamic Trees' acorns: cherry, mangrove, azalea and poplar seeds and the pale oak acorn. A placed sapling, propagule or azalea bush becomes a growing dynamic sapling at once, and a dirt bucket trades saplings and seeds. Generated trees grow where the backport puts its trees, so the cherry grove, mangrove swamp, pale garden and dappled forest keep their look.
 
+![A cherry sapling growing into a full Dynamic Trees tree](https://media.forgecdn.net/attachments/description/1830881/description_0521d099-d7b6-4fd0-b311-2118f94be63c.gif)
+
 ![Dynamic Trees oaks and birches in a forest](https://media.forgecdn.net/attachments/2293/854/02-dtb-forest-oak-birch-jpg.jpg)
 
 Mud, muddy mangrove roots, moss, rooted dirt and pale moss are soil to every Dynamic Trees tree, as they are dirt in vanilla.
