@@ -1,16 +1,15 @@
 # 1.2.0
 
-Needs Tricky Trials Backport 1.2.0 or newer when it is installed.
+*   **Huge crimson and warped fungi** (with Nether Update Backport 1.3.0): dynamic fungi in the crimson and warped forests and from bone meal, block for block as vanilla's, in the same places. Felled, the hat and shroomlights drop as blocks. Thick (3x3) fungi stay static.
+*   **Mangrove roots grow into the ground**: a prop root reaching dirt, grass, clay, sand, rooted dirt or moss grows into it as muddy mangrove roots, up to 2 blocks deep. Set by `mangrove.growThrough` and `mangrove.groundDepth` in `config/dtbackport.cfg`.
+*   **Creaking hearts drop as vanilla's**: the heart with Silk Touch, otherwise 1 to 3 resin clumps, plus experience from a heart the tree grew.
+*   **The heart glows** with Tricky Trials Backport 1.2.0's Glowing Creaking Hearts on.
+*   Azaleas grown from a seed or sapling put rooted dirt under them.
+*   Cherry leaves need no light, so a shaded cherry grows its whole crown.
+*   Breaking a mangrove root no longer takes the roots beyond it.
+*   The jar is now named `Backport-DynamicTrees-1.2.0.jar`. If you install by hand, delete the old `DynamicTrees-Backport-*.jar` first, or Forge stops with a duplicate mod error.
 
-*   **Huge crimson and warped fungi** (with Nether Update Backport 1.3.0): dynamic fungi in the crimson and warped forests, and from a fungus with bone meal. Each is vanilla's fungus block for block: a stem of whole blocks on rooty nylium, a hat of wart blocks with shroomlights, weeping vines under crimson hats. Forests keep the same fungi in the same places. Felled, the hat and its shroomlights fall with the stem and drop as blocks; the vines break. A hat cut off from its stem stays, as vanilla's do. Thick (3x3) fungi stay static.
-*   **Azaleas grown from a seed or sapling** put rooted dirt under them, as a bone-mealed vanilla azalea does.
-*   **Cherry leaves need no light**, as vanilla's: a cherry in a taller tree's shade grows its whole crown.
-*   **Cut-off mangrove roots stay**, as vanilla's do: breaking a root no longer takes the roots beyond it.
-*   **Mangrove roots grow into the ground**: where a prop root reaches dirt, grass, clay, sand, rooted dirt or moss, it grows on into it as muddy mangrove roots, up to 2 blocks deep. Vanilla's roots only go into mud. Never into stone. The list and depth are in `config/dtbackport.cfg` (`mangrove.growThrough`, block names or `ore:` names; `mangrove.groundDepth`).
-*   **Felling a creaking heart drops what vanilla's does**: the heart itself with Silk Touch, otherwise 1-3 resin clumps (more with Fortune), and 20-24 experience from a heart the tree grew. Before, it always dropped the heart and gave no experience.
-*   **The heart glows**: with Tricky Trials Backport 1.2.0's Glowing Creaking Hearts on, the awake heart in a pale oak's trunk slowly brightens and dims and gives off light, as Tricky Trials' own does.
-
-Needs Backport Core 1.4.9 or newer.
+Needs Tricky Trials Backport 1.2.0 or newer when it is installed. Needs Backport Core 1.4.9 or newer.
 
 # 1.1.1
 
