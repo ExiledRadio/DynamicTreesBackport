@@ -12,29 +12,35 @@ Compatibility between [Dynamic Trees](https://www.curseforge.com/minecraft/mc-mo
 
 > 💬 [Join the Discord](https://discord.gg/kxQvMDJBTN) for bug reports and questions.
 
-![Dynamic Trees cherry, mangrove, azalea, pale oak and poplar trees in a grove](https://media.forgecdn.net/attachments/2315/536/dtb-grove-jpg.jpg)
+![Dappled forest spruces and poplars at sunset](https://media.forgecdn.net/attachments/2293/855/03-dtb-dappled-forest-sunset-jpg.jpg)
 
 ## The trees
 
 **Cherry** ([Trails & Tales Backport](https://www.curseforge.com/minecraft/mc-mods/trails-tales-backport)): one to three branches. With one, the trunk stops and the crown leans off to the side. Cherry leaves drop their petals.
 
-![Dynamic cherry trees over pink petals](https://media.forgecdn.net/attachments/2315/537/dtb-cherry-jpg.jpg)
+![A cherry grove of dynamic cherry trees](https://media.forgecdn.net/attachments/2293/853/01-dtb-cherry-grove-jpg.jpg)
 
 **Mangrove** ([Wild Update Backport](https://www.curseforge.com/minecraft/mc-mods/wild-update-backport)): a raised trunk with branches reaching up and out, and prop roots arching down into the mud or water. Roots in water are waterlogged, roots that reach mud turn muddy. Tall mangroves too. Propagules grow in water.
 
-![Dynamic mangroves in mud and water](https://media.forgecdn.net/attachments/2315/538/dtb-mangrove-jpg.jpg)
+![A mangrove swamp of dynamic mangroves](https://media.forgecdn.net/attachments/2293/857/05-dtb-mangrove-swamp-jpg.jpg)
+
+![Mangroves seen from below](https://media.forgecdn.net/attachments/2293/859/07-dtb-mangroves-from-below-jpg.jpg)
+
+![Mangrove prop roots arching into the water](https://media.forgecdn.net/attachments/2307/688/2026-11-28_14-42-27-webp.webp)
 
 **Azalea** ([Caves & Cliffs Backport](https://www.curseforge.com/minecraft/mc-mods/caves-cliffs-backport)): a short oak trunk bending at the top, azalea leaves with one in four flowering, over the lush caves.
 
-![Dynamic azaleas on moss](https://media.forgecdn.net/attachments/2315/539/dtb-azalea-jpg.jpg)
+![A flowering azalea](https://media.forgecdn.net/attachments/2294/690/10-dtb-flowering-azalea-jpg.jpg)
 
 **Pale oak** ([Tricky Trials Backport](https://www.curseforge.com/minecraft/mc-mods/trials-backport)): a thick trunk that leans near the top, limbs hanging from a flat crown. Grows from one sapling or acorn. A creaking heart's tree stays a normal tree.
 
-![Dynamic pale oaks on pale moss](https://media.forgecdn.net/attachments/2315/540/dtb-pale-oak-jpg.jpg)
+![Dynamic pale oaks in a pale garden](https://media.forgecdn.net/attachments/2293/860/08-dtb-pale-garden-jpg.jpg)
+
+![A pale garden at night with a creaking](https://media.forgecdn.net/attachments/2293/877/09-dtb-pale-garden-night-creaking-jpg.jpg)
 
 **Poplar** ([Game Drops Backport](https://www.curseforge.com/minecraft/mc-mods/game-drops-backport)): a tall trunk with short branches near the top, in red, orange and yellow, with leaf litter around it. The dappled forest's spruces become Dynamic Trees' spruces.
 
-![Dynamic poplars in red, orange and yellow](https://media.forgecdn.net/attachments/2315/541/dtb-poplars-jpg.jpg)
+![Dynamic poplars](https://media.forgecdn.net/attachments/2293/856/04-dtb-poplars-jpg.jpg)
 
 **Huge crimson and warped fungi** ([Nether Update Backport](https://www.curseforge.com/minecraft/mc-mods/nether-backport)): vanilla's fungi block for block, with a stem of whole blocks on rooty nylium, a hat of wart blocks and shroomlights, and weeping vines under crimson hats. Felled, the hat falls with the stem. A fungus on its nylium grows one with bone meal, as in vanilla.
 
@@ -43,6 +49,8 @@ Each tree is there only when its backport is installed.
 ## How it works
 
 Each tree has its own seed, drawn like Dynamic Trees' acorns: cherry, mangrove, azalea and poplar seeds and the pale oak acorn. A placed sapling, propagule or azalea bush becomes a growing dynamic sapling at once, and a dirt bucket trades saplings and seeds. Generated trees grow where the backport puts its trees, so the cherry grove, mangrove swamp, pale garden and dappled forest keep their look.
+
+![Dynamic Trees oaks and birches in a forest](https://media.forgecdn.net/attachments/2293/854/02-dtb-forest-oak-birch-jpg.jpg)
 
 Mud, muddy mangrove roots, moss, rooted dirt and pale moss are soil to every Dynamic Trees tree, as they are dirt in vanilla.
 
