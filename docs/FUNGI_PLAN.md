@@ -124,7 +124,13 @@ Their sources are in `common/src/main/{java,resources}` on `release/1.21.1`: `Ne
   - The pairs match block for block; only DT's roots on the nylium differ.
   - The crimson framing is weak (dark, the fungi far back), so it needs a better spot before anything is published.
   - Don't send `/forge setdim` over RCON: it runs off the server thread and crashed the server. Send it through the client's chat (ShotProbe `cmd`).
-- **Mega (3x3) dynamic fungus: not built.** Vanilla has none: planted fungi are 1 wide, and the generated thick ones stay static. **The user decides.**
+- **Mega (3x3) dynamic fungus: not built.** Vanilla has none: planted fungi are 1 wide, and the generated thick ones stay static. **Decided default (2026-12-04): no mega fungus; thick fungi stay static.** The user can change this.
+
+## Decided defaults (2026-12-04)
+The open calls were left unanswered, so they take vanilla's side. The user can change any of them:
+- No 3x3 mega fungus; thick generated fungi stay static.
+- `MangroveRootSupport.cutOff = KEEP_ALL`: cut-off mangrove roots stay, as vanilla's.
+- No podzol under old azaleas (T4).
 
 ## Smaller items from the same comparison (T1-T5)
 
@@ -142,7 +148,7 @@ The same review of modern Dynamic Trees turned up a few smaller things worth tak
   - (c) test that waterlogged roots keep their water through growth and felling.
 
 **Done (2026-12-01):**
-- (a) Before, a cut-off growing prop root went; whole roots stayed. Now `MangroveRootSupport.cutOff` defaults to `KEEP_ALL` (vanilla: every cut-off root stays). `KEEP_WET` is modern DT's rule (dry ones go, those in water or on mud stay). **The user picks.** The SpeciesCheck root lines test both.
+- (a) Before, a cut-off growing prop root went; whole roots stayed. Now `MangroveRootSupport.cutOff` defaults to `KEEP_ALL` (vanilla: every cut-off root stays). `KEEP_WET` is modern DT's rule (dry ones go, those in water or on mud stay). **Decided default (2026-12-04): `KEEP_ALL`.** The user can switch it. The SpeciesCheck root lines test both.
 - (b) Checked: `MangroveRoots.root` turns a growing root into muddy mangrove roots where it reaches mud, at growth as at worldgen.
 - (d) Added 2026-12-01 at the user's request, going past vanilla: roots grow into the ground.
   - Config `mangrove.growThrough` (default: dirt, grass, mycelium, clay, sand, grass path, farmland, rooted dirt, moss block, pale moss block; `modid:block` or `ore:name`) and `mangrove.groundDepth` (default 2).
@@ -178,6 +184,8 @@ The same review of modern Dynamic Trees turned up a few smaller things worth tak
 A vanilla canopy ignores light once placed. At 0 a shaded cherry grows its crown as one in the open does, and the open one does not change. Other trees keep 13 (not measured).
 
 ### T4. Podzol under old azaleas (optional, not vanilla)
+**Decided default (2026-12-04): not built.** Vanilla azaleas leave their soil alone. The user can ask for it as an off-by-default option.
+
 - Modern DT turns the soil around old azaleas into podzol (its soil rot feature). Vanilla azaleas don't do this.
 - If wanted, it would be a DTB config option, off by default, per the family's vanilla-first rule. The user decides.
 
