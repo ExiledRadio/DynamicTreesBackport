@@ -130,6 +130,40 @@ Their sources are in `common/src/main/{java,resources}` on `release/1.21.1`: `Ne
   - The mega walk keeps its own visited set, because the 3x3 joins in loops, and the family's walk depth is 1024.
   - Two thick fungi whose stems touch would join; that's rare and accepted.
 
+## F7. Redesign: fungi built the Dynamic Trees way (2026-12-04)
+
+The user play-tested 0f8dafa and rejected the fungi as built:
+- the thick stem drew as the missing texture (fixed in a182f35);
+- there were no saplings;
+- they "don't look anything like dynamic trees".
+
+They want what the other DTB trees have: a vanilla silhouette built from Dynamic Trees parts. Worldgen parity with NUB's static stems is dropped as a goal. Vanilla-first now means a fungus should read as vanilla's huge fungus.
+
+**Design (as cherry, azalea and poplar):**
+- **Families and species** go through `Trees.Def` and `BackportSpecies`, like every other DTB tree, so they share plan growth, seeds, growth stages, tidy and soil code.
+  - Families: `dtbackport:crimson`, `dtbackport:warped`.
+  - Log: NUB's stem. Leaves: the wart block, kept as `WartLeaves` (solid, no light, no fire, drops the wart block).
+  - Soil: the wood's nylium, through `RootyNylium`.
+- **Seed and sapling:**
+  - Seed: `dtbackport:crimsonseed` / `warpedseed`, drawn from NUB's fungus item as the other seeds are from their saplings.
+  - NUB's fungus is the sapling: with Dynamic Trees' `replaceVanillaSapling` on, a placed fungus becomes the dynamic sapling, as the other backport saplings do.
+  - Dirt bucket trades, as the others.
+  - As in modern DT, the sapling doesn't grow on its own; bone meal grows it. Once a tree, it grows on random ticks like every DT tree.
+- **Shape (`Shapes.fungus`):** vanilla's proportions as a plan.
+  - A straight stem of vanilla's height: 4-13, doubled one time in twelve.
+  - Short ribs under the cap: 1-3 blocks out in the four directions, from the top 2-3 stem blocks. Hats are 2 out, 3 for tall ones.
+  - Wart leaves grow round the ribs with a hanging cell kit, as modern DT's `NetherFungusLeafCell`: the cap closes over the top, and its skirt hangs 1-3 below the ribs.
+  - The stem tapers as DT's do, thin when young and whole at the base when grown, using the family's tapering as for azalea and poplar.
+- **Decoration** as post-generation and post-growth features, at vanilla's rates:
+  - Shroomlights: about 5% of cap blocks, at least one in a grown cap.
+  - Weeping vines under crimson caps.
+- **Worldgen:** NUB's forest placement still calls Core's `grow` at the same spots, so there is still one fungus per vanilla attempt in the same places. The fungus generates from its plan at DTB's growth stages: most grown, some young.
+- **Felling, soil and lava:** unchanged from F1-F3.
+
+**Choices for the user before building:**
+1. **The thick variant:** drop it, or keep it as a DT thick trunk. A thick trunk widens to about 3 across as it grows, like the pale oak's. It would generate at vanilla's 6% and also grow from four fungi in a 2x2.
+2. **The cap:** grown by DT's leaf kit (the DT look, varies tree to tree, fills as it grows), or vanilla's hat outline placed from the plan (exact vanilla shape, less DT).
+
 ## Decided defaults (2026-12-04)
 The open calls were left unanswered, so they take vanilla's side. The user can change any of them:
 - `MangroveRootSupport.cutOff = KEEP_ALL`: cut-off mangrove roots stay, as vanilla's.
