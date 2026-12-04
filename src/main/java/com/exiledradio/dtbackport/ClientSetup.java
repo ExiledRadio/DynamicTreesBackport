@@ -39,6 +39,7 @@ public final class ClientSetup {
         for (Fungi.Wood w : Fungi.WOODS) {
             if (w.family != null) {
                 ModelHelper.regModel(w.family.getDynamicBranch());
+                ModelHelper.regModel(w.mega);
                 ModelHelper.regModel(w.family);
                 // One model for every soil life, as Dynamic Trees maps its own rooty blocks (its "normal" variant).
                 ModelLoader.setCustomStateMapper(w.rooty, new net.minecraft.client.renderer.block.statemap.StateMap.Builder()

@@ -124,13 +124,16 @@ Their sources are in `common/src/main/{java,resources}` on `release/1.21.1`: `Ne
   - The pairs match block for block; only DT's roots on the nylium differ.
   - The crimson framing is weak (dark, the fungi far back), so it needs a better spot before anything is published.
   - Don't send `/forge setdim` over RCON: it runs off the server thread and crashed the server. Send it through the client's chat (ShotProbe `cmd`).
-- **Mega (3x3) dynamic fungus: not built.** Vanilla has none: planted fungi are 1 wide, and the generated thick ones stay static. **Decided default (2026-12-04): no mega fungus; thick fungi stay static.** The user can change this.
+- **Mega (3x3) dynamic fungus: built (user, 2026-12-04: "Make them dynamic").** These are vanilla's thick generated fungi, about 6%, worldgen only and never from bone meal, placed draw for draw as before. Only their stem blocks change.
+  - Each stem block is `dtbackport:<wood>megabranch`: a `FungusBranch` with `mega` set, whole, on rooty nylium under the center.
+  - Dynamic Trees walks every adjacent tree part, so `FungusBranch.analyse` now walks a 1-wide stem only up and down (two fungi whose stems touch stay two trees), and a mega stem also sideways into the same family's mega blocks.
+  - The mega walk keeps its own visited set, because the 3x3 joins in loops, and the family's walk depth is 1024.
+  - Two thick fungi whose stems touch would join; that's rare and accepted.
 
 ## Decided defaults (2026-12-04)
 The open calls were left unanswered, so they take vanilla's side. The user can change any of them:
-- No 3x3 mega fungus; thick generated fungi stay static.
 - `MangroveRootSupport.cutOff = KEEP_ALL`: cut-off mangrove roots stay, as vanilla's.
-- No podzol under old azaleas (T4).
+- Later the same day the user decided the other two: the mega fungus is built (above), and so is podzol under old azaleas (T4).
 
 ## Smaller items from the same comparison (T1-T5)
 
@@ -184,7 +187,7 @@ The same review of modern Dynamic Trees turned up a few smaller things worth tak
 A vanilla canopy ignores light once placed. At 0 a shaded cherry grows its crown as one in the open does, and the open one does not change. Other trees keep 13 (not measured).
 
 ### T4. Podzol under old azaleas (optional, not vanilla)
-**Decided default (2026-12-04): not built.** Vanilla azaleas leave their soil alone. The user can ask for it as an off-by-default option.
+**Built (user, 2026-12-04: "yes to podzol under old azaleas").** It matches modern DT's azalea, whose `rot_soil` feature leaves podzol where the trunk's base rots away. In 1.12 that's `BackportSpecies.rot`: when an azalea's base branch rots, the rooty soil under it becomes podzol. The switch is `DTBConfig.azalea.podzol`, on by default since the user asked for it; vanilla never makes podzol here. SpeciesCheck `azaleapodzol` covers on and off.
 
 - Modern DT turns the soil around old azaleas into podzol (its soil rot feature). Vanilla azaleas don't do this.
 - If wanted, it would be a DTB config option, off by default, per the family's vanilla-first rule. The user decides.

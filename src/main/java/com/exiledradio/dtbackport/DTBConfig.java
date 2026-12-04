@@ -38,6 +38,15 @@ public final class DTBConfig {
         public int groundDepth = 2;
     }
 
+    @Config.Comment("Azaleas.")
+    public static final Azalea azalea = new Azalea();
+
+    public static final class Azalea {
+        @Config.Comment({"An old azalea whose trunk rots away leaves podzol where it stood, as modern Dynamic Trees' azaleas do.",
+                "Vanilla's azaleas never make podzol."})
+        public boolean podzol = true;
+    }
+
     private static Set<Block> blocks;
     private static Set<Integer> ores;
 

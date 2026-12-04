@@ -41,6 +41,8 @@ final class Fungi {
         Block vines;
         Block vinesPlant;
         WartLeaves.Properties leaves;
+        /** The branch of a thick (3x3) fungus's stem ({@code dtbackport:<wood>megabranch}). */
+        FungusBranch mega;
         FungusFamily family;
         FungusSpecies species;
         RootyNylium rooty;

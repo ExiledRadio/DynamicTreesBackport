@@ -22,8 +22,8 @@ import java.util.Random;
  * Its stem is Dynamic Trees' branch on rooty nylium, its hat dynamic wart blocks; it then stands as a Dynamic Trees
  * tree (felled whole, its soil going back to nylium when it is gone) and grows no further, as a vanilla fungus.
  *
- * <p>A generated fungus with a thick (3x3) stem, 6% of them in vanilla, stays a static fungus: Dynamic Trees' fungi
- * are one block wide here (whether a "mega" one is wanted is open).
+ * <p>A generated fungus with a thick (3x3) stem, 6% of them in vanilla, is dynamic too: its stem blocks are the
+ * family's mega branch ({@link FungusBranch#mega}), joined sideways into one tree; vanilla never plants one.
  */
 final class FungusSpecies extends Species {
 
@@ -83,7 +83,7 @@ final class FungusSpecies extends Species {
         boolean planted = random == world.rand;
         Sink sink = new Sink(planted);
         HugeFungusPlacer.Result result = HugeFungusPlacer.place(world, random, rootPos.up(), this.wood.crimson, planted, sink);
-        if (result.placed && !result.thick && TreeHelper.isBranch(world.getBlockState(rootPos.up()))) {
+        if (result.placed && TreeHelper.isBranch(world.getBlockState(rootPos.up()))) {
             // Without block updates in generation, as the rest of the fungus: an update at a chunk's edge reaches into
             // the next chunk, which loads (and generates) it out of turn, and the forest after it comes out differently.
             world.setBlockState(rootPos, this.wood.rooty.getDefaultState().withProperty(BlockRooty.LIFE, 15), planted ? 3 : 2);
@@ -98,7 +98,7 @@ final class FungusSpecies extends Species {
         return TreeHelper.isBranch(world.getBlockState(treePos));
     }
 
-    /** The blocks: a dynamic stem and hat for a 1-wide fungus; Nether Update Backport's static blocks for a thick one. */
+    /** The blocks: a dynamic stem (the mega branch for a thick one) and a dynamic hat. */
     private final class Sink implements HugeFungusPlacer.Sink {
         private final boolean planted;
         private final int flags;
@@ -139,14 +139,15 @@ final class FungusSpecies extends Species {
             }
         }
 
+        /** A thick stem's block: the mega branch, whole (vanilla never plants a thick fungus, so this is always generation). */
         @Override
         public void thickStem(World world, BlockPos pos, boolean planted) {
-            world.setBlockState(pos, FungusSpecies.this.wood.stem.getDefaultState(), planted ? 3 : 2);
+            FungusSpecies.this.wood.mega.setRadius(world, pos, 8, null, planted ? 3 : 2);
         }
 
         @Override
         public void hat(World world, BlockPos pos) {
-            world.setBlockState(pos, this.thick ? FungusSpecies.this.wood.hat.getDefaultState() : FungusSpecies.this.wood.leavesState(), 2);
+            world.setBlockState(pos, FungusSpecies.this.wood.leavesState(), 2);
         }
 
         @Override

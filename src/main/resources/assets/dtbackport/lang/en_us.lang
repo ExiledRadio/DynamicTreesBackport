@@ -32,3 +32,5 @@ species.dtbackport:crimson.name=Crimson Fungus
 species.dtbackport:warped.name=Warped Fungus
 tile.dtbackport:rootycrimsonnylium.name=Crimson Nylium
 tile.dtbackport:rootywarpednylium.name=Warped Nylium
+tile.dtbackport:crimsonmegabranch.name=Huge Crimson Fungus
+tile.dtbackport:warpedmegabranch.name=Huge Warped Fungus

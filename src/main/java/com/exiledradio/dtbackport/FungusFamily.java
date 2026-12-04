@@ -13,6 +13,8 @@ final class FungusFamily extends TreeFamily {
     private FungusFamily(Fungi.Wood wood) {
         super(new ResourceLocation(DynamicTreesBackport.MOD_ID, wood.name));
         this.wood = wood;
+        wood.mega = new FungusBranch(getName() + "megabranch", true);
+        wood.mega.setFamily(this);
         setPrimitiveLog(wood.stem.getDefaultState());
         wood.leaves.setTree(this);
         wood.species = new FungusSpecies(this, wood);
@@ -31,6 +33,21 @@ final class FungusFamily extends TreeFamily {
     @Override
     public BlockBranch createBranch() {
         return new FungusBranch(getName() + "branch");
+    }
+
+    /** A thick stem's 3x3 can be 26 tall: Dynamic Trees' walk goes deeper than its usual 32 blocks through it. */
+    @Override
+    public int getMaxSignalDepth() {
+        return 1024;
+    }
+
+    @Override
+    public java.util.List<net.minecraft.block.Block> getRegisterableBlocks(java.util.List<net.minecraft.block.Block> blocks) {
+        blocks = super.getRegisterableBlocks(blocks);
+        if (this.wood != null && this.wood.mega != null) {
+            blocks.add(this.wood.mega);
+        }
+        return blocks;
     }
 
     @Override

@@ -164,6 +164,12 @@ public final class SpeciesCheck {
                     }
                     continue;
                 }
+                if (p[0].equals("azaleapodzol")) {
+                    // azaleapodzol: an azalea whose trunk base rots away leaves podzol (config azalea.podzol); off, rooty soil
+                    i++;
+                    azaleaPodzol(world, new BlockPos(30000 + i * 40, 100, 31560));
+                    continue;
+                }
                 if (p[0].equals("azaleadirt")) {
                     // azaleadirt: an azalea seed on grass grown into a tree: rooted dirt under its rooty soil, as a
                     // bone-mealed vanilla azalea has under its trunk (T5)
@@ -993,6 +999,34 @@ public final class SpeciesCheck {
         int[] gd = muddyLayers(world, d);
         check("seed-grown mangrove on dirt: arms grow into it (run " + run + ")", gd[0] > 0 && gd[2] == 0,
                 "muddy " + gd[0] + "/" + gd[1] + "/" + gd[2] + ", trunk " + world.getBlockState(d));
+    }
+
+    private void azaleaPodzol(WorldServer world, BlockPos at) {
+        boolean option = com.exiledradio.dtbackport.DTBConfig.azalea.podzol;
+        try {
+            for (boolean on : new boolean[] {true, false}) {
+                com.exiledradio.dtbackport.DTBConfig.azalea.podzol = on;
+                BlockPos a = on ? at : at.add(0, 0, 20);
+                floor(world, a, "minecraft:grass", 0);
+                Species species = TreeRegistry.findSpecies(new ResourceLocation("dtbackport:azalea"));
+                net.minecraft.item.ItemStack seed = species.getSeedStack(1);
+                ((com.ferreusveritas.dynamictrees.items.Seed) seed.getItem()).doPlanting(world, a, null, seed);
+                IBlockState sap = world.getBlockState(a);
+                ((IGrowable) sap.getBlock()).grow(world, new Random(7), a, sap);
+                IBlockState base = world.getBlockState(a);
+                if (!TreeHelper.isBranch(base)) {
+                    check("azalea for the podzol check grew", false, base);
+                    continue;
+                }
+                // The trunk's base rots away, as an old azalea's does once its soil is spent.
+                species.rot(world, a, 0, TreeHelper.getBranch(base).getRadius(base), new Random(1), true);
+                IBlockState soil = world.getBlockState(a.down());
+                boolean podzol = soil.getBlock() == Blocks.DIRT && soil.getValue(net.minecraft.block.BlockDirt.VARIANT) == net.minecraft.block.BlockDirt.DirtType.PODZOL;
+                check("azalea rotted away, azalea.podzol " + on + ": " + (on ? "podzol" : "no podzol"), podzol == on, soil);
+            }
+        } finally {
+            com.exiledradio.dtbackport.DTBConfig.azalea.podzol = option;
+        }
     }
 
     private void azaleaDirt(WorldServer world, BlockPos at) {

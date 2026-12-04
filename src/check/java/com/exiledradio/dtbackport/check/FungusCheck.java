@@ -518,7 +518,8 @@ public final class FungusCheck {
                     // are the same fungi in the same places (a thick stem is several columns, in both).
                     boolean crimsonBase = below == rootyC || below == nyC;
                     boolean warpedBase = below == rootyW || below == nyW;
-                    boolean dynamic = b instanceof BlockBranch && (below == rootyC || below == rootyW);
+                    // A thick stem's outer columns are dynamic too, standing on the plain nylium around the rooty block.
+                    boolean dynamic = b instanceof BlockBranch && (crimsonBase || warpedBase);
                     boolean stat = b == stemC && below == nyC || b == stemW && below == nyW;
                     if (dynamic || stat) {
                         if (crimsonBase) {

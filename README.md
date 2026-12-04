@@ -12,7 +12,7 @@ the Backport family. The family's new trees become dynamic trees, shaped like th
 | Azalea | Caves & Cliffs | `BendingTrunkPlacer`: oak logs bending at the top, azalea leaves, one in four flowering, rooted dirt below |
 | Pale oak | Tricky Trials | `DarkOakTrunkPlacer`: a thick trunk leaning near the top, limbs hanging from the crown; grows from one sapling or acorn |
 | Poplar (red, orange, yellow) | Game Drops | 26.x `poplar_trunk_placer`: a tall trunk with short branches four from the top |
-| Huge crimson and warped fungi | Nether Update | 1.16's `HugeFungusFeature`, draw for draw: whole-block stem on rooty nylium, wart-block hat (`WartLeaves`) with shroomlights, weeping vines; thick 3x3 ones stay static |
+| Huge crimson and warped fungi | Nether Update | 1.16's `HugeFungusFeature`, draw for draw: whole-block stem on rooty nylium, wart-block hat (`WartLeaves`) with shroomlights, weeping vines; thick 3x3 ones are the mega branch, joined sideways into one tree |
 
 Each tree exists only when its backport is installed. Each tree has a seed (`dtbackport:<tree>seed`); a
 placed sapling (the propagule, the azalea bush) becomes Dynamic Trees' sapling of the tree at once. Generated trees grow where the backport puts its static ones: its biome

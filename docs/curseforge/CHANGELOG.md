@@ -1,10 +1,11 @@
 # 1.2.0
 
-*   **Huge crimson and warped fungi** (with Nether Update Backport 1.3.0): dynamic fungi in the crimson and warped forests and from bone meal, block for block as vanilla's, in the same places. Felled, the hat and shroomlights drop as blocks. Thick (3x3) fungi stay static.
+*   **Huge crimson and warped fungi** (with Nether Update Backport 1.3.0): dynamic fungi in the crimson and warped forests and from bone meal, block for block as vanilla's, in the same places. Felled, the hat and shroomlights drop as blocks. The thick (3x3) ones are dynamic too and fall whole.
 *   **Mangrove roots grow into the ground**: a prop root reaching dirt, grass, clay, sand, rooted dirt or moss grows into it as muddy mangrove roots, up to 2 blocks deep. Set by `mangrove.growThrough` and `mangrove.groundDepth` in `config/dtbackport.cfg`.
 *   **Creaking hearts drop as vanilla's**: the heart with Silk Touch, otherwise 1 to 3 resin clumps, plus experience from a heart the tree grew.
 *   **The heart glows** with Tricky Trials Backport 1.2.0's Glowing Creaking Hearts on.
 *   Azaleas grown from a seed or sapling put rooted dirt under them.
+*   An old azalea whose trunk rots away leaves podzol, as modern Dynamic Trees' azaleas do. Off with `azalea.podzol` in `config/dtbackport.cfg`.
 *   Cherry leaves need no light, so a shaded cherry grows its whole crown.
 *   Breaking a mangrove root no longer takes the roots beyond it.
 *   A felled tree that fails to draw is hidden and logged instead of crashing the game every time it comes into view (reported after felling a pale oak at its awake creaking heart).

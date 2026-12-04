@@ -33,10 +33,70 @@ final class FungusBranch extends BlockBranchBasic {
 
     private static final ThreadLocal<Set<BlockPos>> FELLED = new ThreadLocal<Set<BlockPos>>();
 
+    /**
+     * A thick (3x3) fungus's stem: its stem blocks join their neighbors sideways too, so the whole 3x3 is one tree. A
+     * 1-wide stem joins only up and down: two fungi whose stems touch stay two trees.
+     */
+    final boolean mega;
+
     FungusBranch(String name) {
+        this(name, false);
+    }
+
+    FungusBranch(String name, boolean mega) {
         super(name);
+        this.mega = mega;
         setFlammability(0);
         setFireSpreadSpeed(0);
+    }
+
+    /** The stem blocks each walk has been through: a thick stem's 3x3 joins in loops, which Dynamic Trees' walk does not expect. */
+    private static final java.util.Map<com.ferreusveritas.dynamictrees.api.network.MapSignal, Set<BlockPos>> VISITED =
+            java.util.Collections.synchronizedMap(new java.util.WeakHashMap<com.ferreusveritas.dynamictrees.api.network.MapSignal, Set<BlockPos>>());
+
+    /**
+     * Dynamic Trees' walk through a tree, as {@code BlockBranchBasic.analyse}, but only along the stem: up and down, and
+     * for a thick stem sideways into the same thick stem's blocks, each block once.
+     */
+    @Override
+    public com.ferreusveritas.dynamictrees.api.network.MapSignal analyse(IBlockState blockState, World world, BlockPos pos, EnumFacing fromDir,
+            com.ferreusveritas.dynamictrees.api.network.MapSignal signal) {
+        if (signal.overflow) {
+            return signal;
+        }
+        if (this.mega) {
+            Set<BlockPos> seen = VISITED.computeIfAbsent(signal, s -> new HashSet<BlockPos>());
+            if (!seen.add(pos.toImmutable())) {
+                return signal;
+            }
+        }
+        if (signal.depth++ < getFamily().getMaxSignalDepth()) {
+            signal.run(blockState, world, pos, fromDir);
+            for (EnumFacing dir : EnumFacing.VALUES) {
+                if (dir == fromDir) {
+                    continue;
+                }
+                BlockPos deltaPos = pos.offset(dir);
+                IBlockState deltaState = world.getBlockState(deltaPos);
+                if (dir.getAxis() != EnumFacing.Axis.Y
+                        && !(this.mega && deltaState.getBlock() instanceof FungusBranch && ((FungusBranch) deltaState.getBlock()).mega
+                        && ((FungusBranch) deltaState.getBlock()).getFamily() == getFamily())) {
+                    continue;
+                }
+                com.ferreusveritas.dynamictrees.api.treedata.ITreePart part = com.ferreusveritas.dynamictrees.api.TreeHelper.getTreePart(deltaState);
+                if (part.shouldAnalyse()) {
+                    signal = part.analyse(deltaState, world, deltaPos, dir.getOpposite(), signal);
+                    if (signal.found && signal.localRootDir == null && fromDir == null) {
+                        signal.localRootDir = dir;
+                    }
+                }
+            }
+            signal.returnRun(blockState, world, pos, fromDir);
+        } else {
+            signal.overflow = true;
+        }
+        --signal.depth;
+        return signal;
     }
 
     @Override

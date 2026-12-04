@@ -138,6 +138,12 @@ final class BackportSpecies extends Species {
             world.setBlockState(pos.down(), Blocks.DIRT.getDefaultState().withProperty(net.minecraft.block.BlockDirt.VARIANT,
                     net.minecraft.block.BlockDirt.DirtType.PODZOL));
         }
+        // Modern Dynamic Trees' azalea (its rot_soil feature): when the trunk's base rots away, an old azalea dead of
+        // age, its soil is left as podzol, not dirt. Not vanilla's (DTBConfig.azalea.podzol).
+        if (DTBConfig.azalea.podzol && this.backportFamily.def.family.equals("azalea") && TreeHelper.isRooty(world.getBlockState(pos.down()))) {
+            world.setBlockState(pos.down(), Blocks.DIRT.getDefaultState().withProperty(net.minecraft.block.BlockDirt.VARIANT,
+                    net.minecraft.block.BlockDirt.DirtType.PODZOL));
+        }
         return true;
     }
 
