@@ -39,7 +39,10 @@ public final class ClientSetup {
         for (Fungi.Wood w : Fungi.WOODS) {
             if (w.family != null) {
                 ModelHelper.regModel(w.family.getDynamicBranch());
-                ModelHelper.regModel(w.mega);
+                // The thick stem's block draws as the family's branch: Dynamic Trees maps only the family's own branch block,
+                // so this one had no model (the missing texture).
+                ModelHelper.setGenericStateMapper(w.mega, new ModelResourceLocation(new net.minecraft.util.ResourceLocation(
+                        DynamicTreesBackport.MOD_ID, w.name + "branch"), (String) null));
                 ModelHelper.regModel(w.family);
                 // One model for every soil life, as Dynamic Trees maps its own rooty blocks (its "normal" variant).
                 ModelLoader.setCustomStateMapper(w.rooty, new net.minecraft.client.renderer.block.statemap.StateMap.Builder()
