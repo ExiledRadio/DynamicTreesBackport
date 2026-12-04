@@ -68,7 +68,11 @@ public final class HeartTopModels {
         TextureAtlasSprite from = quad.getSprite();
         VertexFormat format = quad.getFormat();
         int[] data = quad.getVertexData().clone();
-        int stride = format.getIntegerSize();
+        // Four vertices, however wide the data is (OptiFine's shaders hand out wider vertices than the format says).
+        int stride = data.length / 4;
+        if (stride < format.getIntegerSize() || data.length % 4 != 0) {
+            return quad;
+        }
         int uv = format.getUvOffsetById(0) / 4;
         for (int v = 0; v < 4; v++) {
             int i = v * stride + uv;
@@ -102,6 +106,22 @@ public final class HeartTopModels {
         @Override
         public List<BakedQuad> getQuads(@Nullable IBlockState state, @Nullable EnumFacing side, long rand) {
             List<BakedQuad> quads = this.inner.getQuads(state, side, rand);
+            if (this.failed) {
+                return quads;
+            }
+            try {
+                return withPaleTops(quads);
+            } catch (RuntimeException e) {
+                // Never let the ledge texture swap take a chunk or a felled tree down: draw the plain heart instead.
+                this.failed = true;
+                DynamicTreesBackport.LOGGER.error("The creaking heart's pale oak ledges could not be drawn; drawing the plain heart.", e);
+                return quads;
+            }
+        }
+
+        private volatile boolean failed;
+
+        private List<BakedQuad> withPaleTops(List<BakedQuad> quads) {
             List<BakedQuad> out = null;
             for (int i = 0; i < quads.size(); i++) {
                 BakedQuad q = quads.get(i);

@@ -7,6 +7,7 @@
 *   Azaleas grown from a seed or sapling put rooted dirt under them.
 *   Cherry leaves need no light, so a shaded cherry grows its whole crown.
 *   Breaking a mangrove root no longer takes the roots beyond it.
+*   A felled tree that fails to draw is hidden and logged instead of crashing the game every time it comes into view (reported after felling a pale oak at its awake creaking heart).
 *   The jar is now named `Backport-DynamicTrees-1.2.0.jar`. If you install by hand, delete the old `DynamicTrees-Backport-*.jar` first, or Forge stops with a duplicate mod error.
 
 Needs Tricky Trials Backport 1.2.0 or newer when it is installed. Needs Backport Core 1.4.9 or newer.

@@ -64,6 +64,27 @@ public final class SpeciesCheck {
             potionTick();
             return;
         }
+        if (this.ticks >= 0 && new File("dtb-wait-player").isFile()) {
+            // Client repro: wait for a real player, then park them in creative near the creaking pale oak's site.
+            MinecraftServer srv = FMLCommonHandler.instance().getMinecraftServerInstance();
+            net.minecraft.entity.player.EntityPlayerMP real = null;
+            for (net.minecraft.entity.player.EntityPlayerMP pl : srv.getPlayerList().getPlayers()) {
+                if (!(pl instanceof net.minecraftforge.common.util.FakePlayer)) {
+                    real = pl;
+                }
+            }
+            if (real == null) {
+                return;
+            }
+            if (this.ticks == 0) {
+                real.setGameType(net.minecraft.world.GameType.CREATIVE);
+                real.capabilities.isFlying = true;
+                real.sendPlayerAbilities();
+            }
+            if (this.ticks < 40) {
+                real.connection.setPlayerLocation(30052.5, 106, 30240.5, 90F, 15F);
+            }
+        }
         if (this.ticks < 0 || ++this.ticks < 40) {
             return;
         }
@@ -119,7 +140,9 @@ public final class SpeciesCheck {
                 }
                 if (p[0].equals("creaking")) {
                     // creaking: a creaking pale oak with its heart; at night with a player near, its creaking (ticked)
+                    // creaking cut: the tree is felled at its heart, as a player cutting the heart does
                     i++;
+                    this.cutAtHeart = p.length > 1 && p[1].equals("cut");
                     creakingSetup(world, new BlockPos(30000 + i * 40, 100, 30240));
                     continue;
                 }
@@ -3644,6 +3667,7 @@ public final class SpeciesCheck {
     // --- the creaking heart ---------------------------------------------------------------------------
 
     private BlockPos heart;
+    private boolean cutAtHeart;
     private BlockPos silkHeart;
     private BlockPos creakingAt;
     private int xpBefore;
@@ -3758,7 +3782,17 @@ public final class SpeciesCheck {
             clearDrops(world, h);
             // Fell the tree from its trunk with a plain axe: vanilla's heart broken without Silk Touch.
             this.xpBefore = this.near.experienceTotal;
-            fell(world, h, this.near, new net.minecraft.item.ItemStack(net.minecraft.init.Items.DIAMOND_AXE));
+            if (this.cutAtHeart) {
+                IBlockState hs = world.getBlockState(h);
+                this.near.setHeldItem(net.minecraft.util.EnumHand.MAIN_HAND, new net.minecraft.item.ItemStack(net.minecraft.init.Items.DIAMOND_AXE));
+                this.out.println("  cutting at the heart " + h + " " + hs);
+                this.out.flush();
+                ((com.ferreusveritas.dynamictrees.blocks.BlockBranch) hs.getBlock()).futureBreak(hs, world, h, this.near);
+                this.out.println("  cut done; at the heart now " + world.getBlockState(h) + ", below " + world.getBlockState(h.down()));
+                this.out.flush();
+            } else {
+                fell(world, h, this.near, new net.minecraft.item.ItemStack(net.minecraft.init.Items.DIAMOND_AXE));
+            }
         }
         if (t == 340) {
             int hearts = count(world, h, "creaking_heart");

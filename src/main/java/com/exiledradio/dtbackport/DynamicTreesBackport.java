@@ -35,6 +35,9 @@ public final class DynamicTreesBackport {
     @Mod.EventHandler
     public void preInit(FMLPreInitializationEvent event) {
         Trees.preInit();
+        if (event.getSide().isClient()) {
+            SafeFallingTreeRender.register();
+        }
     }
 
     @Mod.EventHandler
