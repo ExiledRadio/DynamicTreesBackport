@@ -403,8 +403,8 @@ final class Decorators {
     // --- mangrove: LeaveVineDecorator(0.125) and AttachedToLeavesDecorator(0.14, 1, 0, propagule, 2, down) -----------
 
     /**
-     * A huge fungus's hat, as 1.16's {@code HugeFungusFeature} decorates it: a shroomlight in about one wart block in
-     * twenty (at least one in a grown hat), and under a crimson hat weeping vines, 1 to 5 long (twice that one time in
+     * A huge fungus's hat, as 1.16's {@code HugeFungusFeature} decorates it: shroomlights at vanilla's rates for where
+     * they sit in the hat (at least one in a grown hat), and under a crimson hat weeping vines, 1 to 5 long (twice that one time in
      * seven), from about one underside block in twelve.
      */
     private static void fungus(World world, Random rand, boolean crimson, List<BlockPos> leaves, int flags) {
@@ -412,23 +412,30 @@ final class Decorators {
         if (shroomlight == null || leaves.isEmpty()) {
             return;
         }
-        // Vanilla puts shroomlights only in the hat's inside, under its solid shell of wart: seen from below, never on
-        // top or the sides. So only a wart block covered above and on all four sides takes one, at vanilla's inside
-        // rate (one in ten), and a grown hat with such a block has at least one.
-        List<BlockPos> inner = new ArrayList<>();
-        for (BlockPos leaf : leaves) {
-            if (hidden(world, leaf, shroomlight) && dry(world, leaf)) {
-                inner.add(leaf);
-            }
-        }
+        // Vanilla's rates by where in the hat a block is (HugeFungusFeature.placeHat): a hanging block on the hat's rim
+        // (air under it) 15%, the hat's outer ring (open on a side) 10%, the underside inside the ring 1%, the hidden
+        // core 0.05%. A grown hat with a spot for one has at least one.
+        List<BlockPos> spots = new ArrayList<>();
         List<BlockPos> lights = new ArrayList<>();
-        for (BlockPos leaf : inner) {
-            if (rand.nextFloat() < 0.1F) {
+        for (BlockPos leaf : leaves) {
+            if (!dry(world, leaf)) {
+                continue;
+            }
+            boolean side = false;
+            for (EnumFacing f : EnumFacing.HORIZONTALS) {
+                side |= !hat(world, leaf.offset(f), shroomlight);
+            }
+            boolean under = world.isAirBlock(leaf.down());
+            float chance = side && under ? 0.15F : side ? 0.1F : under ? 0.01F : 0.0005F;
+            if (side || under) {
+                spots.add(leaf);
+            }
+            if (rand.nextFloat() < chance && world.getBlockState(leaf.down()).getBlock() != shroomlight) {
                 lights.add(leaf);
             }
         }
-        if (lights.isEmpty() && !inner.isEmpty()) {
-            lights.add(inner.get(rand.nextInt(inner.size())));
+        if (lights.isEmpty() && !spots.isEmpty()) {
+            lights.add(spots.get(rand.nextInt(spots.size())));
         }
         for (BlockPos light : lights) {
             world.setBlockState(light, shroomlight.getDefaultState(), flags);
@@ -459,17 +466,20 @@ final class Decorators {
         }
     }
 
-    private static final EnumFacing[] UP_AND_SIDES = {EnumFacing.UP, EnumFacing.NORTH, EnumFacing.SOUTH, EnumFacing.EAST, EnumFacing.WEST};
+    /** Wart, a shroomlight or stem: part of a fungus's hat. */
+    static boolean hat(World world, BlockPos pos, Block shroomlight) {
+        IBlockState n = world.getBlockState(pos);
+        return n.getBlock() instanceof BlockDynamicLeaves || n.getBlock() == shroomlight || TreeHelper.isBranch(n);
+    }
 
-    /** Wart or a shroomlight above and on all four sides: seen only from below. */
-    static boolean hidden(World world, BlockPos pos, Block shroomlight) {
-        for (EnumFacing f : UP_AND_SIDES) {
-            IBlockState n = world.getBlockState(pos.offset(f));
-            if (!(n.getBlock() instanceof BlockDynamicLeaves) && n.getBlock() != shroomlight) {
-                return false;
+    /** A shroomlight held by its hat: wart, another shroomlight or stem beside, above or below it. */
+    static boolean attached(World world, BlockPos pos, Block shroomlight) {
+        for (EnumFacing f : EnumFacing.VALUES) {
+            if (hat(world, pos.offset(f), shroomlight)) {
+                return true;
             }
         }
-        return true;
+        return false;
     }
 
     /**

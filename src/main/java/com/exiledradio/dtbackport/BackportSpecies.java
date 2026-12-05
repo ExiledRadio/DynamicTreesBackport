@@ -1104,10 +1104,10 @@ final class BackportSpecies extends Species {
                 }
             }
         }
-        // A fungus's shroomlight sits inside its hat, as vanilla's: one the hat no longer covers (wart gone above it or
-        // beside it, as Dynamic Trees' leaves come and go) goes.
+        // A fungus's shroomlight sits in its hat, as vanilla's: one the hat no longer holds (no wart, shroomlight or stem
+        // touching it, as Dynamic Trees' leaves come and go) goes.
         for (BlockPos q : lights) {
-            if (inside(q, keepLo, keepHi) && world.getBlockState(q).getBlock() == light && !Decorators.hidden(world, q, light)) {
+            if (inside(q, keepLo, keepHi) && world.getBlockState(q).getBlock() == light && !Decorators.attached(world, q, light)) {
                 world.setBlockState(q, Blocks.AIR.getDefaultState(), flags);
             }
         }
