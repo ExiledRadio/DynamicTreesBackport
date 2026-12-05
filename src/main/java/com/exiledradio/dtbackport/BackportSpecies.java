@@ -1720,6 +1720,17 @@ final class BackportSpecies extends Species {
             // A thick trunk takes the even taper exactly, once half grown: Dynamic Trees' own thickening by the hat's
             // weight leaves bulges and steps in it. Otherwise it never makes a branch thinner.
             if (has < want || mega() && grown >= 0.5F && has > 8 && has != want) {
+                // A thick stem's shell takes the 8 blocks round it: wart grown there round the once thin tip gives way,
+                // or the stem could not widen there and would step in.
+                if (want > 8) {
+                    for (EnumFacing f : EnumFacing.HORIZONTALS) {
+                        for (BlockPos q : new BlockPos[] {at.offset(f), at.offset(f).offset(f.rotateY())}) {
+                            if (world.getBlockState(q).getBlock() instanceof BlockDynamicLeaves) {
+                                world.setBlockState(q, Blocks.AIR.getDefaultState(), 2);
+                            }
+                        }
+                    }
+                }
                 here.setRadius(world, at, want, null);
             }
         }
