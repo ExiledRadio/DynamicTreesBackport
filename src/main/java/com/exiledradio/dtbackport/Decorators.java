@@ -78,7 +78,7 @@ final class Decorators {
         } else if (family.equals("paleoak")) {
             paleMoss(world, rand, logs, leaves, flags);
         } else if (family.equals("crimson") || family.equals("warped")) {
-            fungus(world, rand, family.equals("crimson"), leaves, flags);
+            fungus(world, rand, family.equals("crimson"), own(leaves, logs), flags);
         } else if (family.equals("poplar") && (flags != 2 || !grownForBackport())) {
             // A poplar Game Drops Backport asked Core to grow (a camp's) gets its decorators there. One Dynamic Trees'
             // biome worldgen placed (the dappled forest's) is 26.3's _leaf_litter tree: leaf litter and shelf mushrooms
@@ -358,9 +358,32 @@ final class Decorators {
      * patch spreads well past its tree.
      */
     static boolean decorated(World world, String family, BlockPos rootPos, Plan plan) {
+        if (family.equals("crimson") || family.equals("warped")) {
+            return fungusDecorated(world, rootPos, plan);
+        }
         java.util.Set<BlockPos> all = new java.util.HashSet<BlockPos>(plan.allLeaves());
         all.addAll(plan.logs());
         return decorated(world, family, rootPos, all, 0);
+    }
+
+    /** A shroomlight in this fungus's own hat (within 3 of its wood): a neighbor's in a forest is not this one's. */
+    private static boolean fungusDecorated(World world, BlockPos rootPos, Plan plan) {
+        Block shroomlight = Trees.block(Trees.NU, "shroomlight");
+        if (shroomlight == null) {
+            return true;
+        }
+        for (BlockPos p : plan.logs()) {
+            BlockPos at = rootPos.add(p);
+            if (!world.isBlockLoaded(at) || !TreeHelper.isBranch(world.getBlockState(at))) {
+                continue;
+            }
+            for (BlockPos q : BlockPos.getAllInBoxMutable(at.add(-3, -3, -3), at.add(3, 3, 3))) {
+                if (world.isBlockLoaded(q) && world.getBlockState(q).getBlock() == shroomlight) {
+                    return true;
+                }
+            }
+        }
+        return false;
     }
 
     /** @param points the tree's blocks, relative to its root; @param pad how far its leaves reach past them */
@@ -403,8 +426,8 @@ final class Decorators {
     // --- mangrove: LeaveVineDecorator(0.125) and AttachedToLeavesDecorator(0.14, 1, 0, propagule, 2, down) -----------
 
     /**
-     * A huge fungus's hat, as 1.16's {@code HugeFungusFeature} decorates it: shroomlights at vanilla's rates for where
-     * they sit in the hat (at least one in a grown hat), and under a crimson hat weeping vines, 1 to 5 long (twice that one time in
+     * A huge fungus's hat, as 1.16's {@code HugeFungusFeature} decorates it: shroomlights inside the hat, seen from below,
+     * at vanilla's rate (at least one in a grown hat), and under a crimson hat weeping vines, 1 to 5 long (twice that one time in
      * seven), from about one underside block in twelve.
      */
     private static void fungus(World world, Random rand, boolean crimson, List<BlockPos> leaves, int flags) {
@@ -412,25 +435,30 @@ final class Decorators {
         if (shroomlight == null || leaves.isEmpty()) {
             return;
         }
-        // Vanilla's rates by where in the hat a block is (HugeFungusFeature.placeHat): a hanging block on the hat's rim
-        // (air under it) 15%, the hat's outer ring (open on a side) 10%, the underside inside the ring 1%, the hidden
-        // core 0.05%. A grown hat with a spot for one has at least one.
+        // Vanilla (HugeFungusFeature.placeHat) puts shroomlights in the hat's inside, 10% of its blocks, 1% on its
+        // corners and almost never on its outer faces; its rim's hanging blocks are wart only. Vanilla's inside is
+        // mostly air, so they show from below: here, the underside's wart that is closed in on all four sides and
+        // above, at 10%. Never two side by side. A grown hat with such a spot has at least one.
         List<BlockPos> spots = new ArrayList<>();
         List<BlockPos> lights = new ArrayList<>();
         for (BlockPos leaf : leaves) {
-            if (!dry(world, leaf)) {
+            if (!dry(world, leaf) || !hat(world, leaf.up(), shroomlight)) {
                 continue;
             }
-            boolean side = false;
+            int open = 0;
             for (EnumFacing f : EnumFacing.HORIZONTALS) {
-                side |= !hat(world, leaf.offset(f), shroomlight);
+                open += hat(world, leaf.offset(f), shroomlight) ? 0 : 1;
             }
-            boolean under = world.isAirBlock(leaf.down());
-            float chance = side && under ? 0.15F : side ? 0.1F : under ? 0.01F : 0.0005F;
-            if (side || under) {
+            float chance;
+            if (open == 0 && world.isAirBlock(leaf.down())) {
                 spots.add(leaf);
+                chance = 0.1F;
+            } else if (open == 2) {
+                chance = 0.01F;
+            } else {
+                chance = open == 0 ? 0.0F : 0.0005F;
             }
-            if (rand.nextFloat() < chance && world.getBlockState(leaf.down()).getBlock() != shroomlight) {
+            if (rand.nextFloat() < chance && !nearLight(world, leaf, shroomlight, lights)) {
                 lights.add(leaf);
             }
         }
@@ -470,6 +498,31 @@ final class Decorators {
     static boolean hat(World world, BlockPos pos, Block shroomlight) {
         IBlockState n = world.getBlockState(pos);
         return n.getBlock() instanceof BlockDynamicLeaves || n.getBlock() == shroomlight || TreeHelper.isBranch(n);
+    }
+
+    /** A shroomlight beside it, in the world or already picked. */
+    private static boolean nearLight(World world, BlockPos pos, Block shroomlight, List<BlockPos> picked) {
+        for (EnumFacing f : EnumFacing.VALUES) {
+            BlockPos n = pos.offset(f);
+            if (world.getBlockState(n).getBlock() == shroomlight || picked.contains(n)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /** The leaves within 3 of one of these logs: a fungus's own hat, not a neighbor's in a forest. */
+    static List<BlockPos> own(List<BlockPos> leaves, java.util.Collection<BlockPos> logs) {
+        List<BlockPos> out = new ArrayList<>();
+        for (BlockPos l : leaves) {
+            for (BlockPos w : logs) {
+                if (Math.abs(l.getX() - w.getX()) <= 3 && Math.abs(l.getY() - w.getY()) <= 3 && Math.abs(l.getZ() - w.getZ()) <= 3) {
+                    out.add(l);
+                    break;
+                }
+            }
+        }
+        return out;
     }
 
     /** A shroomlight held by its hat: wart, another shroomlight or stem beside, above or below it. */

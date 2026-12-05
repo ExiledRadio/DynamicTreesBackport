@@ -1457,10 +1457,17 @@ final class BackportSpecies extends Species {
         if (worldgen) {
             Decorators.decorate(world, random, family, rootPos, plan, this.backportFamily.def.leaves, 2);
         } else if (!this.decorated.contains(rootPos.toLong()) && grown >= 0.9F) {
-            this.decorated.add(rootPos.toLong());
+            // A fungus's hat may still be filling in with wart when its stem is grown: it is asked again each pulse
+            // until a shroomlight is in it.
+            if (!this.backportFamily.def.fungus) {
+                this.decorated.add(rootPos.toLong());
+            }
             if (!Decorators.decorated(world, family, rootPos, plan)) {
                 Decorators.decorate(world, new Random(world.getSeed() ^ rootPos.toLong() ^ 0x64656372L), family, rootPos, plan,
                         this.backportFamily.def.leaves, 3);
+            }
+            if (this.backportFamily.def.fungus && Decorators.decorated(world, family, rootPos, plan)) {
+                this.decorated.add(rootPos.toLong());
             }
         }
         if (family.equals("mangrove")) {
