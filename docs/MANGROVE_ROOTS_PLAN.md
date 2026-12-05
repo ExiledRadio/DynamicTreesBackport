@@ -40,3 +40,19 @@ SpeciesCheck mangrove lines:
 - roots never thicker outward;
 - runs climbing under water.
 Then a shot in the shots client.
+
+## Built (2026-12-04)
+R3: the user chose (a). `wholeTrunk` now caps each log below the two kept top logs at the lower kept log's radius plus 2 per block, instead of the old 1 + 2 per log above. Whole logs stay where the roots join on any trunk tall enough, 1 thinner per block above. A very short trunk gets a slightly thinner base (6 4 2 2) instead of whole logs straight under a 2.
+
+The rest as planned:
+- R1 also fixes `evictNear`: it kept a run whose thickest piece lay beside both its own tree's prop root and the evicting tree's.
+- R4 needed `MangroveSurfaceRoot` to join steps under water, since Dynamic Trees only joins a step under or beside air.
+
+SpeciesCheck on `G:\VBPTest\dtfungi-t3` (trunktaper, rootruns, rootcurve, swamp, ledgeroots, groundroots): all pass but one. New lines:
+- `trunktaper`: no drop over 2 a block up the trunk, generated and seed grown, dry and in water.
+- `rootruns`: muddy roots under every surface root.
+- `rootcurve`: arms never thicker outward, read from the real arm lists.
+
+The one fail: in the `swamp 1 9` patch (trunks 9 apart, 1 water), one surface root touches another tree's whole prop root at a corner. 11 apart passes, and before this change the same seed passed by chance. It looks like two neighboring trees' arms planning through the same block, each taking it as its own (vanilla's root placer runs per tree), so it is left as a follow-up.
+
+Not checked: how it looks in game.

@@ -381,6 +381,15 @@ public final class SpeciesCheck {
                     }
                     continue;
                 }
+                if (p[0].equals("trunktaper")) {
+                    // trunktaper <water> <runs>: generated (grown) and seed grown mangroves: the trunk's radius up its
+                    // column never drops more than 2 a block (R3: no whole logs straight under a thin pole)
+                    for (int run = 0; run < Integer.parseInt(p[2]); run++) {
+                        i++;
+                        trunkTaper(world, new BlockPos(30000 + i * 40, 100, 31620), Integer.parseInt(p[1]), run);
+                    }
+                    continue;
+                }
                 if (p[0].equals("radii")) {
                     // radii <species> <soil> <water>: radii up the trunk and off it, generated at each stage and seed grown
                     // to the same number of logs
@@ -2917,6 +2926,54 @@ public final class SpeciesCheck {
         int lone = loose(world, root.up(), new StringBuilder())[4];
         count[0] = wood.size();
         return wood.size() + " logs, column r[" + col + "] off-column " + off + ", wood more than 2 from a leaf " + far + ", lone leaves " + lone;
+    }
+
+    private void trunkTaper(WorldServer world, BlockPos at, int water, int run) {
+        for (int k = 0; k < 2; k++) {
+            BlockPos a = at.add(0, 0, k * 40);
+            floor(world, a, "wildupdatebackport:mud", water);
+            String label = "mangrove trunk tapers, no jump (water " + water + ", run " + run + (k == 0 ? ", generated" : ", seed grown") + ")";
+            if (k == 0) {
+                com.exiledradio.dtbackport.GrowthStages.FORCE.set(1.0F);
+                try {
+                    DynamicTrees.grow(world, a, new Random(run * 31 + 5), "dtbackport:mangrove");
+                } finally {
+                    com.exiledradio.dtbackport.GrowthStages.FORCE.remove();
+                }
+            } else {
+                Species species = TreeRegistry.findSpecies(new ResourceLocation("dtbackport", "mangrove"));
+                net.minecraft.item.ItemStack seed = species.getSeedStack(1);
+                ((com.ferreusveritas.dynamictrees.items.Seed) seed.getItem()).doPlanting(world, a, null, seed);
+                IBlockState sap = world.getBlockState(a);
+                if (sap.getBlock() instanceof IGrowable) {
+                    ((IGrowable) sap.getBlock()).grow(world, new Random(run * 17 + 3), a, sap);
+                }
+                for (int pulse = 0; pulse < 800; pulse++) {
+                    if (pulse % 40 == 0) {
+                        new com.ferreusveritas.dynamictrees.systems.substances.SubstanceFertilize().setAmount(15).apply(world, a.down(), a);
+                    }
+                    TreeHelper.growPulse(world, a.down());
+                }
+            }
+            BlockPos c = a;
+            for (int y = 0; y < 12 && !TreeHelper.isBranch(world.getBlockState(c)); y++) {
+                c = c.up();
+            }
+            StringBuilder radii = new StringBuilder();
+            int last = -1;
+            int worst = 0;
+            for (; TreeHelper.isBranch(world.getBlockState(c)); c = c.up()) {
+                int r = TreeHelper.getRadius(world, c);
+                radii.append(' ').append(r);
+                // The step into the top log is Dynamic Trees' own growing tip, kept as it grew.
+                if (last >= 0 && TreeHelper.isBranch(world.getBlockState(c.up()))) {
+                    worst = Math.max(worst, last - r);
+                }
+                last = r;
+            }
+            this.out.println("  taper " + label + ":" + radii);
+            check(label, last >= 0 && worst <= 2, "largest drop " + worst + ", radii up the trunk:" + radii);
+        }
     }
 
     private void radiiCompare(WorldServer world, String name, String soil, int water, BlockPos at) {

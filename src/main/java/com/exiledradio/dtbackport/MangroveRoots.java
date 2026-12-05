@@ -233,17 +233,6 @@ final class MangroveRoots {
             int laid = 0;
             for (int i = 0; i < r.main.size() && base - i >= 1; i++) {
                 if (!layable(world, r.main.get(i), mine, own, trunk)) {
-                    // Another tree's root has grown in beside a piece laid before: that piece and those past it give
-                    // way, so two trees' roots never meet.
-                    if (world.getBlockState(r.main.get(i)).getBlock() == roots && !clear(world, r.main.get(i), mine, own, trunk)) {
-                        for (int k = i; k < r.main.size(); k++) {
-                            BlockPos gone = r.main.get(k);
-                            if (world.getBlockState(gone).getBlock() == roots) {
-                                boolean wet = Waterlogging.hasWater(world, gone);
-                                world.setBlockState(gone, wet ? Blocks.WATER.getDefaultState() : Blocks.AIR.getDefaultState(), flags);
-                            }
-                        }
-                    }
                     break;
                 }
                 laid++;

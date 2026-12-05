@@ -8,6 +8,8 @@
 *   An old azalea whose trunk rots away leaves podzol, as modern Dynamic Trees' azaleas do. Off with `azalea.podzol` in `config/dtbackport.cfg`.
 *   Cherry leaves need no light, so a shaded cherry grows its whole crown.
 *   Breaking a mangrove root no longer takes the roots beyond it.
+*   **Mangrove roots look grown in**: muddy mangrove roots under the surface roots, surface roots that steer around other trees' roots and climb a block under water, prop roots that taper out from the trunk instead of turning whole a block away from a thin root, and a small mangrove's trunk that tapers up from its whole base instead of jumping to a thin pole.
+*   The creaking pale oak's sapling has its model.
 *   A felled tree that fails to draw is hidden and logged instead of crashing the game every time it comes into view (reported after felling a pale oak at its awake creaking heart).
 *   The jar is now named `Backport-DynamicTrees-1.2.0.jar`. If you install by hand, delete the old `DynamicTrees-Backport-*.jar` first, or Forge stops with a duplicate mod error.
 

@@ -1582,17 +1582,20 @@ final class BackportSpecies extends Species {
         for (BlockPos c = rootPos.add(plan.trunk().get(0)); TreeHelper.isBranch(world.getBlockState(c)); c = c.up()) {
             column.add(c);
         }
-        for (int i = 0; i < column.size(); i++) {
-            int above = column.size() - 1 - i;
-            // The top two logs (and the leaves they feed) stay as Dynamic Trees grew them.
-            if (above < 2) {
-                break;
-            }
+        // The top two logs (and the leaves they feed) stay as Dynamic Trees grew them; the lower of them sets how thick
+        // the column under it may be.
+        if (column.size() < 3) {
+            return;
+        }
+        int kept = TreeHelper.getRadius(world, column.get(column.size() - 2));
+        for (int i = 0; i < column.size() - 2; i++) {
+            int below = column.size() - 2 - i; // logs between this one and the lower kept log, this one included
             BlockPos at = column.get(i);
             int y = at.getY() - rootPos.getY();
-            // A whole log over the roots, then a block thinner each block up, and never thicker than the column above
-            // can taper from (a short mangrove went from a whole log straight to Dynamic Trees' thin top).
-            int want = Math.min(y <= top ? 8 : 8 - (y - top), 1 + 2 * above);
+            // A whole log over the roots, then a block thinner each block up, and at most 2 thicker a block down from the
+            // kept top: no whole logs straight under a thin pole (the user's R3). A short trunk is a little thinner at
+            // its base instead.
+            int want = Math.min(y <= top ? 8 : 8 - (y - top), kept + 2 * below);
             IBlockState state = world.getBlockState(at);
             if (state.getBlock() instanceof com.ferreusveritas.dynamictrees.blocks.BlockBranch
                     && ((com.ferreusveritas.dynamictrees.blocks.BlockBranch) state.getBlock()).getRadius(state) < want) {
