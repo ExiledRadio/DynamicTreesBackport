@@ -44,6 +44,9 @@ public final class SpeciesCheck {
     private int pass;
     private int fail;
 
+    /** A {@code stay} line: the server stays up after the check, for a client to look at what it built. */
+    private boolean stay;
+
     private int ticks = -1;
 
     @Mod.EventHandler
@@ -138,8 +141,12 @@ public final class SpeciesCheck {
                     grove(world, p[1], p[2], Integer.parseInt(p[3]), new BlockPos(30000 + i * 60, 100, 30300));
                     continue;
                 }
+                if (p[0].equals("stay")) {
+                    this.stay = true;
+                    continue;
+                }
                 if (p[0].equals("resin")) {
-                    // resin <runs>: a hurt creaking grows resin on its dynamic pale oak (whole-log faces only), and on a
+                    // resin <runs>: a hurt creaking grows resin on its dynamic pale oak (whole logs and the thick trunk's sides), and on a
                     // vanilla heart's pale oak logs as before
                     for (int r = 0; r < Integer.parseInt(p[1]); r++) {
                         i++;
@@ -456,7 +463,9 @@ public final class SpeciesCheck {
             this.out.println("DONE pass=" + this.pass + " fail=" + this.fail);
             this.out.close();
             this.dump.close();
-            server.initiateShutdown();
+            if (!this.stay) {
+                server.initiateShutdown();
+            }
         }
     }
 
@@ -3907,7 +3916,7 @@ public final class SpeciesCheck {
         return n;
     }
 
-    /** A dynamic creaking pale oak's heart, awake; its creaking hurt 6 times: resin on whole-log faces of its tree. */
+    /** A dynamic creaking pale oak's heart, awake; its creaking hurt 6 times: resin on the bark of its tree near the heart. */
     private void resin(WorldServer world, BlockPos at, int run) {
         floor(world, at, "minecraft:grass", 0);
         boolean grown = DynamicTrees.grow(world, at, new Random(5 + run * 31), "dtbackport:creakingpaleoak");
@@ -3950,20 +3959,25 @@ public final class SpeciesCheck {
         }
         int faces = 0, floating = 0, far = 0;
         StringBuilder bad = new StringBuilder();
+        StringBuilder insets = new StringBuilder();
         for (BlockPos p : BlockPos.getAllInBox(heart.add(-10, -10, -10), heart.add(10, 10, 10))) {
             net.minecraft.block.state.IBlockState s = world.getBlockState(p);
             if (s.getBlock() != clump) {
                 continue;
             }
             faces += Integer.bitCount(com.exiledradio.trickytrialsbackport.resin.BlockResinClump.faces(s));
+            this.out.println("    clump " + p + " " + s);
             far = Math.max(far, Math.abs(p.getX() - heart.getX()) + Math.abs(p.getY() - heart.getY()) + Math.abs(p.getZ() - heart.getZ()));
             for (net.minecraft.util.EnumFacing f : net.minecraft.util.EnumFacing.VALUES) {
                 if (!com.exiledradio.trickytrialsbackport.resin.BlockResinClump.has(com.exiledradio.trickytrialsbackport.resin.BlockResinClump.faces(s), f)) {
                     continue;
                 }
                 net.minecraft.block.state.IBlockState w = world.getBlockState(p.offset(f));
-                boolean whole = TreeHelper.isBranch(w) && TreeHelper.getBranch(w).getRadius(w) == 8;
-                if (!whole) {
+                boolean held = (TreeHelper.isBranch(w) || w.getBlock() instanceof com.ferreusveritas.dynamictrees.blocks.BlockTrunkShell)
+                        && com.exiledradio.trickytrialsbackport.resin.BlockResinClump.supported(world, p, f);
+                int inset = com.exiledradio.trickytrialsbackport.resin.BlockResinClump.inset(world, p, f);
+                insets.append(' ').append(inset);
+                if (!held) {
                     floating++;
                     if (bad.length() < 200) bad.append(' ').append(p.subtract(heart)).append(' ').append(f).append(' ').append(w);
                 }
@@ -3971,7 +3985,9 @@ public final class SpeciesCheck {
         }
         check("resin " + run + ": a hurt creaking grows 2-3 resin a time on its dynamic pale oak", placed >= 2 * calls && placed <= 3 * calls && faces == placed,
                 placed + " placed in " + calls + " hurts, " + faces + " faces, furthest " + far + " from the heart");
-        check("resin " + run + ": every resin face against a whole log of the tree", floating == 0, floating + bad.toString());
+        check("resin " + run + ": every resin face on the tree's bark (a whole log, or a thick trunk's side, drawn flush)", floating == 0,
+                floating + bad.toString() + "; insets px:" + insets);
+        check("resin " + run + ": as near the heart as vanilla's (walk of 2)", far <= 4, "furthest " + far);
     }
 
     /** A vanilla creaking heart between pale oak logs, awake, hurt 3 times: resin on the logs as in 1.21.4. */

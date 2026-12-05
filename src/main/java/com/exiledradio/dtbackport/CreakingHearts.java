@@ -55,6 +55,12 @@ final class CreakingHearts {
     static void create(BackportFamily family, List<Block> out) {
         dormant = new Heart("creakingheartbranch", false);
         awake = new Heart("creakingheartawakebranch", true);
+        try {
+            // Tricky Trials Backport 1.3.0+: resin from the heart's creaking sits flat on this tree's bark.
+            com.exiledradio.trickytrialsbackport.resin.BlockResinClump.registerBark(CreakingHearts::bark);
+        } catch (LinkageError e) {
+            // An older Tricky Trials: its creaking grows no resin on a dynamic tree.
+        }
         for (Heart h : new Heart[] {dormant, awake}) {
             h.setFamily(family);
             family.addValidBranches(h);
@@ -163,6 +169,55 @@ final class CreakingHearts {
     }
 
     /** A heart: a pale oak trunk block with the creaking heart's look and tile. */
+    /**
+     * The branch this wood belongs to, if it is the family's: a branch itself, or the muse of a trunk shell block round
+     * a thick trunk. Null for anything else.
+     */
+    @Nullable
+    static com.ferreusveritas.dynamictrees.blocks.BlockBranch ownWood(IBlockAccess world, BlockPos pos, IBlockState state,
+            com.ferreusveritas.dynamictrees.trees.TreeFamily family) {
+        com.ferreusveritas.dynamictrees.blocks.BlockBranch branch = TreeHelper.getBranch(state);
+        if (branch != null) {
+            return branch.getFamily() == family ? branch : null;
+        }
+        if (state.getBlock() instanceof com.ferreusveritas.dynamictrees.blocks.BlockTrunkShell) {
+            com.ferreusveritas.dynamictrees.blocks.BlockTrunkShell.ShellMuse muse =
+                    ((com.ferreusveritas.dynamictrees.blocks.BlockTrunkShell) state.getBlock()).getMuse(world, state, pos);
+            com.ferreusveritas.dynamictrees.blocks.BlockBranch museBranch = muse == null ? null : TreeHelper.getBranch(muse.state);
+            return museBranch != null && museBranch.getFamily() == family ? museBranch : null;
+        }
+        return null;
+    }
+
+    /**
+     * Where pale oak bark holds a resin clump, for Tricky Trials' {@code ResinBark}: a whole log (radius 8) on any side,
+     * flush (0); a shell block straight beside a thick trunk's center, on its side away from the center, where the
+     * bark stands 24 - radius pixels back from the block's edge. Thinner branches, the corner shells (round bark) and
+     * the tops and bottoms of shells hold none.
+     */
+    @Nullable
+    static Integer bark(IBlockAccess world, BlockPos wood, IBlockState state, net.minecraft.util.EnumFacing side) {
+        if (dormant == null) {
+            return null;
+        }
+        com.ferreusveritas.dynamictrees.blocks.BlockBranch branch = TreeHelper.getBranch(state);
+        if (branch != null) {
+            return branch.getFamily() == dormant.getFamily() && branch.getRadius(state) == 8 ? 0 : null;
+        }
+        if (!(state.getBlock() instanceof com.ferreusveritas.dynamictrees.blocks.BlockTrunkShell)
+                || side.getAxis() == net.minecraft.util.EnumFacing.Axis.Y) {
+            return null;
+        }
+        com.ferreusveritas.dynamictrees.blocks.BlockTrunkShell.ShellMuse muse =
+                ((com.ferreusveritas.dynamictrees.blocks.BlockTrunkShell) state.getBlock()).getMuse(world, state, wood);
+        if (muse == null || ownWood(world, wood, state, dormant.getFamily()) == null
+                || !muse.pos.offset(side).equals(wood)) {
+            return null;
+        }
+        int inset = 24 - muse.getRadius();
+        return inset >= 0 && inset <= 15 ? inset : null;
+    }
+
     static final class Heart extends Branches.Thick implements CreakingHeartHost {
 
         private final boolean isAwake;
@@ -206,32 +261,12 @@ final class CreakingHearts {
 
         /**
          * Resin from its hurt creaking (Tricky Trials Backport 1.3.0's {@code ResinSpread}) walks through this pale
-         * oak's wood: its branches and the hearts in it.
+         * oak's wood: its branches, the hearts in it, and the shell blocks round its thick trunk. Where it settles is
+         * up to {@link #bark}: vanilla's depth of 2, on whole logs and on the thick trunk's sides, drawn flat on the bark.
          */
         @Override
         public boolean resinWood(IBlockAccess world, BlockPos pos, IBlockState state) {
-            com.ferreusveritas.dynamictrees.blocks.BlockBranch branch = TreeHelper.getBranch(state);
-            return branch != null && branch.getFamily() == getFamily();
-        }
-
-        /**
-         * Resin sits only on a whole log's face (radius 8): thinner wood shows no full face, and a thicker trunk is a
-         * log with partial shell blocks round it whose faces stand back from the block's edge, so a clump there floats.
-         */
-        @Override
-        public boolean resinFace(IBlockAccess world, BlockPos wood, net.minecraft.util.EnumFacing side) {
-            IBlockState state = world.getBlockState(wood);
-            com.ferreusveritas.dynamictrees.blocks.BlockBranch branch = TreeHelper.getBranch(state);
-            return branch != null && branch.getRadius(state) == 8;
-        }
-
-        /**
-         * Vanilla's walk is 2 through a 2x2 trunk of whole logs; this trunk is whole logs only a little above and below
-         * the thick part round the heart, so the walk goes on through the tree's wood as far as 8.
-         */
-        @Override
-        public int resinDepth() {
-            return 8;
+            return ownWood(world, pos, state, getFamily()) != null;
         }
 
         @Override

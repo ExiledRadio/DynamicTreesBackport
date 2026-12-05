@@ -7,6 +7,7 @@
 *   Weeping and twisting vines never float: a vine with nothing holding it goes, and vines in a growing fungus's way give way.
 *   **Mangrove roots grow into the ground**: a prop root reaching dirt, grass, clay, sand, rooted dirt or moss grows into it as muddy mangrove roots, up to 2 blocks deep. Set by `mangrove.growThrough` and `mangrove.groundDepth` in `config/dtbackport.cfg`.
 *   **Creaking hearts drop as vanilla's**: the heart with Silk Touch, otherwise 1 to 3 resin clumps, plus experience from a heart the tree grew.
+*   **A hurt creaking grows resin on its dynamic tree** (with Tricky Trials Backport 1.3.0), as vanilla's does on pale oak logs: 2 or 3 clumps each time it is hit, near the heart, on the thick trunk's sides and on whole logs, drawn flat on the bark.
 *   **The heart glows** with Tricky Trials Backport 1.2.0's Glowing Creaking Hearts on.
 *   Azaleas grown from a seed or sapling put rooted dirt under them.
 *   An old azalea whose trunk rots away leaves podzol, as modern Dynamic Trees' azaleas do. Off with `azalea.podzol` in `config/dtbackport.cfg`.
@@ -17,7 +18,7 @@
 *   A felled tree that fails to draw is hidden and logged instead of crashing the game every time it comes into view (reported after felling a pale oak at its awake creaking heart).
 *   The jar is now named `Backport-DynamicTrees-1.2.0.jar`. If you install by hand, delete the old `DynamicTrees-Backport-*.jar` first, or Forge stops with a duplicate mod error.
 
-Needs Tricky Trials Backport 1.2.0 or newer when it is installed. Needs Backport Core 1.4.9 or newer.
+Needs Tricky Trials Backport 1.2.0 or newer when it is installed (1.3.0 for resin from the creaking). Needs Backport Core 1.4.9 or newer.
 
 # 1.1.1
 

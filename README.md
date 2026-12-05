@@ -22,7 +22,9 @@ A creaking pale oak is a dynamic tree with the heart in its trunk: a pale oak br
 creaking heart (`CreakingHearts`), placed in a grown trunk on worldgen pale oaks (one in eighteen, about vanilla's
 hearts per area). It wakes at night, spawns and tethers its creaking, and glows with Tricky Trials' glow switch.
 Felled, it drops as vanilla's heart breaks (itself with Silk Touch, otherwise resin, plus experience) and its creaking
-crumbles.
+crumbles. Hit, its creaking grows resin on the tree near the heart (Tricky Trials 1.3.0's `CreakingHeartHost` and
+`ResinBark`): whole logs, and the thick trunk's side shells, where `CreakingHearts.bark` tells Tricky Trials how far
+the bark is set in (24 - radius px) so the clump is drawn flat on it.
 
 Requires Dynamic Trees 0.9.27+ (Forge 14.23.5.2859+) and Backport Core 1.4.9+; the backports' tree hooks are in
 Trails & Tales 1.0.5, Wild Update 1.1.4, Caves & Cliffs 1.1.6, Tricky Trials 1.2.1 and Game Drops 1.0.2.
