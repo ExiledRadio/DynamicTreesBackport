@@ -40,6 +40,10 @@ final class BackportFamily extends TreeFamily {
             s.species = new BackportSpecies(this, s);
         }
         setCommonSpecies(def.species.get(0).species);
+        // The Potion of Gigas turns a fungus into its thick 3x3 one.
+        if (def.fungus && def.species.size() > 1) {
+            def.species.get(0).species.setMegaSpecies(def.species.get(1).species);
+        }
         // Nether stems never burn.
         if (def.fungus && getDynamicBranch() instanceof com.ferreusveritas.dynamictrees.blocks.BlockBranchBasic) {
             ((com.ferreusveritas.dynamictrees.blocks.BlockBranchBasic) getDynamicBranch()).setFlammability(0).setFireSpreadSpeed(0);
