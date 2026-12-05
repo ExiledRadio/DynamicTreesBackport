@@ -25,6 +25,53 @@ final class Shapes {
         return min + r.nextInt(max - min + 1);
     }
 
+    /**
+     * A huge fungus, 1.16's {@code HugeFungusFeature} proportions grown the Dynamic Trees way: a straight stem of
+     * vanilla's height (4 to 13, doubled one time in twelve) and short ribs under the hat, one to two blocks out in each
+     * direction, a second ring lower down for a deep hat (vanilla's hat is 5 to 9 deep). {@link FungusKit} grows the wart
+     * round the ribs and the top and lets it hang.
+     */
+    static Plan fungus(Random r) {
+        return fungus(r, false);
+    }
+
+    /** A thick fungus (vanilla's 3x3 stem, Dynamic Trees' thick trunk): the same stem, a wider and deeper hat. */
+    static Plan megaFungus(Random r) {
+        return fungus(r, true);
+    }
+
+    private static Plan fungus(Random r, boolean thick) {
+        Plan p = new Plan();
+        int height = between(r, 4, 13);
+        if (r.nextInt(12) == 0) {
+            height *= 2;
+        }
+        BlockPos top = p.up(BlockPos.ORIGIN, height);
+        if (top == null) {
+            return p;
+        }
+        p.ends.add(top);
+        int hat = Math.min(r.nextInt(1 + height / 3) + 5, height);
+        int reach = (thick ? 2 : 1) + (hat > 8 ? 1 : 0);
+        int[] rings = hat > 6 || thick ? new int[] {1, 3} : new int[] {1};
+        for (int down : rings) {
+            BlockPos from = top.down(down);
+            if (from.getY() < 2) {
+                continue;
+            }
+            for (EnumFacing dir : PLANE) {
+                int len = down == 1 ? between(r, Math.max(1, reach - 1), reach) : between(r, 1, reach);
+                EnumFacing[] path = new EnumFacing[len];
+                java.util.Arrays.fill(path, dir);
+                BlockPos end = p.path(from, path);
+                if (end != null) {
+                    p.ends.add(end);
+                }
+            }
+        }
+        return p;
+    }
+
     /** {@code Direction.Plane.HORIZONTAL}'s order, as 1.12's {@code EnumFacing.Plane.HORIZONTAL.facings()}. */
     static final EnumFacing[] PLANE = {EnumFacing.NORTH, EnumFacing.EAST, EnumFacing.SOUTH, EnumFacing.WEST};
 

@@ -1,0 +1,8 @@
+{
+	"parent": "dynamictrees:block/sapling",
+	"textures": {
+		"particle": "netherupdatebackport:block/warped_wart_block",
+		"log": "netherupdatebackport:block/warped_stem",
+		"leaves": "netherupdatebackport:block/warped_wart_block"
+	}
+}

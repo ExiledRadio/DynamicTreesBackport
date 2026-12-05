@@ -164,6 +164,16 @@ They want what the other DTB trees have: a vanilla silhouette built from Dynamic
 1. **The thick variant:** drop it, or keep it as a DT thick trunk. A thick trunk widens to about 3 across as it grows, like the pale oak's. It would generate at vanilla's 6% and also grow from four fungi in a 2x2.
 2. **The cap:** grown by DT's leaf kit (the DT look, varies tree to tree, fills as it grows), or vanilla's hat outline placed from the plan (exact vanilla shape, less DT).
 
+**Built (2026-12-04).** The user chose 1b (keep the thick variant as a DT thick trunk) and 2a (DT leaf kit).
+- Deleted the static path: `Fungi`, `FungusFamily`, `FungusSpecies`, `FungusBranch` (the mega branch), `HugeFungusPlacer`.
+- `Trees.Def` fungus defs: families `crimson` and `warped` with species `crimson`/`megacrimson` and `warped`/`megawarped`, seeds `dtbackport:crimsonseed`/`warpedseed`, and `RootyNylium` soil with a tile-entity twin for the mega species.
+- `Shapes.fungus` is the plan. `FungusKit` is the hanging cell kit. `WartLeaves.Properties` is the wart block as DT leaves.
+- The sapling only grows with bone meal (`Trees.BONEMEAL` gates `transitionToTree`); after that the fungus grows on random ticks.
+- Bone meal on four fungi in a 2x2 grows `mega*`, as does 6% of generated fungi. Its trunk thickens to radius 24 (3 across).
+- Shroomlights (user, same day: "in normal minecraft shroomlights spawn hidden under the dense canopy") go only in dry wart covered by wart above and on all four sides, one in ten. `tidy` holds the hat through them and removes any that a changed hat leaves showing.
+- FungusCheck v2, 12 runs a wood on `G:\VBPTest\dtfungi`: 33 pass, 0 fail. Generated fungi taper (r2-4 to 1), have hats of 40-70 wart, at least one shroomlight with none showing, and vines. A bone-mealed fungus grows on. A 2x2 grows a mega fungus with a base of r24. The sapling ignores ticks and grows with bone meal. Wrong nylium is refused, and felling is clean.
+- Looked at in the shots client with shaders: no missing textures (the creaking pale oak sapling model, from before this work, is the only one missing), tapering stems, the thick trunk, and hats lit only from below.
+
 ## Decided defaults (2026-12-04)
 The open calls were left unanswered, so they take vanilla's side. The user can change any of them:
 - `MangroveRootSupport.cutOff = KEEP_ALL`: cut-off mangrove roots stay, as vanilla's.

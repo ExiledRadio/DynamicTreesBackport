@@ -1,6 +1,7 @@
 package com.exiledradio.dtbackport;
 
 import com.ferreusveritas.dynamictrees.blocks.BlockRooty;
+import net.minecraft.block.Block;
 import net.minecraft.block.SoundType;
 import net.minecraft.block.material.Material;
 import net.minecraft.block.state.IBlockState;
@@ -20,23 +21,24 @@ import java.util.Random;
  */
 final class RootyNylium extends BlockRooty {
 
-    private final Fungi.Wood wood;
+    private final Block nylium;
 
-    RootyNylium(Fungi.Wood wood) {
-        super(DynamicTreesBackport.MOD_ID + ":rooty" + wood.name + "nylium", Material.ROCK, false);
-        this.wood = wood;
-        setSoundType(wood.nylium.getSoundType());
+    /** @param species the tile entity variant, for a family's other species (the thick fungus), as Dynamic Trees' rootydirtspecies */
+    RootyNylium(String family, Block nylium, boolean species) {
+        super(DynamicTreesBackport.MOD_ID + ":rooty" + family + "nylium" + (species ? "species" : ""), Material.ROCK, species);
+        this.nylium = nylium;
+        setSoundType(nylium.getSoundType());
         setHarvestLevel("pickaxe", 0);
     }
 
     @Override
     public IBlockState getMimic(IBlockAccess access, BlockPos pos) {
-        return this.wood.nylium.getDefaultState();
+        return this.nylium.getDefaultState();
     }
 
     @Override
     public IBlockState getDecayBlockState(IBlockAccess access, BlockPos pos) {
-        return this.wood.nylium.getDefaultState();
+        return this.nylium.getDefaultState();
     }
 
     @Override
@@ -51,6 +53,6 @@ final class RootyNylium extends BlockRooty {
 
     @Override
     public SoundType getSoundType(IBlockState state, net.minecraft.world.World world, BlockPos pos, net.minecraft.entity.Entity entity) {
-        return this.wood.nylium.getSoundType(this.wood.nylium.getDefaultState(), world, pos, entity);
+        return this.nylium.getSoundType(this.nylium.getDefaultState(), world, pos, entity);
     }
 }

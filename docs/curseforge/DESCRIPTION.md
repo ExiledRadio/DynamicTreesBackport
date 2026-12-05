@@ -42,7 +42,7 @@ Compatibility between [Dynamic Trees](https://www.curseforge.com/minecraft/mc-mo
 
 ![Dynamic poplars](https://media.forgecdn.net/attachments/2293/856/04-dtb-poplars-jpg.jpg)
 
-**Huge crimson and warped fungi** ([Nether Update Backport](https://www.curseforge.com/minecraft/mc-mods/nether-backport)): vanilla's fungi block for block, with a stem of whole blocks on rooty nylium, a hat of wart blocks and shroomlights, and weeping vines under crimson hats. Felled, the hat falls with the stem. A fungus on its nylium grows one with bone meal, as in vanilla.
+**Huge crimson and warped fungi** ([Nether Update Backport](https://www.curseforge.com/minecraft/mc-mods/nether-backport)): vanilla's huge fungi grown the Dynamic Trees way: a tapering stem on rooty nylium, a hanging hat of wart blocks and shroomlights, and weeping vines under crimson hats. They have their own seeds. A fungus on its nylium grows with bone meal, then keeps growing; four in a 2x2 grow one thick trunk. Felled, the hat falls with the stem.
 
 Each tree is there only when its backport is installed.
 

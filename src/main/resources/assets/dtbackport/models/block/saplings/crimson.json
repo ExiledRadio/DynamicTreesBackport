@@ -1,0 +1,8 @@
+{
+	"parent": "dynamictrees:block/sapling",
+	"textures": {
+		"particle": "minecraft:blocks/nether_wart_block",
+		"log": "netherupdatebackport:block/crimson_stem",
+		"leaves": "minecraft:blocks/nether_wart_block"
+	}
+}

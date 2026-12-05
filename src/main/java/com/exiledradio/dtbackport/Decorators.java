@@ -77,6 +77,8 @@ final class Decorators {
             hangingPropagules(world, rand, leaves, flags);
         } else if (family.equals("paleoak")) {
             paleMoss(world, rand, logs, leaves, flags);
+        } else if (family.equals("crimson") || family.equals("warped")) {
+            fungus(world, rand, family.equals("crimson"), leaves, flags);
         } else if (family.equals("poplar") && (flags != 2 || !grownForBackport())) {
             // A poplar Game Drops Backport asked Core to grow (a camp's) gets its decorators there. One Dynamic Trees'
             // biome worldgen placed (the dappled forest's) is 26.3's _leaf_litter tree: leaf litter and shelf mushrooms
@@ -370,6 +372,9 @@ final class Decorators {
             marks = new Block[] {Trees.block(Trees.TT, "pale_hanging_moss")};
         } else if (family.equals("poplar")) {
             marks = new Block[] {Trees.block(Trees.GD, "shelf_mushroom")};
+        } else if (family.equals("crimson") || family.equals("warped")) {
+            marks = new Block[] {Trees.block(Trees.NU, "shroomlight")};
+            pad = Math.max(pad, 3);
         } else {
             return true;
         }
@@ -396,6 +401,109 @@ final class Decorators {
     }
 
     // --- mangrove: LeaveVineDecorator(0.125) and AttachedToLeavesDecorator(0.14, 1, 0, propagule, 2, down) -----------
+
+    /**
+     * A huge fungus's hat, as 1.16's {@code HugeFungusFeature} decorates it: a shroomlight in about one wart block in
+     * twenty (at least one in a grown hat), and under a crimson hat weeping vines, 1 to 5 long (twice that one time in
+     * seven), from about one underside block in twelve.
+     */
+    private static void fungus(World world, Random rand, boolean crimson, List<BlockPos> leaves, int flags) {
+        Block shroomlight = Trees.block(Trees.NU, "shroomlight");
+        if (shroomlight == null || leaves.isEmpty()) {
+            return;
+        }
+        // Vanilla puts shroomlights only in the hat's inside, under its solid shell of wart: seen from below, never on
+        // top or the sides. So only a wart block covered above and on all four sides takes one, at vanilla's inside
+        // rate (one in ten), and a grown hat with such a block has at least one.
+        List<BlockPos> inner = new ArrayList<>();
+        for (BlockPos leaf : leaves) {
+            if (hidden(world, leaf, shroomlight) && dry(world, leaf)) {
+                inner.add(leaf);
+            }
+        }
+        List<BlockPos> lights = new ArrayList<>();
+        for (BlockPos leaf : inner) {
+            if (rand.nextFloat() < 0.1F) {
+                lights.add(leaf);
+            }
+        }
+        if (lights.isEmpty() && !inner.isEmpty()) {
+            lights.add(inner.get(rand.nextInt(inner.size())));
+        }
+        for (BlockPos light : lights) {
+            world.setBlockState(light, shroomlight.getDefaultState(), flags);
+        }
+        Block tip = Trees.block(Trees.NU, "weeping_vines");
+        Block body = Trees.block(Trees.NU, "weeping_vines_plant");
+        if (!crimson || tip == null || body == null) {
+            return;
+        }
+        for (BlockPos leaf : leaves) {
+            if (!(world.getBlockState(leaf).getBlock() instanceof com.ferreusveritas.dynamictrees.blocks.BlockDynamicLeaves)
+                    || !world.isAirBlock(leaf.down()) || rand.nextFloat() >= 0.08F) {
+                continue;
+            }
+            int length = net.minecraft.util.math.MathHelper.getInt(rand, 1, 5);
+            if (rand.nextInt(7) == 0) {
+                length *= 2;
+            }
+            BlockPos p = leaf.down();
+            for (int i = 0; i < length && world.isAirBlock(p); i++) {
+                boolean last = i == length - 1 || !world.isAirBlock(p.down());
+                world.setBlockState(p, last ? vineTip(tip, net.minecraft.util.math.MathHelper.getInt(rand, 23, 25)) : body.getDefaultState(), flags);
+                if (last) {
+                    break;
+                }
+                p = p.down();
+            }
+        }
+    }
+
+    private static final EnumFacing[] UP_AND_SIDES = {EnumFacing.UP, EnumFacing.NORTH, EnumFacing.SOUTH, EnumFacing.EAST, EnumFacing.WEST};
+
+    /** Wart or a shroomlight above and on all four sides: seen only from below. */
+    static boolean hidden(World world, BlockPos pos, Block shroomlight) {
+        for (EnumFacing f : UP_AND_SIDES) {
+            IBlockState n = world.getBlockState(pos.offset(f));
+            if (!(n.getBlock() instanceof BlockDynamicLeaves) && n.getBlock() != shroomlight) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    /**
+     * Wart that waters only the block below it: not wet (4) and not beside the stem or a rib. A shroomlight in place of
+     * a wet one would take the wart round it.
+     */
+    private static boolean dry(World world, BlockPos leaf) {
+        IBlockState s = world.getBlockState(leaf);
+        if (!(s.getBlock() instanceof BlockDynamicLeaves) || s.getValue(BlockDynamicLeaves.HYDRO) >= 4) {
+            return false;
+        }
+        for (EnumFacing f : EnumFacing.VALUES) {
+            if (TreeHelper.isBranch(world.getBlockState(leaf.offset(f)))) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    /** A weeping vine tip at vanilla's age (0-25), folded into Nether Update Backport's age range. */
+    private static IBlockState vineTip(Block tip, int age25) {
+        IBlockState s = tip.getDefaultState();
+        for (net.minecraft.block.properties.IProperty<?> p : s.getPropertyKeys()) {
+            if (p.getName().equals("age") && p instanceof net.minecraft.block.properties.PropertyInteger) {
+                net.minecraft.block.properties.PropertyInteger age = (net.minecraft.block.properties.PropertyInteger) p;
+                int max = 0;
+                for (Integer v : age.getAllowedValues()) {
+                    max = Math.max(max, v);
+                }
+                return s.withProperty(age, Math.min(max, age25 * (max + 1) / 25));
+            }
+        }
+        return s;
+    }
 
     private static void vines(World world, Random random, List<BlockPos> leaves, int flags) {
         for (BlockPos leaf : leaves) {

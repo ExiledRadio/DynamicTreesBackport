@@ -6,7 +6,6 @@ import com.ferreusveritas.dynamictrees.api.cells.ICell;
 import com.ferreusveritas.dynamictrees.api.treedata.ILeavesProperties;
 import com.ferreusveritas.dynamictrees.blocks.BlockDynamicLeaves;
 import com.ferreusveritas.dynamictrees.blocks.LeavesProperties;
-import com.ferreusveritas.dynamictrees.util.SafeChunkBounds;
 import net.minecraft.block.Block;
 import net.minecraft.block.SoundType;
 import net.minecraft.block.material.Material;
@@ -26,7 +25,6 @@ import net.minecraftforge.fml.relauncher.Side;
 import net.minecraftforge.fml.relauncher.SideOnly;
 
 import javax.annotation.Nullable;
-import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
@@ -35,22 +33,16 @@ import java.util.Set;
 
 /**
  * A huge fungus's hat as Dynamic Trees leaves that are otherwise a wart block: solid, opaque, the wart block's
- * hardness, sound, tool and drop, never burning, needing no light. Dynamic Trees fells them with their stem
- * ({@link FungusBranch}). A wart block cut off from every stem stays, as vanilla's do: it becomes the plain wart block.
+ * hardness, sound, tool and drop, never burning, needing no light. They grow, hang ({@link FungusKit}) and fall with
+ * their fungus as Dynamic Trees' leaves do.
  */
 final class WartLeaves extends BlockDynamicLeaves {
 
-    /**
-     * How far through its hat a wart block looks for a stem before it counts as cut off: a hat's ring joins its stem at
-     * few places, so a skirt block's way round the ring and up can be 20 blocks or more. A hat holds a few hundred
-     * blocks at most, which bounds the search.
-     */
-    private static final int HOLD = 64;
 
-    /** A wood's wart block as dynamic leaves: no light needed, never burning. */
-    static final class Properties extends LeavesProperties {
+    /** A wood's wart block as dynamic leaves, grown by {@link FungusKit}: no light needed, never burning. */
+    static final class Properties extends BackportLeavesProperties {
         Properties(IBlockState wart) {
-            super(wart, ItemStack.EMPTY, VanillaFoliageKit.INSTANCE);
+            super(wart, FungusKit.INSTANCE, 0, 0);
         }
 
         @Override
@@ -65,16 +57,6 @@ final class WartLeaves extends BlockDynamicLeaves {
 
         @Override
         public int getFireSpreadSpeed() {
-            return 0;
-        }
-
-        @Override
-        public int getLightRequirement() {
-            return 0;
-        }
-
-        @Override
-        public int getSmotherLeavesMax() {
             return 0;
         }
     }
@@ -204,89 +186,12 @@ final class WartLeaves extends BlockDynamicLeaves {
         return false;
     }
 
-    // --- life: never spreads, never decays into nothing --------------------------------------------------------------
+    // --- life: Dynamic Trees' leaves, needing no light ------------------------------------------------------------------
 
-    @Override
-    public boolean isLocationSuitableForNewLeaves(World world, ILeavesProperties properties, BlockPos pos) {
-        return false;
-    }
-
+    /** No light needed: the Nether has no sky light, and vanilla's hats grow in the dark. */
     @Override
     public boolean hasAdequateLight(IBlockState state, World world, ILeavesProperties properties, BlockPos pos) {
         return true;
-    }
-
-    @Override
-    public void beginLeavesDecay(IBlockState state, World world, BlockPos pos) {
-    }
-
-    /**
-     * Held while a stem of its fungus is reachable through the hat (its wart blocks and shroomlights, touching by a
-     * face, an edge or a corner: vanilla's skirt often meets the cap above it only at an edge); cut off, it becomes the
-     * plain wart block and stays, as vanilla's hats do.
-     */
-    @Override
-    public int age(World world, BlockPos pos, IBlockState state, Random rand, SafeChunkBounds safeBounds) {
-        if (held(world, pos, state)) {
-            return state.getValue(HYDRO);
-        }
-        world.setBlockState(pos, primitive(state), 3);
-        return -1;
-    }
-
-    private boolean held(World world, BlockPos start, IBlockState startState) {
-        ILeavesProperties props = getProperties(startState);
-        Set<BlockPos> seen = new HashSet<BlockPos>();
-        ArrayDeque<BlockPos> queue = new ArrayDeque<BlockPos>();
-        java.util.Map<BlockPos, Integer> dist = new java.util.HashMap<BlockPos, Integer>();
-        seen.add(start);
-        queue.add(start);
-        dist.put(start, 0);
-        while (!queue.isEmpty()) {
-            BlockPos p = queue.poll();
-            int d = dist.get(p);
-            for (BlockPos n : around(p)) {
-                if (seen.contains(n) || !world.isBlockLoaded(n)) {
-                    continue;
-                }
-                seen.add(n);
-                IBlockState s = world.getBlockState(n);
-                if (TreeHelper.isBranch(s) && TreeHelper.getBranch(s).getFamily() == props.getTree()) {
-                    return true;
-                }
-                if (d + 1 < HOLD && (s.getBlock() instanceof WartLeaves && ((WartLeaves) s.getBlock()).getProperties(s) == props
-                        || isShroomlight(s, props))) {
-                    dist.put(n, d + 1);
-                    queue.add(n);
-                }
-            }
-        }
-        return false;
-    }
-
-    /** The 26 blocks touching {@code p} by a face, an edge or a corner. */
-    static BlockPos[] around(BlockPos p) {
-        BlockPos[] out = new BlockPos[26];
-        int i = 0;
-        for (int dx = -1; dx <= 1; dx++) {
-            for (int dy = -1; dy <= 1; dy++) {
-                for (int dz = -1; dz <= 1; dz++) {
-                    if (dx != 0 || dy != 0 || dz != 0) {
-                        out[i++] = p.add(dx, dy, dz);
-                    }
-                }
-            }
-        }
-        return out;
-    }
-
-    private static boolean isShroomlight(IBlockState s, ILeavesProperties props) {
-        for (Fungi.Wood w : Fungi.WOODS) {
-            if (w.leaves == props) {
-                return s.getBlock() == w.shroomlight;
-            }
-        }
-        return false;
     }
 
     /** Another family's leaves get no hydration from ours (as {@link BackportLeaves}). */

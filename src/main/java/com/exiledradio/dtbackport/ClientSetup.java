@@ -36,17 +36,13 @@ public final class ClientSetup {
                 ModelLoader.setCustomModelResourceLocation(seed, 0, new ModelResourceLocation(seed.getRegistryName(), "inventory"));
             }
         }
-        for (Fungi.Wood w : Fungi.WOODS) {
-            if (w.family != null) {
-                ModelHelper.regModel(w.family.getDynamicBranch());
-                // The thick stem's block draws as the family's branch: Dynamic Trees maps only the family's own branch block,
-                // so this one had no model (the missing texture).
-                ModelHelper.setGenericStateMapper(w.mega, new ModelResourceLocation(new net.minecraft.util.ResourceLocation(
-                        DynamicTreesBackport.MOD_ID, w.name + "branch"), (String) null));
-                ModelHelper.regModel(w.family);
+        for (Trees.Def def : Trees.DEFS) {
+            if (def.rooty != null) {
                 // One model for every soil life, as Dynamic Trees maps its own rooty blocks (its "normal" variant).
-                ModelLoader.setCustomStateMapper(w.rooty, new net.minecraft.client.renderer.block.statemap.StateMap.Builder()
-                        .ignore(com.ferreusveritas.dynamictrees.blocks.BlockRooty.LIFE).build());
+                for (com.ferreusveritas.dynamictrees.blocks.BlockRooty rooty : new com.ferreusveritas.dynamictrees.blocks.BlockRooty[] {def.rooty, def.rootySpecies}) {
+                    ModelLoader.setCustomStateMapper(rooty, new net.minecraft.client.renderer.block.statemap.StateMap.Builder()
+                            .ignore(com.ferreusveritas.dynamictrees.blocks.BlockRooty.LIFE).build());
+                }
             }
         }
     }
@@ -54,14 +50,16 @@ public final class ClientSetup {
     /** Rooty nylium is Dynamic Trees' roots over the nylium it copies, as its rooty dirt is over dirt. */
     @SubscribeEvent
     public static void bake(net.minecraftforge.client.event.ModelBakeEvent event) {
-        for (Fungi.Wood w : Fungi.WOODS) {
-            if (w.rooty == null) {
+        for (Trees.Def def : Trees.DEFS) {
+            if (def.rooty == null) {
                 continue;
             }
-            ModelResourceLocation at = new ModelResourceLocation(w.rooty.getRegistryName(), "normal");
-            net.minecraft.client.renderer.block.model.IBakedModel roots = event.getModelRegistry().getObject(at);
-            if (roots != null) {
-                event.getModelRegistry().putObject(at, new com.ferreusveritas.dynamictrees.models.bakedmodels.BakedModelBlockRooty(roots));
+            for (net.minecraft.block.Block rooty : new net.minecraft.block.Block[] {def.rooty, def.rootySpecies}) {
+                ModelResourceLocation at = new ModelResourceLocation(rooty.getRegistryName(), "normal");
+                net.minecraft.client.renderer.block.model.IBakedModel roots = event.getModelRegistry().getObject(at);
+                if (roots != null) {
+                    event.getModelRegistry().putObject(at, new com.ferreusveritas.dynamictrees.models.bakedmodels.BakedModelBlockRooty(roots));
+                }
             }
         }
     }

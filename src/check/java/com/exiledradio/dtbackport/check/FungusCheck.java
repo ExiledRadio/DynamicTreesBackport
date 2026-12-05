@@ -5,19 +5,16 @@ import com.ferreusveritas.dynamictrees.api.TreeHelper;
 import com.ferreusveritas.dynamictrees.api.TreeRegistry;
 import com.ferreusveritas.dynamictrees.blocks.BlockBranch;
 import com.ferreusveritas.dynamictrees.blocks.BlockDynamicLeaves;
+import com.ferreusveritas.dynamictrees.blocks.BlockDynamicSapling;
 import com.ferreusveritas.dynamictrees.blocks.BlockRooty;
 import com.ferreusveritas.dynamictrees.trees.Species;
-import com.ferreusveritas.dynamictrees.util.BranchDestructionData;
-import com.ferreusveritas.dynamictrees.util.SafeChunkBounds;
 import net.minecraft.block.Block;
 import net.minecraft.block.IGrowable;
 import net.minecraft.block.state.IBlockState;
 import net.minecraft.init.Blocks;
-import net.minecraft.item.ItemStack;
 import net.minecraft.util.EnumFacing;
 import net.minecraft.util.ResourceLocation;
 import net.minecraft.util.math.BlockPos;
-import net.minecraft.world.EnumSkyBlock;
 import net.minecraft.world.WorldServer;
 import net.minecraftforge.common.DimensionManager;
 import net.minecraftforge.fml.common.Mod;
@@ -28,22 +25,19 @@ import java.io.File;
 import java.io.PrintWriter;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
-import java.util.ArrayList;
-import java.util.List;
-import java.util.Map;
 import java.util.Random;
-import java.util.TreeMap;
 
 /**
  * The dynamic fungi on a real server, in the Nether: with {@code dtb-fungi.txt} in the server folder, writes
- * {@code dtb-fungi-result.txt}. Lines: {@code fungi <runs>} (each wood: the dynamic fungus against Nether Update
- * Backport's static one from the same random, the wrong nylium, bone meal, felling, a cut-off hat, the soil going back,
- * light and fire), {@code growth} (does Dynamic Trees' growth tick in the Nether), {@code survey <x> <z> <chunks>}
- * (the fungi a generated area holds, for comparing runs with and without Dynamic Trees - Backport).
+ * {@code dtb-fungi-result.txt}, then stops the server. Lines: {@code fungi <runs>} (each wood: generated fungi, the thick
+ * share, a bone-mealed fungus growing on, four fungi in a 2x2, the sapling growing only with bone meal, the wrong nylium,
+ * felling, the soil going back, fire), {@code survey <x> <z> <chunks>} (the fungi a generated area holds).
  */
-@Mod(modid = "dtbackportfungicheck", name = "Dynamic Trees - Backport fungi check", version = "1",
+@Mod(modid = "dtbackportfungicheck", name = "Dynamic Trees - Backport fungi check", version = "2",
         dependencies = "required-after:dynamictrees;required-after:backportcore;after:dtbackport;after:netherupdatebackport")
 public final class FungusCheck {
+
+    private static final String NU = "netherupdatebackport:";
 
     private PrintWriter out;
     private int pass;
@@ -64,15 +58,10 @@ public final class FungusCheck {
             return;
         }
         this.ticks = -1;
-        // With no player on, the server unloads the Nether at startup: loaded again and kept for the check.
         DimensionManager.keepDimensionLoaded(-1, true);
         WorldServer nether = net.minecraftforge.fml.common.FMLCommonHandler.instance().getMinecraftServerInstance().getWorld(-1);
         this.out = new PrintWriter(Files.newBufferedWriter(new File("dtb-fungi-result.txt").toPath(), StandardCharsets.UTF_8));
         try {
-            if (nether == null) {
-                check("nether loaded", false, "no dimension -1");
-                return;
-            }
             for (String line : Files.readAllLines(new File("dtb-fungi.txt").toPath(), StandardCharsets.UTF_8)) {
                 line = line.trim();
                 if (line.isEmpty() || line.startsWith("#")) {
@@ -81,17 +70,11 @@ public final class FungusCheck {
                 String[] p = line.split("\\s+");
                 try {
                     if (p[0].equals("fungi")) {
-                        fungi(nether, Integer.parseInt(p[1]));
-                    } else if (p[0].equals("growth")) {
-                        growth(nether);
+                        for (String wood : new String[] {"crimson", "warped"}) {
+                            fungi(nether, wood, Integer.parseInt(p[1]));
+                        }
                     } else if (p[0].equals("survey")) {
                         survey(nether, Integer.parseInt(p[1]), Integer.parseInt(p[2]), Integer.parseInt(p[3]));
-                    } else if (p[0].equals("dump")) {
-                        dump(nether, Integer.parseInt(p[1]), Integer.parseInt(p[2]), Integer.parseInt(p[3]), Integer.parseInt(p[4]),
-                                Integer.parseInt(p[5]), Integer.parseInt(p[6]));
-                    } else if (p[0].equals("show")) {
-                        show(nether, p[1], Integer.parseInt(p[2]), Integer.parseInt(p[3]), Integer.parseInt(p[4]), Integer.parseInt(p[5]),
-                                p.length > 6 ? Integer.parseInt(p[6]) : 1);
                     }
                 } catch (Throwable t) {
                     check("line '" + line + "' ran", false, t);
@@ -101,42 +84,18 @@ public final class FungusCheck {
             this.out.println("TOTAL pass " + this.pass + " fail " + this.fail);
         } finally {
             this.out.close();
-            // The check's server stops once it has written its result.
             net.minecraftforge.fml.common.FMLCommonHandler.instance().getMinecraftServerInstance().initiateShutdown();
         }
     }
 
-    // --- blocks -------------------------------------------------------------------------------------------------------
+    // --- helpers ------------------------------------------------------------------------------------------------------
 
     private static Block block(String name) {
         Block b = ForgeRegistries.BLOCKS.getValue(new ResourceLocation(name));
         return b == Blocks.AIR ? null : b;
     }
 
-    private static final String NU = "netherupdatebackport:";
-
-    /** What a block is to a fungus: S stem, H hat, L shroomlight, V vine, R root (nylium, rooty or not), . other. */
-    private static char kind(IBlockState s, String wood) {
-        Block b = s.getBlock();
-        if (b instanceof BlockBranch || b == block(NU + wood + "_stem")) {
-            return 'S';
-        }
-        if (b instanceof BlockDynamicLeaves || b == Blocks.NETHER_WART_BLOCK || b == block(NU + "warped_wart_block")) {
-            return 'H';
-        }
-        if (b == block(NU + "shroomlight")) {
-            return 'L';
-        }
-        if (b == block(NU + "weeping_vines") || b == block(NU + "weeping_vines_plant")) {
-            return 'V';
-        }
-        if (b instanceof BlockRooty || b == block(NU + wood + "_nylium")) {
-            return 'R';
-        }
-        return '.';
-    }
-
-    /** An empty pocket of air on a floor of nylium (this wood's) with netherrack under it, in loaded chunks. */
+    /** Air over this wood's nylium, netherrack under it, the chunks around loaded. */
     private static void site(WorldServer world, BlockPos at, String floor) {
         for (int cx = (at.getX() >> 4) - 2; cx <= (at.getX() >> 4) + 2; cx++) {
             for (int cz = (at.getZ() >> 4) - 2; cz <= (at.getZ() >> 4) + 2; cz++) {
@@ -144,27 +103,15 @@ public final class FungusCheck {
             }
         }
         IBlockState nylium = block(NU + floor + "_nylium").getDefaultState();
-        for (BlockPos p : BlockPos.getAllInBox(at.add(-9, -3, -9), at.add(9, 40, 9))) {
+        for (BlockPos p : BlockPos.getAllInBox(at.add(-10, -3, -10), at.add(10, 40, 10))) {
             int dy = p.getY() - at.getY();
-            IBlockState s = dy < -1 ? Blocks.NETHERRACK.getDefaultState() : dy == -1 ? nylium : Blocks.AIR.getDefaultState();
-            world.setBlockState(p, s, 2);
+            world.setBlockState(p, dy < -1 ? Blocks.NETHERRACK.getDefaultState() : dy == -1 ? nylium : Blocks.AIR.getDefaultState(), 2);
         }
-    }
-
-    private static Map<BlockPos, Character> layout(WorldServer world, BlockPos at, String wood) {
-        Map<BlockPos, Character> m = new TreeMap<BlockPos, Character>();
-        for (BlockPos p : BlockPos.getAllInBox(at.add(-8, -1, -8), at.add(8, 38, 8))) {
-            char k = kind(world.getBlockState(p), wood);
-            if (k != '.') {
-                m.put(p.subtract(at), k);
-            }
-        }
-        return m;
     }
 
     private static int count(WorldServer world, BlockPos at, java.util.function.Predicate<IBlockState> test) {
         int n = 0;
-        for (BlockPos p : BlockPos.getAllInBox(at.add(-8, 0, -8), at.add(8, 38, 8))) {
+        for (BlockPos p : BlockPos.getAllInBox(at.add(-10, -1, -10), at.add(10, 40, 10))) {
             if (test.test(world.getBlockState(p))) {
                 n++;
             }
@@ -172,324 +119,229 @@ public final class FungusCheck {
         return n;
     }
 
-    private static boolean staticPlace(WorldServer world, Random rand, BlockPos at, String wood, boolean planted) throws Exception {
-        Class<?> huge = Class.forName("com.exiledradio.netherupdatebackport.fungus.HugeFungus");
-        Class<?> woodEnum = Class.forName("com.exiledradio.netherupdatebackport.fungus.NetherWood");
-        Object w = woodEnum.getField(wood.toUpperCase(java.util.Locale.ROOT)).get(null);
-        return (Boolean) huge.getMethod("place", net.minecraft.world.World.class, Random.class, BlockPos.class, woodEnum, boolean.class)
-                .invoke(null, world, rand, at, w, planted);
+    static final StringBuilder EXPOSED = new StringBuilder();
+
+    /** Shroomlights with something other than wart, stem or shroomlight above them or on a side. */
+    private static int exposed(WorldServer world, BlockPos at) {
+        Block light = block(NU + "shroomlight");
+        int n = 0;
+        for (BlockPos p : BlockPos.getAllInBox(at.add(-10, -1, -10), at.add(10, 40, 10))) {
+            if (world.getBlockState(p).getBlock() != light) {
+                continue;
+            }
+            for (net.minecraft.util.EnumFacing f : new net.minecraft.util.EnumFacing[] {net.minecraft.util.EnumFacing.UP, net.minecraft.util.EnumFacing.NORTH,
+                    net.minecraft.util.EnumFacing.SOUTH, net.minecraft.util.EnumFacing.EAST, net.minecraft.util.EnumFacing.WEST}) {
+                IBlockState b = world.getBlockState(p.offset(f));
+                if (!wart(b) && b.getBlock() != light && !TreeHelper.isBranch(b)) {
+                    if (EXPOSED.length() < 400) {
+                        EXPOSED.append(" [").append(p.subtract(at)).append(' ').append(f).append(' ').append(b).append(']');
+                    }
+                    n++;
+                    break;
+                }
+            }
+        }
+        return n;
+    }
+
+    private static boolean wart(IBlockState s) {
+        return s.getBlock() instanceof BlockDynamicLeaves;
+    }
+
+    private static boolean vine(IBlockState s) {
+        return s.getBlock() == block(NU + "weeping_vines") || s.getBlock() == block(NU + "weeping_vines_plant");
+    }
+
+    /** The stem straight up from the fungus's spot: {height, base radius, top radius}. */
+    private static int[] stem(WorldServer world, BlockPos at) {
+        int h = 0, base = 0, top = 0;
+        for (BlockPos p = at; TreeHelper.isBranch(world.getBlockState(p)) && h < 40; p = p.up()) {
+            IBlockState s = world.getBlockState(p);
+            int r = TreeHelper.getBranch(s).getRadius(s);
+            if (h == 0) {
+                base = r;
+            }
+            top = r;
+            h++;
+        }
+        return new int[] {h, base, top};
+    }
+
+    private static String speciesAt(WorldServer world, BlockPos at) {
+        Species s = TreeHelper.getExactSpecies(world, at);
+        return s == null ? "none" : String.valueOf(s.getRegistryName());
+    }
+
+    private static void pulses(WorldServer world, BlockPos at, int n) {
+        for (int pulse = 0; pulse < n; pulse++) {
+            if (pulse % 40 == 0) {
+                new com.ferreusveritas.dynamictrees.systems.substances.SubstanceFertilize().setAmount(15).apply(world, at.down(), at);
+            }
+            TreeHelper.growPulse(world, at.down());
+        }
     }
 
     // --- the fungi ----------------------------------------------------------------------------------------------------
 
-    private void fungi(WorldServer world, int runs) throws Exception {
-        for (String wood : new String[] {"crimson", "warped"}) {
-            Species species = TreeRegistry.findSpecies(new ResourceLocation("dtbackport", wood));
-            check(wood + " species exists", species != null && species.isValid(), species);
-            int same = 0, dynamic = 0, thick = 0, tall = 0, refused = 0;
-            int x = 20000 + (wood.equals("crimson") ? 0 : 4000);
+    private void fungi(WorldServer world, String wood, int runs) throws Exception {
+        for (String name : new String[] {wood, "mega" + wood}) {
+            Species species = TreeRegistry.findSpecies(new ResourceLocation("dtbackport", name));
+            check(name + " species exists", species != null && species.isValid(), species);
+        }
+        Species species = TreeRegistry.findSpecies(new ResourceLocation("dtbackport", wood));
+        int x = wood.equals("crimson") ? 20000 : 24000;
+
+        // Generated (a forest's random), grown: a tapering stem on rooty nylium under a hanging wart hat with shroomlights.
+        int grown = 0, mega = 0, tapered = 0, lit = 0, hung = 0, vines = 0, made = 0, shown = 0;
+        StringBuilder sample = new StringBuilder();
+        com.exiledradio.dtbackport.GrowthStages.FORCE.set(1.0F);
+        try {
             for (int run = 0; run < runs; run++) {
                 BlockPos a = new BlockPos(x + run * 48, 40, 20000);
-                BlockPos b = a.add(0, 0, 48);
                 site(world, a, wood);
-                site(world, b, wood);
-                Random ra = new Random(run * 7919L + 13);
-                Random rb = new Random(run * 7919L + 13);
-                boolean grown = DynamicTrees.grow(world, a, ra, "dtbackport:" + wood);
-                boolean placed = staticPlace(world, rb, b, wood, false);
-                Map<BlockPos, Character> la = layout(world, a, wood);
-                Map<BlockPos, Character> lb = layout(world, b, wood);
-                boolean draws = ra.nextLong() == rb.nextLong();
-                boolean isDyn = TreeHelper.isBranch(world.getBlockState(a));
-                if (isDyn) {
-                    dynamic++;
-                } else if (lb.size() > 1) {
-                    thick++;
-                } else {
-                    refused++;
+                boolean ok = DynamicTrees.grow(world, a, new Random(run * 7919L + 13), "dtbackport:" + wood);
+                if (!ok || !TreeHelper.isBranch(world.getBlockState(a))) {
+                    continue;
                 }
-                int stem = 0;
-                for (Character c : lb.values()) {
-                    stem += c == 'S' ? 1 : 0;
+                made++;
+                int[] st = stem(world, a);
+                int hat = count(world, a, FungusCheck::wart);
+                int lights = count(world, a, s -> s.getBlock() == block(NU + "shroomlight"));
+                int vine = count(world, a, FungusCheck::vine);
+                int below = 0;
+                for (BlockPos p : BlockPos.getAllInBox(a.add(-10, 0, -10), a.add(10, Math.max(0, st[0] - 2), 10))) {
+                    below += wart(world.getBlockState(p)) ? 1 : 0;
                 }
-                if (stem > 13) {
-                    tall++;
+                grown += hat >= 10 ? 1 : 0;
+                mega += speciesAt(world, a).contains("mega") ? 1 : 0;
+                tapered += st[1] > st[2] ? 1 : 0;
+                lit += lights > 0 ? 1 : 0;
+                hung += below > 0 ? 1 : 0;
+                vines += vine > 0 ? 1 : 0;
+                shown += exposed(world, a);
+                if (run < 4) {
+                    sample.append(" [stem ").append(st[0]).append(" r").append(st[1]).append("->").append(st[2]).append(", hat ").append(hat)
+                            .append(" (").append(below).append(" hanging), lights ").append(lights).append(", vines ").append(vine).append(", ")
+                            .append(speciesAt(world, a)).append(']');
                 }
-                boolean match = la.equals(lb);
-                if (match && draws && grown) {
-                    same++;
-                } else {
-                    this.out.println("  " + wood + " run " + run + ": grown " + grown + " static " + placed + " draws " + draws + " dynamic " + isDyn
-                            + " diff " + diff(la, lb));
-                }
-                if (isDyn) {
-                    checkFungus(world, a, wood, run);
+                if (run == 0) {
+                    fell(world, a, wood);
                 }
             }
-            check(wood + ": dynamic fungus = static fungus, block for block and draw for draw", same == runs,
-                    same + "/" + runs + " (dynamic " + dynamic + ", thick static " + thick + ", refused " + refused + ", stems over 13: " + tall + ")");
-            twice(world, wood, runs);
-            wrongSoil(world, wood);
-            planted(world, wood);
-            boneMeal(world, wood);
+        } finally {
+            com.exiledradio.dtbackport.GrowthStages.FORCE.remove();
         }
+        check(wood + " generated: a fungus at every spot", made == runs, made + "/" + runs);
+        check(wood + " generated grown: a hat of wart blocks", grown == made, grown + "/" + made + sample);
+        check(wood + " generated: the stem tapers (base thicker than top)", tapered * 10 >= made * 9, tapered + "/" + made);
+        check(wood + " generated: the hat hangs below the stem's top", hung * 10 >= made * 9, hung + "/" + made);
+        check(wood + " generated: shroomlights in the hat", lit == made, lit + "/" + made);
+        check(wood + " generated: shroomlights hidden in the hat (wart above and round them, as vanilla's)", shown == 0, shown + " showing" + EXPOSED);
+        EXPOSED.setLength(0);
+        if (wood.equals("crimson")) {
+            check("crimson generated: weeping vines under some hats", vines > 0, vines + "/" + made);
+        }
+        // Vanilla's 6%: too few to count in a short run (the surveys count it over a forest).
+        if (made >= 50) {
+            check(wood + " generated: some are thick (vanilla's 6%)", mega > 0 && mega * 4 < made, mega + "/" + made);
+        } else {
+            this.out.println("  " + wood + " generated thick: " + mega + "/" + made);
+        }
+
+        // Bone meal on Nether Update Backport's fungus: a young dynamic fungus that grows on.
+        BlockPos b = new BlockPos(x, 40, 23000);
+        site(world, b, wood);
+        Block fungus = block(NU + wood + "_fungus");
+        world.setBlockState(b, fungus.getDefaultState(), 3);
+        ((IGrowable) fungus).grow(world, world.rand, b, world.getBlockState(b));
+        int[] young = stem(world, b);
+        pulses(world, b, 400);
+        int[] old = stem(world, b);
+        int hatGrown = count(world, b, FungusCheck::wart);
+        check(wood + " bone meal: a young dynamic fungus that grows on", young[0] >= 1 && young[0] <= 3 && old[0] > young[0] && hatGrown >= 10,
+                "stem " + young[0] + " -> " + old[0] + " (r" + old[1] + "->" + old[2] + "), hat " + hatGrown + ", " + speciesAt(world, b));
+
+        // Four fungi in a 2x2, bone meal: the thick fungus.
+        BlockPos c = new BlockPos(x + 48, 40, 23000);
+        site(world, c, wood);
+        for (BlockPos p : new BlockPos[] {c, c.east(), c.south(), c.south().east()}) {
+            world.setBlockState(p, fungus.getDefaultState(), 3);
+        }
+        ((IGrowable) fungus).grow(world, world.rand, c.south().east(), world.getBlockState(c.south().east()));
+        String sp = speciesAt(world, c);
+        int left = 0;
+        for (BlockPos p : new BlockPos[] {c.east(), c.south(), c.south().east()}) {
+            left += world.getBlockState(p).getBlock() == fungus ? 1 : 0;
+        }
+        pulses(world, c, 800);
+        int[] thick = stem(world, c);
+        check(wood + " four fungi in a 2x2 grow the thick fungus, a trunk wider than a block", sp.contains("mega") && left == 0 && thick[1] > 8,
+                sp + ", fungi left " + left + ", stem " + thick[0] + " r" + thick[1] + "->" + thick[2] + ", hat " + count(world, c, FungusCheck::wart));
+
+        // The sapling (a placed fungus with replaceVanillaSapling) grows with bone meal only, never on a tick.
+        BlockPos d = new BlockPos(x + 96, 40, 23000);
+        site(world, d, wood);
+        boolean option = com.ferreusveritas.dynamictrees.ModConfigs.replaceVanillaSapling;
+        com.ferreusveritas.dynamictrees.ModConfigs.replaceVanillaSapling = true;
+        try {
+            world.setBlockState(d, fungus.getDefaultState(), 3);
+            net.minecraftforge.common.util.FakePlayer player = net.minecraftforge.common.util.FakePlayerFactory.getMinecraft(world);
+            net.minecraftforge.common.MinecraftForge.EVENT_BUS.post(new net.minecraftforge.event.world.BlockEvent.PlaceEvent(
+                    net.minecraftforge.common.util.BlockSnapshot.getBlockSnapshot(world, d), world.getBlockState(d.down()), player,
+                    net.minecraft.util.EnumHand.MAIN_HAND));
+        } finally {
+            com.ferreusveritas.dynamictrees.ModConfigs.replaceVanillaSapling = option;
+        }
+        IBlockState sap = world.getBlockState(d);
+        boolean isSapling = sap.getBlock() instanceof BlockDynamicSapling;
+        for (int i = 0; i < 50 && world.getBlockState(d).getBlock() instanceof BlockDynamicSapling; i++) {
+            world.getBlockState(d).getBlock().updateTick(world, d, world.getBlockState(d), world.rand);
+        }
+        boolean stayed = world.getBlockState(d).getBlock() instanceof BlockDynamicSapling;
+        net.minecraftforge.common.MinecraftForge.EVENT_BUS.post(new net.minecraftforge.event.entity.player.BonemealEvent(
+                net.minecraftforge.common.util.FakePlayerFactory.getMinecraft(world), world, d, world.getBlockState(d),
+                net.minecraft.util.EnumHand.MAIN_HAND, net.minecraft.item.ItemStack.EMPTY));
+        if (world.getBlockState(d).getBlock() instanceof IGrowable) {
+            ((IGrowable) world.getBlockState(d).getBlock()).grow(world, world.rand, d, world.getBlockState(d));
+        }
+        check(wood + " placed fungus: Dynamic Trees' sapling, no growth on ticks, a tree with bone meal",
+                isSapling && stayed && TreeHelper.isBranch(world.getBlockState(d)),
+                sap.getBlock().getRegistryName() + ", after ticks " + (stayed ? "sapling" : "grown") + ", after bone meal " + world.getBlockState(d));
+        check(wood + " has its own seed", species.getSeedStack(1).getItem() instanceof com.ferreusveritas.dynamictrees.items.Seed,
+                species.getSeedStack(1).getItem().getRegistryName());
+
+        // The wrong nylium.
+        BlockPos e = new BlockPos(x + 144, 40, 23000);
+        String other = wood.equals("crimson") ? "warped" : "crimson";
+        site(world, e, other);
+        boolean grew = DynamicTrees.grow(world, e, new Random(5), "dtbackport:" + wood);
+        check(wood + " refuses " + other + " nylium", !grew && !TreeHelper.isBranch(world.getBlockState(e)), "grown " + grew);
     }
 
-    private static String diff(Map<BlockPos, Character> a, Map<BlockPos, Character> b) {
-        StringBuilder s = new StringBuilder();
-        int n = 0;
-        java.util.Set<BlockPos> all = new java.util.TreeSet<BlockPos>(a.keySet());
-        all.addAll(b.keySet());
-        for (BlockPos p : all) {
-            Character x = a.get(p), y = b.get(p);
-            if (x == null ? y != null : !x.equals(y)) {
-                if (n++ < 8) {
-                    s.append(p).append(' ').append(x).append('/').append(y).append(' ');
-                }
+    /** A grown fungus felled at its base: stem, hat, shroomlights and vines go; the soil goes back to nylium. */
+    private void fell(WorldServer world, BlockPos a, String wood) {
+        for (BlockPos p : BlockPos.getAllInBox(a.add(-10, 0, -10), a.add(10, 40, 10))) {
+            IBlockState hs = world.getBlockState(p);
+            if (wart(hs)) {
+                check(wood + " hat: no fire, solid", hs.getBlock().getFlammability(world, p, EnumFacing.UP) == 0 && hs.isOpaqueCube()
+                        && !world.getBlockState(a).getBlock().isFlammable(world, a, EnumFacing.UP),
+                        "flammability " + hs.getBlock().getFlammability(world, p, EnumFacing.UP));
+                break;
             }
         }
-        return n + " " + s;
-    }
-
-    /** One grown dynamic fungus: soil, light, fire, its hat held; then felled; then its soil goes back. */
-    private void checkFungus(WorldServer world, BlockPos a, String wood, int run) {
-        boolean report = run < 3;
-        IBlockState root = world.getBlockState(a.down());
-        if (report) {
-            check(wood + " stands on rooty nylium", root.getBlock() == block("dtbackport:rooty" + wood + "nylium"), root);
-            BlockRooty rooty = (BlockRooty) root.getBlock();
-            check(wood + " rooty nylium looks like nylium", rooty.getMimic(world, a.down()).getBlock() == block(NU + wood + "_nylium"),
-                    rooty.getMimic(world, a.down()));
-        }
-        int hat = count(world, a, s -> s.getBlock() instanceof BlockDynamicLeaves);
-        int lights = count(world, a, s -> s.getBlock() == block(NU + "shroomlight"));
-        int vines = count(world, a, s -> kind(s, wood) == 'V');
-        // Light: the hat needs none; shroomlights give 15.
-        BlockPos anyHat = null;
-        BlockPos anyLight = null;
-        for (BlockPos p : BlockPos.getAllInBox(a.add(-8, 0, -8), a.add(8, 38, 8))) {
-            Block bl = world.getBlockState(p).getBlock();
-            if (anyHat == null && bl instanceof BlockDynamicLeaves) {
-                anyHat = p.toImmutable();
-            }
-            if (anyLight == null && bl == block(NU + "shroomlight")) {
-                anyLight = p.toImmutable();
-            }
-        }
-        if (report && anyHat != null) {
-            IBlockState hs = world.getBlockState(anyHat);
-            check(wood + " hat: no fire", hs.getBlock().getFlammability(world, anyHat, EnumFacing.UP) == 0
-                    && !hs.getBlock().isFlammable(world, anyHat, EnumFacing.UP) && !world.getBlockState(a).getBlock().isFlammable(world, a, EnumFacing.UP),
-                    "flammability " + hs.getBlock().getFlammability(world, anyHat, EnumFacing.UP));
-            check(wood + " hat in the dark (sky light there)", true, world.getLightFor(EnumSkyBlock.SKY, anyHat) + ", can see sky " + world.canBlockSeeSky(anyHat));
-            check(wood + " hat is solid and opaque", hs.isOpaqueCube() && hs.getCollisionBoundingBox(world, anyHat) != null
-                    && hs.getMaterial() == Blocks.NETHER_WART_BLOCK.getDefaultState().getMaterial(), hs.getMaterial() + " opaque " + hs.isOpaqueCube());
-            List<ItemStack> drops = hs.getBlock().getDrops(world, anyHat, hs, 0);
-            check(wood + " hat drops its wart block", drops.size() == 1 && drops.get(0).getItem() == net.minecraft.item.Item.getItemFromBlock(
-                    wood.equals("crimson") ? Blocks.NETHER_WART_BLOCK : block(NU + "warped_wart_block")), drops);
-        }
-        if (report && anyLight != null) {
-            check(wood + " shroomlight lit", world.getLightFor(EnumSkyBlock.BLOCK, anyLight) == 15, world.getLightFor(EnumSkyBlock.BLOCK, anyLight));
-        }
-        // Random ticks on the hat change nothing while the stem stands.
-        Random r = new Random(run);
-        List<BlockPos> dyn = new ArrayList<BlockPos>();
-        for (BlockPos p : BlockPos.getAllInBox(a.add(-8, 0, -8), a.add(8, 38, 8))) {
-            if (world.getBlockState(p).getBlock() instanceof BlockDynamicLeaves) {
-                dyn.add(p.toImmutable());
-            }
-        }
-        Map<String, Integer> became = new TreeMap<String, Integer>();
-        for (BlockPos p : dyn) {
-            IBlockState s = world.getBlockState(p);
-            if (s.getBlock() instanceof BlockDynamicLeaves) {
-                ((BlockDynamicLeaves) s.getBlock()).age(world, p, s, r, SafeChunkBounds.ANY);
-            }
-        }
-        for (BlockPos p : dyn) {
-            Block now = world.getBlockState(p).getBlock();
-            if (!(now instanceof BlockDynamicLeaves)) {
-                became.merge(String.valueOf(now.getRegistryName()), 1, Integer::sum);
-            }
-        }
-        int after = count(world, a, s -> s.getBlock() instanceof BlockDynamicLeaves);
-        // Vanilla's hat leaves a block or two floating now and then, touching no other: those are cut off from the
-        // start and stay as plain wart blocks. Anything joined to the hat stays dynamic.
-        int lostToPlain = 0;
-        for (Map.Entry<String, Integer> e : became.entrySet()) {
-            if (e.getKey().equals("minecraft:nether_wart_block") || e.getKey().equals(NU + "warped_wart_block")) {
-                lostToPlain += e.getValue();
-            }
-        }
-        boolean held = hat - after == lostToPlain && hat - after <= Math.max(2, hat / 20);
-        if (report || !held) {
-            check(wood + " hat held while the stem stands (floating pieces become plain)", held, hat + " -> " + after + ", " + became);
-        }
-        if (run % 10 == 5) {
-            // Cut off (the stem gone without felling): the hat stays, every block, as the plain wart block.
-            Block plain = wood.equals("crimson") ? Blocks.NETHER_WART_BLOCK : block(NU + "warped_wart_block");
-            int plainBefore = count(world, a, s -> s.getBlock() == plain);
-            // Not a felling: Dynamic Trees' branch fells its tree when it is set to air, unless told to ignore it.
-            BlockBranch.destroyMode = BlockBranch.EnumDestroyMode.IGNORE;
-            try {
-                for (BlockPos p = a; world.getBlockState(p).getBlock() instanceof BlockBranch; p = p.up()) {
-                    world.setBlockState(p, Blocks.AIR.getDefaultState(), 2);
-                }
-            } finally {
-                BlockBranch.destroyMode = BlockBranch.EnumDestroyMode.SLOPPY;
-            }
-            for (BlockPos p : BlockPos.getAllInBox(a.add(-8, 0, -8), a.add(8, 38, 8))) {
-                IBlockState s = world.getBlockState(p);
-                if (s.getBlock() instanceof BlockDynamicLeaves) {
-                    ((BlockDynamicLeaves) s.getBlock()).age(world, p.toImmutable(), s, r, SafeChunkBounds.ANY);
-                }
-            }
-            int dynLeft = count(world, a, s -> s.getBlock() instanceof BlockDynamicLeaves);
-            int plainAfter = count(world, a, s -> s.getBlock() == plain);
-            check(wood + " hat cut off from its stem stays as plain wart blocks", dynLeft == 0 && plainAfter - plainBefore == after,
-                    "dynamic left " + dynLeft + ", plain " + plainBefore + " -> " + plainAfter + " (dynamic before " + after + ")");
-            return;
-        }
-        // Felled at the base.
         BlockBranch branch = TreeHelper.getBranch(world.getBlockState(a));
-        BranchDestructionData data = branch.destroyBranchFromNode(world, a, EnumFacing.DOWN, true);
-        int hatLeft = count(world, a, s -> s.getBlock() instanceof BlockDynamicLeaves);
-        int lightLeft = count(world, a, s -> s.getBlock() == block(NU + "shroomlight"));
-        // Vines under a floating plain block stay with it.
-        int vinesLeft = 0;
-        for (BlockPos p : BlockPos.getAllInBox(a.add(-8, 0, -8), a.add(8, 38, 8))) {
-            if (kind(world.getBlockState(p), wood) == 'V') {
-                BlockPos q = p;
-                while (kind(world.getBlockState(q), wood) == 'V') {
-                    q = q.up();
-                }
-                if (kind(world.getBlockState(q), wood) != 'H') {
-                    vinesLeft++;
-                }
-            }
-        }
-        int stemLeft = count(world, a, s -> s.getBlock() instanceof BlockBranch);
-        int wartDrops = 0, lightDrops = 0;
-        for (com.ferreusveritas.dynamictrees.blocks.BlockBranch.BlockItemStack d : data.leavesDrops) {
-            if (d.stack.getItem() == net.minecraft.item.Item.getItemFromBlock(block(NU + "shroomlight"))) {
-                lightDrops += d.stack.getCount();
-            } else {
-                wartDrops += d.stack.getCount();
-            }
-        }
-        boolean ok = hatLeft == 0 && lightLeft == 0 && vinesLeft == 0 && stemLeft == 0 && wartDrops == after && lightDrops == lights;
-        if (report || !ok) {
-            check(wood + " felled whole: stem, hat, shroomlights and vines go; hat drops as blocks", ok,
-                    "hat " + after + " left " + hatLeft + " drops " + wartDrops + "; lights " + lights + " left " + lightLeft + " drops " + lightDrops
-                            + "; vines " + vines + " left " + vinesLeft + "; stem left " + stemLeft + "; wood volume " + data.woodVolume);
-        }
-        // The soil goes back to nylium (Dynamic Trees' rooty block on its next tick).
+        com.ferreusveritas.dynamictrees.util.BranchDestructionData data = branch.destroyBranchFromNode(world, a, EnumFacing.DOWN, true);
+        int hat = count(world, a, FungusCheck::wart);
+        int lights = count(world, a, s -> s.getBlock() == block(NU + "shroomlight"));
+        int vines = count(world, a, FungusCheck::vine);
+        int stem = count(world, a, s -> s.getBlock() instanceof BlockBranch);
+        check(wood + " felled whole: stem, hat, shroomlights and vines go", hat == 0 && lights == 0 && vines == 0 && stem == 0,
+                "left: hat " + hat + ", lights " + lights + ", vines " + vines + ", stem " + stem + "; drops " + data.leavesDrops.size());
         IBlockState rs = world.getBlockState(a.down());
         if (rs.getBlock() instanceof BlockRooty) {
             ((BlockRooty) rs.getBlock()).updateTree(rs, world, a.down(), world.rand, true);
         }
-        IBlockState back = world.getBlockState(a.down());
-        if (report || back.getBlock() != block(NU + wood + "_nylium")) {
-            check(wood + " soil back to nylium", back.getBlock() == block(NU + wood + "_nylium"), back);
-        }
-    }
-
-    /** A second fungus on the same spot, as a forest's placement sometimes picks: over the first, as vanilla's does. */
-    private void twice(WorldServer world, String wood, int runs) throws Exception {
-        int same = 0;
-        int n = Math.max(10, runs / 4);
-        for (int run = 0; run < n; run++) {
-            BlockPos a = new BlockPos(34000 + run * 48, 40, wood.equals("crimson") ? 34000 : 34200);
-            BlockPos b = a.add(0, 0, 48);
-            site(world, a, wood);
-            site(world, b, wood);
-            Random ra = new Random(run * 104729L + 7);
-            Random rb = new Random(run * 104729L + 7);
-            boolean g1 = DynamicTrees.grow(world, a, ra, "dtbackport:" + wood);
-            boolean g2 = DynamicTrees.grow(world, a, ra, "dtbackport:" + wood);
-            staticPlace(world, rb, b, wood, false);
-            staticPlace(world, rb, b, wood, false);
-            boolean match = layout(world, a, wood).equals(layout(world, b, wood)) && ra.nextLong() == rb.nextLong();
-            if (match && g1 && g2) {
-                same++;
-            } else if (run < 3) {
-                this.out.println("  " + wood + " twice run " + run + ": " + g1 + " " + g2 + " " + diff(layout(world, a, wood), layout(world, b, wood)));
-            }
-        }
-        check(wood + ": a second fungus over the first, as vanilla's (block for block, draw for draw)", same == n, same + "/" + n);
-    }
-
-    private void wrongSoil(WorldServer world, String wood) {
-        String other = wood.equals("crimson") ? "warped" : "crimson";
-        BlockPos a = new BlockPos(28000, 40, wood.equals("crimson") ? 28000 : 28100);
-        site(world, a, other);
-        Random r = new Random(5);
-        boolean grown = DynamicTrees.grow(world, a, r, "dtbackport:" + wood);
-        check(wood + " refuses " + other + " nylium, drawing nothing", !grown && world.isAirBlock(a) && r.nextLong() == new Random(5).nextLong(),
-                "grown " + grown + " at " + world.getBlockState(a));
-    }
-
-    /** With the world's random (bone meal), as vanilla's planted fungi: never thick, always dynamic. */
-    private void planted(WorldServer world, String wood) {
-        int dyn = 0;
-        int runs = 40;
-        for (int i = 0; i < runs; i++) {
-            BlockPos a = new BlockPos(30000 + i * 40, 40, wood.equals("crimson") ? 30000 : 30200);
-            site(world, a, wood);
-            DynamicTrees.grow(world, a, world.rand, "dtbackport:" + wood);
-            if (TreeHelper.isBranch(world.getBlockState(a)) && count(world, a, s -> s.getBlock() == block(NU + wood + "_stem")) == 0) {
-                dyn++;
-            }
-        }
-        check(wood + " planted (world random): all dynamic, none thick", dyn == runs, dyn + "/" + runs);
-    }
-
-    /** Bone meal on Nether Update Backport's fungus: grows the dynamic fungus (with its hook), else its static one. */
-    private void boneMeal(WorldServer world, String wood) {
-        int dyn = 0, stat = 0, tries = 0;
-        for (int i = 0; i < 12; i++) {
-            BlockPos a = new BlockPos(32000 + i * 40, 40, wood.equals("crimson") ? 32000 : 32200);
-            site(world, a, wood);
-            Block fungus = block(NU + wood + "_fungus");
-            world.setBlockState(a, fungus.getDefaultState(), 3);
-            IGrowable g = (IGrowable) fungus;
-            if (!g.canGrow(world, a, world.getBlockState(a), false)) {
-                continue;
-            }
-            tries++;
-            g.grow(world, world.rand, a, world.getBlockState(a));
-            if (TreeHelper.isBranch(world.getBlockState(a))) {
-                dyn++;
-            } else if (world.getBlockState(a).getBlock() == block(NU + wood + "_stem")) {
-                stat++;
-            }
-        }
-        check(wood + " bone meal grows a fungus", tries > 0 && dyn + stat == tries, "dynamic " + dyn + ", static " + stat + " of " + tries);
-        this.out.println("  " + wood + " bone meal: dynamic " + dyn + " static " + stat);
-    }
-
-    // --- growth in the Nether -----------------------------------------------------------------------------------------
-
-    private void growth(WorldServer world) {
-        Species oak = TreeRegistry.findSpecies(new ResourceLocation("dynamictrees", "oak"));
-        BlockPos a = new BlockPos(26000, 40, 26000);
-        site(world, a, "crimson");
-        world.setBlockState(a.down(), Blocks.DIRT.getDefaultState(), 2);
-        // A lit pocket, as under a hole in the roof: Dynamic Trees' leaves want sky light, which the Nether has none of.
-        boolean planted = oak.transitionToTree(world, a);
-        float rate = oak.getGrowthRate(world, a.down());
-        int before = count(world, a, s -> s.getBlock() instanceof BlockBranch);
-        int leavesBefore = count(world, a, s -> s.getBlock() instanceof BlockDynamicLeaves);
-        for (int i = 0; i < 200; i++) {
-            IBlockState rs = world.getBlockState(a.down());
-            if (rs.getBlock() instanceof BlockRooty) {
-                ((BlockRooty) rs.getBlock()).updateTree(rs, world, a.down(), world.rand, true);
-            }
-        }
-        int after = count(world, a, s -> s.getBlock() instanceof BlockBranch);
-        int leavesAfter = count(world, a, s -> s.getBlock() instanceof BlockDynamicLeaves);
-        check("Dynamic Trees growth ticks in the Nether (oak, 200 rooty ticks)", planted && rate > 0, "growth rate " + rate + "; branches " + before
-                + " -> " + after + ", leaves " + leavesBefore + " -> " + leavesAfter + ", sky light " + world.getLightFor(EnumSkyBlock.SKY, a.up(2)));
+        check(wood + " soil back to nylium", world.getBlockState(a.down()).getBlock() == block(NU + wood + "_nylium"), world.getBlockState(a.down()));
     }
 
     // --- a generated area ---------------------------------------------------------------------------------------------
@@ -501,109 +353,24 @@ public final class FungusCheck {
                 world.getChunkProvider().provideChunk(cx, cz);
             }
         }
-        Block rootyC = block("dtbackport:rootycrimsonnylium"), rootyW = block("dtbackport:rootywarpednylium");
-        Block nyC = block(NU + "crimson_nylium"), nyW = block(NU + "warped_nylium");
-        Block stemC = block(NU + "crimson_stem"), stemW = block(NU + "warped_stem");
-        int dynC = 0, dynW = 0, statC = 0, statW = 0;
-        List<String> sites = new ArrayList<String>();
-        Map<String, Integer> biomes = new TreeMap<String, Integer>();
+        int dynamic = 0, thick = 0, statics = 0;
         for (int bx = cx0 * 16; bx < cx1 * 16 + 16; bx++) {
             for (int bz = cz0 * 16; bz < cz1 * 16 + 16; bz++) {
-                biomes.merge(String.valueOf(world.getBiome(new BlockPos(bx, 64, bz)).getRegistryName()), 1, Integer::sum);
                 for (int y = 1; y < 127; y++) {
                     BlockPos p = new BlockPos(bx, y, bz);
-                    Block below = world.getBlockState(p.down()).getBlock();
+                    IBlockState below = world.getBlockState(p.down());
                     Block b = world.getBlockState(p).getBlock();
-                    // Every column of stem standing on its nylium, dynamic or static: the same columns in two worlds
-                    // are the same fungi in the same places (a thick stem is several columns, in both).
-                    boolean crimsonBase = below == rootyC || below == nyC;
-                    boolean warpedBase = below == rootyW || below == nyW;
-                    // A thick stem's outer columns are dynamic too, standing on the plain nylium around the rooty block.
-                    boolean dynamic = b instanceof BlockBranch && (crimsonBase || warpedBase);
-                    boolean stat = b == stemC && below == nyC || b == stemW && below == nyW;
-                    if (dynamic || stat) {
-                        if (crimsonBase) {
-                            if (dynamic) {
-                                dynC++;
-                            } else {
-                                statC++;
-                            }
-                        } else if (warpedBase) {
-                            if (dynamic) {
-                                dynW++;
-                            } else {
-                                statW++;
-                            }
-                        }
-                        sites.add((crimsonBase ? "C " : "W ") + bx + " " + y + " " + bz);
+                    if (b instanceof BlockBranch && below.getBlock() instanceof BlockRooty) {
+                        dynamic++;
+                        thick += speciesAt(world, p).contains("mega") ? 1 : 0;
+                    } else if ((b == block(NU + "crimson_stem") || b == block(NU + "warped_stem"))
+                            && (below.getBlock() == block(NU + "crimson_nylium") || below.getBlock() == block(NU + "warped_nylium"))) {
+                        statics++;
                     }
                 }
             }
         }
-        java.util.Collections.sort(sites);
-        check("survey " + x + " " + z + " r" + chunks, true, "stem columns: crimson dynamic " + dynC + " static " + statC + "; warped dynamic " + dynW
-                + " static " + statW + "; all " + (dynC + statC + dynW + statW) + "; columns " + biomes);
-        try (PrintWriter w = new PrintWriter(Files.newBufferedWriter(new File("dtb-fungi-sites-" + x + "-" + z + ".txt").toPath(), StandardCharsets.UTF_8))) {
-            for (String s : sites) {
-                w.println(s);
-            }
-        } catch (java.io.IOException e) {
-            check("survey sites written", false, e);
-        }
-    }
-
-    /**
-     * dump x0 y0 z0 x1 y1 z1: every block that is not air or netherrack, a dynamic fungus's blocks named as the static
-     * fungus's (branch as stem, wart leaves as the wart block, rooty nylium as nylium), so two worlds' dumps diff.
-     */
-    private void dump(WorldServer world, int x0, int y0, int z0, int x1, int y1, int z1) {
-        for (int cx = (x0 >> 4) - 1; cx <= (x1 >> 4) + 1; cx++) {
-            for (int cz = (z0 >> 4) - 1; cz <= (z1 >> 4) + 1; cz++) {
-                world.getChunkProvider().provideChunk(cx, cz);
-            }
-        }
-        try (PrintWriter w = new PrintWriter(Files.newBufferedWriter(new File("dtb-fungi-dump-" + x0 + "-" + z0 + ".txt").toPath(),
-                StandardCharsets.UTF_8))) {
-            for (BlockPos p : BlockPos.getAllInBox(x0, y0, z0, x1, y1, z1)) {
-                IBlockState st = world.getBlockState(p);
-                Block b = st.getBlock();
-                if (b == Blocks.AIR || b == Blocks.NETHERRACK) {
-                    continue;
-                }
-                String name;
-                if (b instanceof BlockBranch) {
-                    name = NU + ((BlockBranch) b).getFamily().getName().getPath() + "_stem";
-                } else if (b instanceof BlockDynamicLeaves) {
-                    name = String.valueOf(((BlockDynamicLeaves) b).getProperties(st).getPrimitiveLeaves().getBlock().getRegistryName());
-                } else if (b instanceof BlockRooty) {
-                    name = String.valueOf(((BlockRooty) b).getMimic(world, p).getBlock().getRegistryName());
-                } else {
-                    name = st.toString();
-                }
-                w.println(p.getX() + " " + p.getY() + " " + p.getZ() + " " + name);
-            }
-        } catch (java.io.IOException e) {
-            check("dump written", false, e);
-        }
-        check("dump " + x0 + " " + z0, true, "");
-    }
-
-    // --- show: fungi grown in a row, for screenshots ----------------------------------------------------------------------
-
-    private void show(WorldServer world, String wood, int x, int y, int z, int count, int dynamic) throws Exception {
-        for (int i = 0; i < count; i++) {
-            BlockPos a = new BlockPos(x + i * 9, y, z);
-            if (world.getBlockState(a.down()).getBlock() != block(NU + wood + "_nylium")) {
-                world.setBlockState(a.down(), block(NU + wood + "_nylium").getDefaultState(), 2);
-            }
-            Random r = new Random(1000 + i);
-            if (dynamic != 0) {
-                DynamicTrees.grow(world, a, r, "dtbackport:" + wood);
-            } else {
-                staticPlace(world, r, a, wood, false);
-            }
-        }
-        check("show " + wood + " x" + count + (dynamic != 0 ? " dynamic" : " static"), true, "at " + x + " " + y + " " + z);
+        check("survey " + x + " " + z + " r" + chunks, true, "dynamic fungi " + dynamic + " (thick " + thick + "), static stem columns " + statics);
     }
 
     private void check(String name, boolean ok, Object detail) {

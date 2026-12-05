@@ -123,7 +123,21 @@ final class BackportSpecies extends Species {
 
     @Override
     public boolean isThick() {
-        return dark() || super.isThick();
+        return dark() || mega() || super.isThick();
+    }
+
+    /** A thick fungus (vanilla's 3x3 stem): Dynamic Trees' thick trunk. */
+    boolean mega() {
+        return this.def != null && this.def.name.startsWith("mega");
+    }
+
+    @Override
+    public com.ferreusveritas.dynamictrees.blocks.BlockRooty getRootyBlock(World world, BlockPos rootPos) {
+        Trees.Def d = ((BackportFamily) getFamily()).def;
+        if (d.fungus && d.rooty != null) {
+            return getRequiresTileEntity(world, rootPos) ? d.rootySpecies : d.rooty;
+        }
+        return super.getRootyBlock(world, rootPos);
     }
 
     /** As the dark oak rots: a thick dead stump in the shade becomes a red mushroom on podzol. */
@@ -355,6 +369,9 @@ final class BackportSpecies extends Species {
 
     @Override
     public boolean generate(World world, BlockPos rootPos, Biome biome, Random random, int radius, SafeChunkBounds bounds) {
+        if (this.backportFamily.def.fungus) {
+            return generateFungus(world, rootPos, biome, random, radius, bounds);
+        }
         // A creaking heart sits in a grown pale oak's trunk: a creaking pale oak is never one of Dynamic Trees' small ones.
         if (dark() && this.def.name.equals("creakingpaleoak")) {
             radius = Math.max(radius, CREAKING_RADIUS);
@@ -363,10 +380,54 @@ final class BackportSpecies extends Species {
         return floor != null && super.generate(world, floor, biome, random, radius, bounds);
     }
 
+    /**
+     * A fungus where Nether Update Backport puts one (Backport Core's {@code DynamicTrees.grow}). Bone meal hands over
+     * the world's own random ({@code ItemDye.applyBonemeal}): then the fungus becomes a young one that grows on, as a
+     * sapling does, the thick one where four fungi stand in a 2x2. A forest's (any other random) generates as Dynamic
+     * Trees generates its trees, at a growth stage, thick at vanilla's 6%.
+     */
+    private boolean generateFungus(World world, BlockPos rootPos, Biome biome, Random random, int radius, SafeChunkBounds bounds) {
+        Trees.Def d = this.backportFamily.def;
+        BlockPos at = rootPos.up();
+        BackportSpecies mega = d.species.get(1).species;
+        if (random == world.rand) {
+            Block fungus = Trees.block(d.owner, d.saplings.get(0));
+            BlockPos corner = fungus == null ? null : fungusTwoByTwo(world, at, fungus);
+            if (corner != null) {
+                return mega.plant(world, corner, fungus);
+            }
+            return plant(world, at, null);
+        }
+        if (!mega() && new Random(world.getSeed() ^ rootPos.toLong() * 0x9E3779B97F4A7C15L ^ 0x6d656761L).nextFloat() < 0.06F) {
+            return mega.generate(world, rootPos, biome, random, Math.max(radius, 6), bounds);
+        }
+        return super.generate(world, rootPos, biome, random, radius, bounds);
+    }
+
+    /** {@code TreeGrower}'s 2x2 search for four fungi: the north-west corner, or null. */
+    @Nullable
+    private static BlockPos fungusTwoByTwo(World world, BlockPos pos, Block fungus) {
+        for (int i = 0; i >= -1; i--) {
+            for (int j = 0; j >= -1; j--) {
+                BlockPos c = pos.add(i, 0, j);
+                if (world.getBlockState(c).getBlock() == fungus && world.getBlockState(c.east()).getBlock() == fungus
+                        && world.getBlockState(c.south()).getBlock() == fungus && world.getBlockState(c.south().east()).getBlock() == fungus) {
+                    return c;
+                }
+            }
+        }
+        return null;
+    }
+
     // --- soil and seed ------------------------------------------------------------------------------
 
     @Override
     protected void setStandardSoils() {
+        // A fungus grows on its own nylium only, as vanilla's (#nylium of its wood).
+        if (((BackportFamily) this.treeFamily).def.fungus) {
+            addAcceptableSoils(Trees.nyliumSoil(((BackportFamily) this.treeFamily).def));
+            return;
+        }
         // Mud, moss, rooted dirt and pale moss are dirt to every tree ({@link Trees#soils}); clay is the mangrove's own.
         addAcceptableSoils("dirtlike");
         if (((BackportFamily) this.treeFamily).def.throughWater) {
@@ -451,6 +512,14 @@ final class BackportSpecies extends Species {
     /** A dynamic sapling grows into this tree as the backport's sapling does ({@link #plant}). */
     @Override
     public boolean transitionToTree(World world, BlockPos pos) {
+        // A fungus grows only with bone meal, as vanilla's (and modern Dynamic Trees' fungus saplings): never on a tick.
+        if (this.backportFamily.def.fungus) {
+            BlockPos meal = Trees.BONEMEAL.get();
+            Trees.BONEMEAL.remove();
+            if (meal == null || !meal.equals(pos)) {
+                return false;
+            }
+        }
         if (dark()) {
             return super.transitionToTree(world, pos);
         }
@@ -468,6 +537,10 @@ final class BackportSpecies extends Species {
     /** The vanilla trunk placer's logs, then Dynamic Trees-style twigs off its limbs. */
     private Plan buildPlan(Random random) {
         Plan plan = this.def.shape.build(random);
+        // A fungus is its stem and ribs only: no twigs off its stem.
+        if (this.backportFamily.def.fungus) {
+            return plan;
+        }
         // Twigs, then twigs off those, twice: Dynamic Trees' branching is about three levels deep.
         plan.limbTwigs(random, this.backportFamily.def.twigChance, this.backportFamily.def.twigLength);
         plan.limbTwigs(random, this.backportFamily.def.twigChance * 0.8F, this.backportFamily.def.twigLength);
@@ -917,6 +990,9 @@ final class BackportSpecies extends Species {
         java.util.Set<BlockPos> wood = new java.util.HashSet<BlockPos>();
         java.util.Set<BlockPos> leaves = new java.util.HashSet<BlockPos>();
         java.util.List<BlockPos> mosses = new java.util.ArrayList<BlockPos>();
+        // A fungus's shroomlights sit in its hat as wart blocks do: the hat holds through them.
+        Block light = this.backportFamily.def.fungus ? Trees.block(Trees.NU, "shroomlight") : null;
+        java.util.Set<BlockPos> lights = new java.util.HashSet<BlockPos>();
         for (BlockPos q : BlockPos.getAllInBox(lo, hi)) {
             if (!bounds.inBounds(q, true)) {
                 continue;
@@ -928,6 +1004,8 @@ final class BackportSpecies extends Species {
                 leaves.add(q.toImmutable());
             } else if (moss != null && st.getBlock() == moss) {
                 mosses.add(q.toImmutable());
+            } else if (light != null && st.getBlock() == light) {
+                lights.add(q.toImmutable());
             }
         }
         java.util.Set<BlockPos> held = new java.util.HashSet<BlockPos>();
@@ -943,7 +1021,7 @@ final class BackportSpecies extends Species {
             BlockPos q = queue.poll();
             for (EnumFacing f : EnumFacing.VALUES) {
                 BlockPos n = q.offset(f);
-                if (leaves.contains(n) && held.add(n)) {
+                if ((leaves.contains(n) || lights.contains(n)) && held.add(n)) {
                     queue.add(n);
                 }
             }
@@ -962,11 +1040,18 @@ final class BackportSpecies extends Species {
                 }
                 int n = 0;
                 for (EnumFacing f : EnumFacing.VALUES) {
-                    n += leaves.contains(q.offset(f)) && !world.isAirBlock(q.offset(f)) ? 1 : 0;
+                    n += (leaves.contains(q.offset(f)) || lights.contains(q.offset(f))) && !world.isAirBlock(q.offset(f)) ? 1 : 0;
                 }
                 if (n <= 1) {
                     world.setBlockState(q, Blocks.AIR.getDefaultState(), flags);
                 }
+            }
+        }
+        // A fungus's shroomlight sits inside its hat, as vanilla's: one the hat no longer covers (wart gone above it or
+        // beside it, as Dynamic Trees' leaves come and go) goes.
+        for (BlockPos q : lights) {
+            if (inside(q, keepLo, keepHi) && world.getBlockState(q).getBlock() == light && !Decorators.hidden(world, q, light)) {
+                world.setBlockState(q, Blocks.AIR.getDefaultState(), flags);
             }
         }
         // A strand hangs from a leaf, wood or a solid block: one with nothing above goes, all of it.
@@ -1297,6 +1382,9 @@ final class BackportSpecies extends Species {
                     MangroveRoots.grow(world, trunk, world.getSeed() ^ rootPos.toLong(), Math.min(1.0F, grown * 1.6F), grown);
                 }
             }
+        } else if (this.backportFamily.def.fungus && mega()) {
+            // Vanilla's thick fungus stands on a 3x3 stem: the trunk widens to three blocks at the base as it grows.
+            thicken(world, rootPos, plan, grown, 16);
         } else if (family.equals("paleoak")) {
             thicken(world, rootPos, plan, grown);
             if (worldgen && this.def.name.equals("creakingpaleoak")) {
@@ -1439,6 +1527,11 @@ final class BackportSpecies extends Species {
      * across at the base when grown, tapering to a full log under the crown. It never makes a branch thinner.
      */
     private void thicken(World world, BlockPos rootPos, Plan plan, float progress) {
+        thicken(world, rootPos, plan, progress, MAX_EXTRA);
+    }
+
+    /** @param maxExtra how much thicker than a whole log the base grows (radius 8 + this) */
+    private void thicken(World world, BlockPos rootPos, Plan plan, float progress, int maxExtra) {
         // Only the straight lower trunk, two logs short of the first bend or fork: a trunk thicker than a block wraps
         // itself in shell blocks, which would stand where the lean and the limbs grow. And only once the shape is half
         // grown, so a young tree's limbs are never in the way.
@@ -1451,7 +1544,7 @@ final class BackportSpecies extends Species {
             straight++;
         }
         trunk = trunk.subList(0, Math.max(0, straight - 2));
-        int extra = Math.round(MAX_EXTRA * Math.max(0.0F, progress - 0.5F) * 2.0F);
+        int extra = Math.round(maxExtra * Math.max(0.0F, progress - 0.5F) * 2.0F);
         if (extra <= 0 || trunk.isEmpty()) {
             return;
         }

@@ -5,7 +5,7 @@ import com.ferreusveritas.dynamictrees.blocks.LeavesProperties;
 import net.minecraft.block.state.IBlockState;
 
 /** Dynamic leaves that look like, drop like and tint like a backport's leaves block. */
-final class BackportLeavesProperties extends LeavesProperties {
+class BackportLeavesProperties extends LeavesProperties {
 
     private final int smother;
     private final int light;

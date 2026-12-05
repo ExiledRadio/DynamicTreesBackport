@@ -48,6 +48,7 @@ public final class Trees {
     static final String CC = "cavesandcliffsbackport";
     static final String TT = "trickytrialsbackport";
     static final String GD = "gamedropsbackport";
+    static final String NU = "netherupdatebackport";
 
     /** One leaves type of a tree: the backport's leaves block and its fixed sequence number. */
     static final class LeavesDef {
@@ -113,6 +114,15 @@ public final class Trees {
         int minSpacing;
         float growthRate = 1.0F;
         String[] logOwner;
+        /**
+         * A huge fungus ({@code crimson}, {@code warped}): wart-block leaves ({@link WartLeaves}, {@link FungusKit}),
+         * its nylium the only soil ({@link #nylium}, made rooty as {@link RootyNylium}), fireproof stems.
+         */
+        boolean fungus;
+        /** The fungus's nylium ({@code modid:path}). */
+        String nylium;
+        RootyNylium rooty;
+        RootyNylium rootySpecies;
         BackportFamily treeFamily;
 
         Def(String family, String owner, String log, List<LeavesDef> leaves, List<SpeciesDef> species, List<String> saplings,
@@ -203,6 +213,43 @@ public final class Trees {
         // Many short twigs off its limbs: at 0.3 a block their sum is a whole log up to the fork; 0.15 tapers it.
         poplar.tapering = 0.15F;
         DEFS.add(poplar);
+
+        // Huge fungi (Nether Update Backport): a stem of vanilla's height with ribs under a hanging wart hat, the
+        // thick one (vanilla's 3x3 stem) Dynamic Trees' thick trunk, grown from four fungi or 6% of generated ones.
+        for (String wood : new String[] {"crimson", "warped"}) {
+            String wart = wood.equals("crimson") ? "minecraft:nether_wart_block" : "warped_wart_block";
+            Def fungus = new Def(wood, NU, wood + "_stem",
+                    list(new LeavesDef(wart, wood.equals("crimson") ? 8 : 9, "fungus", 0)),
+                    list(new SpeciesDef(wood, Shapes::fungus, 0), new SpeciesDef("mega" + wood, Shapes::megaFungus, 0)),
+                    list(wood + "_fungus"), Collections.<String>emptyList());
+            fungus.fungus = true;
+            fungus.nylium = NU + ":" + wood + "_nylium";
+            fungus.thick = true;
+            fungus.twoByTwo = true;
+            fungus.twigChance = 0.0F;
+            fungus.tapering = 0.15F;
+            DEFS.add(fungus);
+        }
+    }
+
+    /** A leaves or other block name: {@code modid:path}, or a path of the def's own backport. */
+    @Nullable
+    static Block block(Def def, String name) {
+        int colon = name.indexOf(':');
+        return colon > 0 ? block(name.substring(0, colon), name.substring(colon + 1)) : block(def.owner, name);
+    }
+
+    /** Dynamic Trees' soil type of a fungus's nylium. */
+    static String nyliumSoil(Def def) {
+        return "dtb" + def.family + "nylium";
+    }
+
+    /** Set by bone meal on a fungus's dynamic sapling: vanilla's fungi grow only with bone meal, never on their own. */
+    static final ThreadLocal<BlockPos> BONEMEAL = new ThreadLocal<BlockPos>();
+
+    @SubscribeEvent
+    public void bonemeal(net.minecraftforge.event.entity.player.BonemealEvent event) {
+        BONEMEAL.set(event.getPos());
     }
 
     @SafeVarargs
@@ -221,7 +268,6 @@ public final class Trees {
 
     /** Once every item exists: the logs felled trees drop. */
     static void init() {
-        Fungi.init();
         for (Def def : DEFS) {
             if (def.treeFamily != null) {
                 def.treeFamily.resolveLogDrop();
@@ -265,6 +311,17 @@ public final class Trees {
         }
         DirtHelper.registerSoil(Blocks.CLAY, MANGROVE_SOIL);
         DirtHelper.registerSoil(Blocks.SNOW, AZALEA_SNOW);
+        for (Def def : DEFS) {
+            if (def.fungus && def.present()) {
+                Block nylium = block(def, def.nylium);
+                if (nylium != null) {
+                    if (DirtHelper.getSoilFlags(nyliumSoil(def)) == 0) {
+                        DirtHelper.createNewAdjective(nyliumSoil(def));
+                    }
+                    DirtHelper.registerSoil(nylium, nyliumSoil(def));
+                }
+            }
+        }
         Block powderSnow = block(CC, "powder_snow");
         if (powderSnow != null) {
             DirtHelper.registerSoil(powderSnow, AZALEA_SNOW);
@@ -281,23 +338,36 @@ public final class Trees {
             IBlockState log = def.logState();
             List<IBlockState> leaves = new ArrayList<IBlockState>();
             for (LeavesDef l : def.leaves) {
-                Block b = block(def.owner, l.path);
+                Block b = block(def, l.path);
                 leaves.add(b == null ? null : b.getDefaultState());
             }
-            if (log == null || leaves.contains(null)) {
+            Block nylium = def.fungus ? block(def, def.nylium) : null;
+            if (log == null || leaves.contains(null) || def.fungus && nylium == null) {
                 DynamicTreesBackport.LOGGER.warn("{} is installed without its {} tree blocks: no dynamic {}.", def.owner, def.family, def.family);
                 continue;
             }
             for (int i = 0; i < def.leaves.size(); i++) {
                 LeavesDef l = def.leaves.get(i);
-                l.properties = new BackportLeavesProperties(leaves.get(i), l.cellKit.equals("vanilla") ? VanillaFoliageKit.INSTANCE
-                        : TreeRegistry.findCellKit(new ResourceLocation("dynamictrees", l.cellKit)), l.smother, l.light);
-                leavesBlock(l.seq);
+                if (def.fungus) {
+                    l.properties = new WartLeaves.Properties(leaves.get(i));
+                    LeavesPaging.getLeavesMapForModId(DynamicTreesBackport.MOD_ID).computeIfAbsent(l.seq / 4,
+                            k -> (BlockDynamicLeaves) new WartLeaves().setDefaultNaming(DynamicTreesBackport.MOD_ID, "leaves" + k));
+                } else {
+                    l.properties = new BackportLeavesProperties(leaves.get(i), l.cellKit.equals("vanilla") ? VanillaFoliageKit.INSTANCE
+                            : TreeRegistry.findCellKit(new ResourceLocation("dynamictrees", l.cellKit)), l.smother, l.light);
+                    leavesBlock(l.seq);
+                }
                 LeavesPaging.getLeavesBlockForSequence(DynamicTreesBackport.MOD_ID, l.seq, l.properties);
             }
             def.treeFamily = BackportFamily.create(def, log);
             List<Block> blocks = new ArrayList<Block>();
             def.treeFamily.getRegisterableBlocks(blocks);
+            if (def.fungus) {
+                def.rooty = new RootyNylium(def.family, nylium, false);
+                def.rootySpecies = new RootyNylium(def.family, nylium, true);
+                blocks.add(def.rooty);
+                blocks.add(def.rootySpecies);
+            }
             if (def.family.equals("paleoak")) {
                 CreakingHearts.create(def.treeFamily, blocks);
             }
@@ -309,7 +379,6 @@ public final class Trees {
             }
             event.getRegistry().registerAll(blocks.toArray(new Block[0]));
         }
-        Fungi.blocks(event);
         event.getRegistry().registerAll(LeavesPaging.getLeavesMapForModId(DynamicTreesBackport.MOD_ID).values().toArray(new Block[0]));
     }
 
@@ -329,7 +398,6 @@ public final class Trees {
                 event.getRegistry().registerAll(items.toArray(new Item[0]));
             }
         }
-        Fungi.items(event);
     }
 
     @SubscribeEvent
@@ -341,7 +409,6 @@ public final class Trees {
                 }
             }
         }
-        Fungi.species(event);
     }
 
     /**
@@ -514,6 +581,9 @@ public final class Trees {
         }
         if (def.family.equals("paleoak")) {
             return 0; // the creaking pale oak only generates (a pale garden's heart tree), as vanilla's
+        }
+        if (def.fungus) {
+            return 0; // the thick fungus grows from four fungi, or 6% of generated ones (BackportSpecies)
         }
         return random.nextInt(def.species.size());
     }

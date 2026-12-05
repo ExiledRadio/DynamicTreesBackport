@@ -40,6 +40,14 @@ final class BackportFamily extends TreeFamily {
             s.species = new BackportSpecies(this, s);
         }
         setCommonSpecies(def.species.get(0).species);
+        // Nether stems never burn.
+        if (def.fungus && getDynamicBranch() instanceof com.ferreusveritas.dynamictrees.blocks.BlockBranchBasic) {
+            ((com.ferreusveritas.dynamictrees.blocks.BlockBranchBasic) getDynamicBranch()).setFlammability(0).setFireSpreadSpeed(0);
+            if (getDynamicBranch() instanceof com.ferreusveritas.dynamictrees.blocks.BlockBranchThick) {
+                ((com.ferreusveritas.dynamictrees.blocks.BlockBranchBasic) ((com.ferreusveritas.dynamictrees.blocks.BlockBranchThick) getDynamicBranch())
+                        .getPairSide(true)).setFlammability(0).setFireSpreadSpeed(0);
+            }
+        }
         // The tree's seed, drawn as Dynamic Trees draws its acorns: dtbackport:cherryseed, poplarseed and so on.
         def.species.get(0).species.setSeedStack(new ItemStack(new Seed(DynamicTreesBackport.MOD_ID + ":" + def.family + "seed")));
         for (int i = 1; i < def.species.size(); i++) {

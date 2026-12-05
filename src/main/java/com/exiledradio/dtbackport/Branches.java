@@ -234,6 +234,52 @@ final class Branches {
                 drops.add(branch.new BlockItemStack(s, rel));
             }
         }
+        if (((BackportFamily) species.getFamily()).def.fungus) {
+            fellHat(branch, world, cutPos, destroyedLeaves, drops);
+        }
+    }
+
+    /**
+     * A felled fungus takes its hat's shroomlights (beside a felled wart block, dropping as themselves) and breaks the
+     * weeping vines that hung from it, as they break when their support goes.
+     */
+    private static void fellHat(BlockBranch branch, World world, BlockPos cutPos, Map<BlockPos, IBlockState> fallen,
+            List<BlockBranch.BlockItemStack> drops) {
+        net.minecraft.block.Block shroomlight = Trees.block(Trees.NU, "shroomlight");
+        net.minecraft.block.Block tip = Trees.block(Trees.NU, "weeping_vines");
+        net.minecraft.block.Block body = Trees.block(Trees.NU, "weeping_vines_plant");
+        java.util.Set<BlockPos> hat = new java.util.HashSet<BlockPos>();
+        for (BlockPos rel : new ArrayList<BlockPos>(fallen.keySet())) {
+            hat.add(cutPos.add(rel));
+        }
+        java.util.Set<BlockPos> lights = new java.util.HashSet<BlockPos>();
+        for (BlockPos p : hat) {
+            for (BlockPos n : BlockPos.getAllInBox(p.add(-1, -1, -1), p.add(1, 1, 1))) {
+                if (shroomlight != null && world.getBlockState(n).getBlock() == shroomlight) {
+                    lights.add(n.toImmutable());
+                }
+            }
+        }
+        for (BlockPos p : lights) {
+            IBlockState state = world.getBlockState(p);
+            world.setBlockState(p, Blocks.AIR.getDefaultState(), 0);
+            fallen.put(p.subtract(cutPos), state);
+            drops.add(branch.new BlockItemStack(new ItemStack(shroomlight), p.subtract(cutPos)));
+            hat.add(p);
+        }
+        java.util.List<BlockPos> vines = new ArrayList<BlockPos>();
+        for (BlockPos p : hat) {
+            for (BlockPos q = p.down(); tip != null && (world.getBlockState(q).getBlock() == tip || world.getBlockState(q).getBlock() == body); q = q.down()) {
+                vines.add(q);
+            }
+        }
+        vines.sort((x, y) -> y.getY() - x.getY());
+        for (BlockPos q : vines) {
+            net.minecraft.block.Block v = world.getBlockState(q).getBlock();
+            if (v == tip || v == body) {
+                world.destroyBlock(q, true);
+            }
+        }
     }
 
     static final class Basic extends BasicBranch {
