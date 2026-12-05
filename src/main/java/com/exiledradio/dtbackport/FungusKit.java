@@ -17,6 +17,8 @@ final class FungusKit implements ICellKit {
 
     static final FungusKit INSTANCE = new FungusKit();
     private static final int WOOD = 5;
+    /** The thickest wood that waters wart. */
+    static final int THIN = 3;
 
     private static final ICell[] LEAVES = new ICell[5];
     private static final ICell BRANCH = new Leaf(WOOD);
@@ -31,7 +33,9 @@ final class FungusKit implements ICellKit {
 
     private FungusKit() {
         // The cluster Dynamic Trees places round each end at generation: what the solver keeps round one block of wood.
-        this.cluster = new SimpleVoxmap(5, 4, 5).setCenter(new BlockPos(2, 2, 2));
+        // Filled first, centered after: SimpleVoxmap.setVoxel(x, y, z) counts from the center once one is set, and set
+        // first it shifted the whole hat 2 east and 2 south (the user's one-sided hats and bare ribs).
+        SimpleVoxmap cluster = new SimpleVoxmap(5, 4, 5);
         int[][][] h = new int[5][4][5];
         h[2][2][2] = WOOD;
         for (int pass = 0; pass < 6; pass++) {
@@ -58,11 +62,12 @@ final class FungusKit implements ICellKit {
             for (int y = 0; y < 4; y++) {
                 for (int z = 0; z < 5; z++) {
                     if (h[x][y][z] > 0 && h[x][y][z] < WOOD) {
-                        this.cluster.setVoxel(x, y, z, (byte) h[x][y][z]);
+                        cluster.setVoxel(x, y, z, (byte) h[x][y][z]);
                     }
                 }
             }
         }
+        this.cluster = cluster.setCenter(new BlockPos(2, 2, 2));
     }
 
     /** What a cell of this value gives the block on its {@code side}: wood and wet wart every way, drier wart only down. */
@@ -80,8 +85,10 @@ final class FungusKit implements ICellKit {
 
     @Override
     public ICell getCellForBranch(int radius, int meta) {
-        // Only the thin ends water the hat, as Dynamic Trees' own kits: a grown stem carries no wart down its length.
-        return radius == 1 ? BRANCH : LEAVES[0];
+        // The thin wood waters the hat: the ribs and the stem's top in the hat, as they thicken a little with the fungus
+        // (only radius 1 left a thickened rib bare, its wart gone on that side). The stem under the hat is thickened
+        // past this (BackportSpecies.fungusStem), so it carries no wart down its length.
+        return radius <= THIN ? BRANCH : LEAVES[0];
     }
 
     @Override

@@ -1,6 +1,10 @@
 # 1.2.0
 
 *   **Huge crimson and warped fungi** (with Nether Update Backport 1.3.0): Dynamic Trees fungi in the crimson and warped forests, in vanilla's places and shape. The stems taper and thicken as they grow, the wart hats hang in a skirt, with weeping vines and shroomlights hidden inside, as vanilla's. They have their own seeds; a planted fungus grows with bone meal, then keeps growing on its own. About one in sixteen grows a thick trunk up to 3 across, and so do four fungi bone-mealed in a 2x2. Felled, the hat and shroomlights drop as blocks.
+*   **Crimson and warped forests on Dynamic Trees' circles**: fungi stand evenly, about as many as vanilla's, on every floor of the forest, and none in reach of a bastion or fortress.
+*   Fungus hats grow evenly around the stem; no more bare ribs on one side.
+*   Generated fungi are mostly grown, with stems close to a whole block. The thick fungus's 3-wide trunk tapers evenly to a whole block under its hat.
+*   Weeping and twisting vines never float: a vine with nothing holding it goes, and vines in a growing fungus's way give way.
 *   **Mangrove roots grow into the ground**: a prop root reaching dirt, grass, clay, sand, rooted dirt or moss grows into it as muddy mangrove roots, up to 2 blocks deep. Set by `mangrove.growThrough` and `mangrove.groundDepth` in `config/dtbackport.cfg`.
 *   **Creaking hearts drop as vanilla's**: the heart with Silk Touch, otherwise 1 to 3 resin clumps, plus experience from a heart the tree grew.
 *   **The heart glows** with Tricky Trials Backport 1.2.0's Glowing Creaking Hearts on.

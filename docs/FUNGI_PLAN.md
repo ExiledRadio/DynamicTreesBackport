@@ -249,6 +249,32 @@ A vanilla canopy ignores light once placed. At 0 a shaded cherry grows its crown
 ### Order for T1-T5
 One small DTB session at medium effort, branch off `main`, in the order T5, T1, T2, T3, T4. T4 waits on the user's call. Changes ship in DTB's next patch, or in 1.2.0 with the fungi if that's sooner.
 
+## F8. Forest feedback (2026-12-04)
+From the user's play-test of F7 (screens 291, 292): "use the circle rule for placing the trees that dynamic trees does, our warped and crimson seem to be missing a ton of trees. fungus blocks favor growing on one side of the tree leaving bare branches. The 3x3 tree doesnt taper well. trees should probably spawn in a farther growth stage than they are... hanging vines are floating in some places."
+
+Found:
+- Nether Update Backport's spots (8 a floor a chunk, at random) often land beside another fungus's stem or rib. DTB then refused the trunk, so no tree grew there. Spots near the populated area's edge were shrunk to younger stages to fit.
+- The one-sided hats were a bug in `FungusKit`. Dynamic Trees' `SimpleVoxmap.setVoxel(x, y, z)` counts from the map's center once one is set, and the kit set the center before filling the hat's leaf cluster. Every hat was laid 2 blocks east and 2 south of its ribs, with its upper rows cut off. The west and north ribs stood bare.
+- The thick trunk was thickened only to 2 logs short of the first bend, then jumped to Dynamic Trees' thin pole.
+
+Built:
+1. **Circles** (`FungusForests`): crimson and warped forests are placed on Dynamic Trees' own circles (its circle provider and chunk bounds, as its overworld trees). Each circle gets a fungus on every nylium floor of its column, as vanilla's multilayer placement covers every floor. `worldgen/default.json` gives the two biomes only a density (0.95, multipass) and no species, so Dynamic Trees itself places nothing there.
+   - With DTB installed, NU's generated spots grow nothing. NU's `HugeFungus.grow` asks Backport Core's `DynamicTrees.grow` first. `BackportSpecies.generateFungus` answers yes without growing for any call not made by `FungusForests` with a random other than the world's. NU is not changed; bone meal is unchanged.
+   - No fungus where a bastion piece (Core's `ScatteredStructure`, `BASTION_REMNANT`) or a fortress lies within 4 out and 16 up.
+   - Same seed and area, measured against NU's static placement (`-Ddtb.staticFungi=true`), per chunk of open nylium floor: crimson 4.1 static vs 3.6-4.1 on circles; warped 2.4 static vs 5.2-6.7 on circles.
+2. **Even hats**: the cluster is filled first and centered after. The ribs (wood up to radius 3, `FungusKit.THIN`) water the hat, not only radius-1 tips.
+3. **Thick trunk** (`fungusStem`): read from the world, it tapers evenly from radius 24 at the base to a whole block at the lowest rib, about 4 a block. The thick fungus is at least 8 tall, so it has 5 blocks to taper over. Dynamic Trees grows the 3x3 shell only into open blocks, so on a slope or against a neighbor's hat the trunk steps in early. Vanilla's 3x3 stem also only fills open blocks.
+4. **Growth stage**: generated fungi are grown 4 in 5, the rest 60-85% grown. A thick one is always grown. The stem under the hat is a whole block at the base, tapering 2 to the hat, never under radius 4 (wood that thin would water wart down the stem).
+5. **Vines, the pale oak rules**: weeping vines hang and twisting vines stand, under the tidy's hanging-moss rule. A strand with nothing holding it goes, all of it. Strands where a fungus grows give way whole before it grows.
+
+FungusCheck (`fungi 12`, `forest 2`): 57 pass, 0 fail. New lines:
+- generated: wart on all four sides, no bare rib, a whole-block base, at least 5 thick under the hat;
+- forest (5x5 chunks of each forest): no static fungi, density against vanilla's, stems close to a block, even hats, no bare ribs, no floating vines, thick trunks tapering.
+
+13 of the 19 thick trunks surveyed stepped in early where the shell had no room.
+
+Not checked: how it looks in game.
+
 ## Order and who does what
 - **F0 first, alone:** its answers decide F1-F3.
 - **Then F1-F3** in one DTB session.

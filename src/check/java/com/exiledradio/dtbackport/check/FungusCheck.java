@@ -70,8 +70,17 @@ public final class FungusCheck {
                 String[] p = line.split("\\s+");
                 try {
                     if (p[0].equals("fungi")) {
+                        com.exiledradio.dtbackport.FungusForests.FOREST.set(Boolean.TRUE);
+                        try {
+                            for (String wood : new String[] {"crimson", "warped"}) {
+                                fungi(nether, wood, Integer.parseInt(p[1]));
+                            }
+                        } finally {
+                            com.exiledradio.dtbackport.FungusForests.FOREST.remove();
+                        }
+                    } else if (p[0].equals("forest")) {
                         for (String wood : new String[] {"crimson", "warped"}) {
-                            fungi(nether, wood, Integer.parseInt(p[1]));
+                            forest(nether, wood, Integer.parseInt(p[1]));
                         }
                     } else if (p[0].equals("survey")) {
                         survey(nether, Integer.parseInt(p[1]), Integer.parseInt(p[2]), Integer.parseInt(p[3]));
@@ -167,6 +176,164 @@ public final class FungusCheck {
         return new int[] {h, base, top};
     }
 
+    /** The stem's radius up from the spot, while it is wood straight up. */
+    private static int[] radii(WorldServer world, BlockPos at) {
+        java.util.List<Integer> out = new java.util.ArrayList<Integer>();
+        for (BlockPos p = at; TreeHelper.isBranch(world.getBlockState(p)) && out.size() < 40; p = p.up()) {
+            IBlockState s = world.getBlockState(p);
+            out.add(TreeHelper.getBranch(s).getRadius(s));
+        }
+        int[] r = new int[out.size()];
+        for (int i = 0; i < r.length; i++) {
+            r[i] = out.get(i);
+        }
+        return r;
+    }
+
+    /** The stem's radius just under the lowest wart beside it. */
+    private static int underHat(WorldServer world, BlockPos at, int[] radii) {
+        for (int i = 0; i < radii.length; i++) {
+            BlockPos p = at.up(i);
+            for (EnumFacing f : EnumFacing.HORIZONTALS) {
+                if (wart(world.getBlockState(p.offset(f))) || TreeHelper.isBranch(world.getBlockState(p.offset(f)))) {
+                    return i == 0 ? radii[0] : radii[i - 1];
+                }
+            }
+        }
+        return radii.length == 0 ? 0 : radii[radii.length - 1];
+    }
+
+    /** The first log where a thick trunk drops too fast (over 6, or below a whole block while thick), or -1. */
+    private static int fault(int[] r) {
+        if (r.length == 0 || r[0] <= 8) {
+            return 0;
+        }
+        for (int i = 1; i < r.length; i++) {
+            if (r[i - 1] > 8 && (r[i - 1] - r[i] > 6 || r[i] < 8)) {
+                return i;
+            }
+        }
+        return -1;
+    }
+
+    /** Whether something other than air or plants stands round this log, where a thick trunk's shell would go. */
+    private static boolean blocked(WorldServer world, BlockPos log) {
+        for (int dx = -1; dx <= 1; dx++) {
+            for (int dz = -1; dz <= 1; dz++) {
+                BlockPos q = log.add(dx, 0, dz);
+                IBlockState s = world.getBlockState(q);
+                if ((dx != 0 || dz != 0) && !s.getBlock().isAir(s, world, q) && !s.getBlock().isReplaceable(world, q)
+                        && !(s.getBlock() instanceof com.ferreusveritas.dynamictrees.blocks.BlockTrunkShell)) {
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
+
+    /** A thick trunk: from its base down to a whole block, no drop over 6 a block, and none below 8 before the whole block. */
+    private static boolean smooth(int[] r) {
+        for (int i = 1; i < r.length; i++) {
+            if (r[i - 1] > 8 && (r[i - 1] - r[i] > 6 || r[i] < 8)) {
+                return false;
+            }
+        }
+        return r.length > 0 && r[0] > 8;
+    }
+
+    /** This fungus's wood: branches joined to its stem, 6-connected, within 8 of it. */
+    private static java.util.Set<BlockPos> own(WorldServer world, BlockPos at) {
+        java.util.Set<BlockPos> seen = new java.util.HashSet<BlockPos>();
+        java.util.ArrayDeque<BlockPos> queue = new java.util.ArrayDeque<BlockPos>();
+        seen.add(at);
+        queue.add(at);
+        while (!queue.isEmpty() && seen.size() < 2000) {
+            BlockPos q = queue.poll();
+            for (EnumFacing f : EnumFacing.VALUES) {
+                BlockPos n = q.offset(f);
+                if (Math.abs(n.getX() - at.getX()) > 8 || Math.abs(n.getZ() - at.getZ()) > 8 || n.getY() < at.getY() || seen.contains(n)) {
+                    continue;
+                }
+                if (TreeHelper.isBranch(world.getBlockState(n))) {
+                    seen.add(n);
+                    queue.add(n);
+                }
+            }
+        }
+        return seen;
+    }
+
+    /** The ribs: this fungus's wood off the stem's column. */
+    private static java.util.List<BlockPos> ribs(java.util.Set<BlockPos> own, BlockPos at) {
+        java.util.List<BlockPos> out = new java.util.ArrayList<BlockPos>();
+        for (BlockPos p : own) {
+            if (p.getX() != at.getX() || p.getZ() != at.getZ()) {
+                out.add(p);
+            }
+        }
+        return out;
+    }
+
+    /**
+     * Its hat even round the stem: the wart within 2 of its ribs and the stem's top, by quarter (east, west, south,
+     * north of the stem); every quarter holds at least a third of the fullest.
+     */
+    private static boolean even(WorldServer world, BlockPos at, int height) {
+        java.util.Set<BlockPos> own = own(world, at);
+        java.util.List<BlockPos> ribs = ribs(own, at);
+        int low = Integer.MAX_VALUE;
+        for (BlockPos r : ribs) {
+            low = Math.min(low, r.getY());
+        }
+        java.util.Set<BlockPos> hat = new java.util.HashSet<BlockPos>();
+        for (BlockPos w : own) {
+            if (w.getY() < low && !ribs.isEmpty()) {
+                continue;
+            }
+            for (BlockPos p : BlockPos.getAllInBox(w.add(-2, -3, -2), w.add(2, 2, 2))) {
+                if (wart(world.getBlockState(p))) {
+                    hat.add(p.toImmutable());
+                }
+            }
+        }
+        int[] q = new int[4];
+        for (BlockPos p : hat) {
+            int dx = p.getX() - at.getX(), dz = p.getZ() - at.getZ();
+            if (dx > 0) q[0]++;
+            if (dx < 0) q[1]++;
+            if (dz > 0) q[2]++;
+            if (dz < 0) q[3]++;
+        }
+        int max = Math.max(Math.max(q[0], q[1]), Math.max(q[2], q[3]));
+        int min = Math.min(Math.min(q[0], q[1]), Math.min(q[2], q[3]));
+        if (min * 3 < max && EVEN.length() < 300) {
+            EVEN.append(' ').append(java.util.Arrays.toString(q));
+        }
+        return max > 0 && min * 3 >= max;
+    }
+
+    static final StringBuilder EVEN = new StringBuilder();
+    static final StringBuilder BARE = new StringBuilder();
+
+    /** Its rib wood with no wart on any side. */
+    private static int bareRibs(WorldServer world, BlockPos at, boolean mega) {
+        int n = 0;
+        for (BlockPos p : ribs(own(world, at), at)) {
+            boolean any = false;
+            for (EnumFacing f : EnumFacing.VALUES) {
+                any |= wart(world.getBlockState(p.offset(f)));
+            }
+            if (!any) {
+                n++;
+                if (BARE.length() < 300) {
+                    IBlockState s = world.getBlockState(p);
+                    BARE.append(" [").append(p.subtract(at)).append(" r").append(TreeHelper.getBranch(s).getRadius(s)).append(']');
+                }
+            }
+        }
+        return n;
+    }
+
     private static String speciesAt(WorldServer world, BlockPos at) {
         Species s = TreeHelper.getExactSpecies(world, at);
         return s == null ? "none" : String.valueOf(s.getRegistryName());
@@ -193,6 +360,8 @@ public final class FungusCheck {
 
         // Generated (a forest's random), grown: a tapering stem on rooty nylium under a hanging wart hat with shroomlights.
         int grown = 0, mega = 0, tapered = 0, lit = 0, hung = 0, vines = 0, made = 0, shown = 0;
+        int even = 0, bare = 0, whole = 0, thin = 0, smooth = 0, megas = 0;
+        StringBuilder steps = new StringBuilder();
         StringBuilder sample = new StringBuilder();
         com.exiledradio.dtbackport.GrowthStages.FORCE.set(1.0F);
         try {
@@ -219,6 +388,20 @@ public final class FungusCheck {
                 hung += below > 0 ? 1 : 0;
                 vines += vine > 0 ? 1 : 0;
                 shown += exposed(world, a);
+                boolean isMega = speciesAt(world, a).contains("mega");
+                even += even(world, a, st[0]) ? 1 : 0;
+                bare += bareRibs(world, a, isMega);
+                int[] radii = radii(world, a);
+                if (isMega) {
+                    megas++;
+                    smooth += smooth(radii) ? 1 : 0;
+                    if (steps.length() < 300) {
+                        steps.append(' ').append(java.util.Arrays.toString(radii));
+                    }
+                } else {
+                    whole += radii.length > 0 && radii[0] >= 7 ? 1 : 0;
+                    thin += underHat(world, a, radii) < 5 ? 1 : 0;
+                }
                 if (run < 4) {
                     sample.append(" [stem ").append(st[0]).append(" r").append(st[1]).append("->").append(st[2]).append(", hat ").append(hat)
                             .append(" (").append(below).append(" hanging), lights ").append(lights).append(", vines ").append(vine).append(", ")
@@ -236,6 +419,14 @@ public final class FungusCheck {
         check(wood + " generated: the stem tapers (base thicker than top)", tapered * 10 >= made * 9, tapered + "/" + made);
         check(wood + " generated: the hat hangs below the stem's top", hung * 10 >= made * 9, hung + "/" + made);
         check(wood + " generated: shroomlights in the hat", lit == made, lit + "/" + made);
+        check(wood + " generated: wart on all four sides of the hat", even == made, even + "/" + made + EVEN);
+        check(wood + " generated: no bare rib (rib wood with no wart beside it)", bare == 0, bare + " bare" + BARE);
+        BARE.setLength(0);
+        EVEN.setLength(0);
+        check(wood + " generated grown: stem a whole block at the base", whole == made - megas, whole + "/" + (made - megas));
+        check(wood + " generated grown: stem at least 5 thick under the hat", thin == 0, thin + " thinner");
+        check(wood + " generated thick: the trunk tapers evenly (no drop over 6 a block, whole block before it thins)", smooth == megas,
+                smooth + "/" + megas + steps);
         check(wood + " generated: shroomlights hidden in the hat (wart above and round them, as vanilla's)", shown == 0, shown + " showing" + EXPOSED);
         EXPOSED.setLength(0);
         if (wood.equals("crimson")) {
@@ -371,6 +562,140 @@ public final class FungusCheck {
             }
         }
         check("survey " + x + " " + z + " r" + chunks, true, "dynamic fungi " + dynamic + " (thick " + thick + "), static stem columns " + statics);
+    }
+
+    /**
+     * A generated forest: the nearest crimson or warped forest to the origin, the 5x5 chunks round it. Every fungus is a
+     * dynamic one placed on Dynamic Trees' circles: no static fungus, stems close to a block, hats even, no floating vine.
+     */
+    private void forest(WorldServer world, String wood, int chunks) {
+        String biome = NU + wood + "_forest";
+        BlockPos center = null;
+        search:
+        for (int ring = 0; ring <= 40; ring++) {
+            for (int i = -ring; i <= ring; i++) {
+                for (int j = -ring; j <= ring; j++) {
+                    if (Math.max(Math.abs(i), Math.abs(j)) != ring) {
+                        continue;
+                    }
+                    BlockPos p = new BlockPos(i * 64, 64, j * 64);
+                    net.minecraft.world.biome.Biome b = world.getBiomeProvider().getBiome(p);
+                    if (b.getRegistryName() != null && b.getRegistryName().toString().equals(biome)
+                            && allBiome(world, p, biome)) {
+                        center = p;
+                        break search;
+                    }
+                }
+            }
+        }
+        if (center == null) {
+            check(wood + " forest found", false, "none within 2560");
+            return;
+        }
+        int cx0 = (center.getX() >> 4) - chunks, cz0 = (center.getZ() >> 4) - chunks, cx1 = (center.getX() >> 4) + chunks, cz1 = (center.getZ() >> 4) + chunks;
+        for (int cx = cx0 - 2; cx <= cx1 + 2; cx++) {
+            for (int cz = cz0 - 2; cz <= cz1 + 2; cz++) {
+                world.getChunkProvider().provideChunk(cx, cz);
+            }
+        }
+        // Populating the middle chunks needs their neighbors generated; ask for them again so all are populated.
+        for (int cx = cx0 - 1; cx <= cx1 + 1; cx++) {
+            for (int cz = cz0 - 1; cz <= cz1 + 1; cz++) {
+                world.getChunk(cx, cz);
+            }
+        }
+        Block weeping = block(NU + "weeping_vines"), weepingPlant = block(NU + "weeping_vines_plant");
+        Block twisting = block(NU + "twisting_vines"), twistingPlant = block(NU + "twisting_vines_plant");
+        int dynamic = 0, thick = 0, statics = 0, floating = 0, near = 0, uneven = 0, bareRibs = 0, floors = 0, nylium = 0, smooth = 0;
+        StringBuilder trunks = new StringBuilder();
+        int blockedShells = 0;
+        StringBuilder floatAt = new StringBuilder();
+        EVEN.setLength(0);
+        Block ny = block(NU + wood + "_nylium");
+        for (int bx = cx0 * 16; bx < cx1 * 16 + 16; bx++) {
+            for (int bz = cz0 * 16; bz < cz1 * 16 + 16; bz++) {
+                for (int y = 1; y < 127; y++) {
+                    BlockPos p = new BlockPos(bx, y, bz);
+                    IBlockState here = world.getBlockState(p);
+                    Block b = here.getBlock();
+                    IBlockState below = world.getBlockState(p.down());
+                    if (below.getBlock() == ny && world.isAirBlock(p)) {
+                        nylium++;
+                    }
+                    if (b instanceof BlockBranch && below.getBlock() instanceof BlockRooty) {
+                        dynamic++;
+                        boolean mega = speciesAt(world, p).contains("mega");
+                        thick += mega ? 1 : 0;
+                        int[] r = radii(world, p);
+                        if (!mega) {
+                            near += r.length > 0 && r[0] >= 6 ? 1 : 0;
+                        } else {
+                            int fault = fault(r);
+                            if (fault < 0) {
+                                smooth++;
+                            } else if (blocked(world, p.up(fault))) {
+                                smooth++;
+                                blockedShells++;
+                            } else if (trunks.length() < 300) {
+                                trunks.append(' ').append(java.util.Arrays.toString(r)).append('@').append(p);
+                            }
+                        }
+                        uneven += even(world, p, r.length) ? 0 : 1;
+                        bareRibs += bareRibs(world, p, mega) > 0 ? 1 : 0;
+                    } else if ((b == block(NU + "crimson_stem") || b == block(NU + "warped_stem"))
+                            && (below.getBlock() == block(NU + "crimson_nylium") || below.getBlock() == block(NU + "warped_nylium"))) {
+                        statics++;
+                    } else if (b == weeping || b == weepingPlant) {
+                        IBlockState up = world.getBlockState(p.up());
+                        if (up.getBlock() != weeping && up.getBlock() != weepingPlant && !wart(up) && !TreeHelper.isBranch(up)
+                                && !up.isSideSolid(world, p.up(), EnumFacing.DOWN)) {
+                            floating++;
+                            if (floatAt.length() < 200) floatAt.append(' ').append(p).append(" under ").append(up.getBlock().getRegistryName());
+                        }
+                    } else if (b == twisting || b == twistingPlant) {
+                        IBlockState down = below;
+                        if (down.getBlock() != twisting && down.getBlock() != twistingPlant && !wart(down) && !TreeHelper.isBranch(down)
+                                && !down.isSideSolid(world, p.down(), EnumFacing.UP)) {
+                            floating++;
+                            if (floatAt.length() < 200) floatAt.append(' ').append(p).append(" over ").append(down.getBlock().getRegistryName());
+                        }
+                    }
+                }
+            }
+        }
+        int area = (cx1 - cx0 + 1) * (cz1 - cz0 + 1);
+        this.out.println("  " + wood + " circles placed so far: " + java.util.Arrays.toString(com.exiledradio.dtbackport.FungusForests.STATS)
+                + " (circles, floors, near a structure, grown, radius 0-8)");
+        java.util.Arrays.fill(com.exiledradio.dtbackport.FungusForests.STATS, 0);
+        String at = " at " + center + ", " + area + " chunks";
+        check(wood + " forest: fungi on Dynamic Trees' circles, no static ones", statics == 0 && dynamic > 0,
+                "dynamic " + dynamic + " (" + String.format("%.1f", dynamic / (float) area) + " a chunk, thick " + thick + "), static " + statics
+                        + ", open nylium " + nylium + at);
+        // Vanilla's placement (Nether Update Backport's static fungi, -Ddtb.staticFungi=true, same seed and area): 4.1 a
+        // chunk of open nylium floor in the crimson forest, 2.4 in the warped one (most of its 8 tries a floor land on
+        // wart or in a hat). At least 3.5.
+        float perFloor = dynamic * 256.0F / Math.max(1, nylium);
+        check(wood + " forest: about as dense as vanilla's (3.5+ fungi for each chunk of open nylium floor)", perFloor >= 3.5F,
+                String.format("%.1f", perFloor));
+        check(wood + " forest: most stems close to a block (base 6 or more)", near * 10 >= (dynamic - thick) * 7, near + "/" + (dynamic - thick));
+        check(wood + " forest: hats even (wart on all four sides)", uneven * 10 <= dynamic, uneven + "/" + dynamic + EVEN);
+        check(wood + " forest: no bare ribs", bareRibs * 20 <= dynamic, bareRibs + "/" + dynamic + " with one" + BARE);
+        BARE.setLength(0);
+        check(wood + " forest: no floating vines", floating == 0, floating + floatAt.toString());
+        check(wood + " forest: thick trunks taper evenly to a whole block (or step in only where the ground or a neighbor's hat leaves the shell no room)",
+                smooth == thick, smooth + "/" + thick + " (" + blockedShells + " where the shell had no room)" + trunks);
+    }
+
+    private static boolean allBiome(WorldServer world, BlockPos p, String biome) {
+        for (int dx = -40; dx <= 40; dx += 40) {
+            for (int dz = -40; dz <= 40; dz += 40) {
+                net.minecraft.world.biome.Biome b = world.getBiomeProvider().getBiome(p.add(dx, 0, dz));
+                if (b.getRegistryName() == null || !b.getRegistryName().toString().equals(biome)) {
+                    return false;
+                }
+            }
+        }
+        return true;
     }
 
     private void check(String name, boolean ok, Object detail) {

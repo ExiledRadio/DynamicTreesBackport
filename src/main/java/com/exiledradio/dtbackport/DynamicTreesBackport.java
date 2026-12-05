@@ -45,6 +45,7 @@ public final class DynamicTreesBackport {
         Trees.init();
         BeeNestTrees.init();
         DynamicTreeLitter.init();
+        FungusForests.init();
         SaplingNests.init();
         if (event.getSide().isClient()) {
             ClientSetup.colors();

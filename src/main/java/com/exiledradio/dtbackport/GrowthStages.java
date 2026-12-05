@@ -41,6 +41,14 @@ public final class GrowthStages {
             return 1.0F;
         }
         Random r = new Random(world.getSeed() ^ rootPos.toLong() * 0x2545F4914F6CDD1DL ^ 0x73746167L);
+        // A nether forest is mostly grown fungi, stems near a whole block (the user's play-test): a thick one always,
+        // otherwise four in five grown and the rest well on.
+        if (species.isFungus()) {
+            if (species.mega() || r.nextFloat() < 0.8F) {
+                return 1.0F;
+            }
+            return 0.6F + r.nextFloat() * 0.25F;
+        }
         float grownChance = radius >= 7 ? 0.95F : radius >= 5 ? 0.75F : radius >= 4 ? 0.55F : 0.35F;
         if (r.nextFloat() < grownChance) {
             return 1.0F;

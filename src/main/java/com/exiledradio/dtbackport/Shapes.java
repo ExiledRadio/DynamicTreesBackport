@@ -46,6 +46,11 @@ final class Shapes {
         if (r.nextInt(12) == 0) {
             height *= 2;
         }
+        // A thick stem tapers from three blocks to one under its lowest ribs (3 under the top): it needs 5 blocks for
+        // an even taper, so it is at least 8 tall (the user's "the 3x3 tree doesn't taper well").
+        if (thick) {
+            height = Math.max(height, 8);
+        }
         BlockPos top = p.up(BlockPos.ORIGIN, height);
         if (top == null) {
             return p;

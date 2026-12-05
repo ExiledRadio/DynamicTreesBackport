@@ -126,6 +126,11 @@ final class BackportSpecies extends Species {
         return dark() || mega() || super.isThick();
     }
 
+    /** A huge crimson or warped fungus. */
+    boolean isFungus() {
+        return this.backportFamily.def.fungus;
+    }
+
     /** A thick fungus (vanilla's 3x3 stem): Dynamic Trees' thick trunk. */
     boolean mega() {
         return this.def != null && this.def.name.startsWith("mega");
@@ -397,6 +402,14 @@ final class BackportSpecies extends Species {
                 return mega.plant(world, corner, fungus);
             }
             return plant(world, at, null);
+        }
+        // Where the nether's forests are placed on Dynamic Trees' circles (FungusForests), Nether Update Backport's own
+        // generated spots grow nothing: the spot counts as grown, so no static fungus goes in its place either.
+        if (!FungusForests.placing() && FungusForests.places(world)) {
+            return true;
+        }
+        if (FungusForests.STATIC && !FungusForests.placing()) {
+            return false;
         }
         if (!mega() && new Random(world.getSeed() ^ rootPos.toLong() * 0x9E3779B97F4A7C15L ^ 0x6d656761L).nextFloat() < 0.06F) {
             return mega.generate(world, rootPos, biome, random, Math.max(radius, 6), bounds);
@@ -844,6 +857,11 @@ final class BackportSpecies extends Species {
                     return true; // not even a young one fits: no tree here (the spot counts as grown)
                 }
             }
+            // As the pale oak's (ClearVegetation): vines hanging or standing where the fungus goes give way, a whole strand
+            // at a time, so the hat is not cut short and no strand is left hanging from nothing.
+            if (BackportSpecies.this.backportFamily.def.fungus) {
+                clearStrands(world, rootPos, plan, bounds);
+            }
             if (stage < 1.0F && young(world, rootPos, biome, radius, bounds, stage)) {
                 return true;
             }
@@ -874,6 +892,39 @@ final class BackportSpecies extends Species {
             extras(world, rootPos, plan, random, true, bounds);
             tidy(world, rootPos, bounds, 2);
             return true;
+        }
+    }
+
+    /** Vines in the plan's box (its logs, and its hat 3 out and 2 down), whole strands, inside the population bounds. */
+    private static void clearStrands(World world, BlockPos rootPos, Plan plan, SafeChunkBounds bounds) {
+        if (plan.logs().isEmpty()) {
+            return;
+        }
+        java.util.Set<Block> hanging = hanging();
+        java.util.Set<Block> standing = standing();
+        int x0 = Integer.MAX_VALUE, y0 = Integer.MAX_VALUE, z0 = Integer.MAX_VALUE, x1 = Integer.MIN_VALUE, y1 = Integer.MIN_VALUE, z1 = Integer.MIN_VALUE;
+        for (BlockPos p : plan.logs()) {
+            x0 = Math.min(x0, p.getX());
+            y0 = Math.min(y0, p.getY());
+            z0 = Math.min(z0, p.getZ());
+            x1 = Math.max(x1, p.getX());
+            y1 = Math.max(y1, p.getY());
+            z1 = Math.max(z1, p.getZ());
+        }
+        for (BlockPos p : BlockPos.getAllInBox(rootPos.add(x0 - 3, Math.max(1, y0), z0 - 3), rootPos.add(x1 + 3, y1 + 2, z1 + 3))) {
+            if (!bounds.inBounds(p, true)) {
+                continue;
+            }
+            Block b = world.getBlockState(p).getBlock();
+            if (hanging.contains(b) || standing.contains(b)) {
+                BlockPos q = p;
+                while (hanging.contains(world.getBlockState(q.up()).getBlock()) || standing.contains(world.getBlockState(q.up()).getBlock())) {
+                    q = q.up();
+                }
+                for (; hanging.contains(world.getBlockState(q).getBlock()) || standing.contains(world.getBlockState(q).getBlock()); q = q.down()) {
+                    world.setBlockState(q, Blocks.AIR.getDefaultState(), 2);
+                }
+            }
         }
     }
 
@@ -987,6 +1038,10 @@ final class BackportSpecies extends Species {
             hi = keepHi.add(6, 0, 6);
         }
         Block moss = Trees.block(Trees.TT, "pale_hanging_moss");
+        // A fungus's vines follow the hanging moss's rules: weeping vines hang, twisting vines stand.
+        java.util.Set<Block> hanging = hanging();
+        java.util.Set<Block> standing = standing();
+        java.util.List<BlockPos> stands = new java.util.ArrayList<BlockPos>();
         java.util.Set<BlockPos> wood = new java.util.HashSet<BlockPos>();
         java.util.Set<BlockPos> leaves = new java.util.HashSet<BlockPos>();
         java.util.List<BlockPos> mosses = new java.util.ArrayList<BlockPos>();
@@ -1002,8 +1057,10 @@ final class BackportSpecies extends Species {
                 wood.add(q.toImmutable());
             } else if (st.getBlock() instanceof net.minecraft.block.BlockLeaves || TreeHelper.isLeaves(st)) {
                 leaves.add(q.toImmutable());
-            } else if (moss != null && st.getBlock() == moss) {
+            } else if (hanging.contains(st.getBlock())) {
                 mosses.add(q.toImmutable());
+            } else if (standing.contains(st.getBlock())) {
+                stands.add(q.toImmutable());
             } else if (light != null && st.getBlock() == light) {
                 lights.add(q.toImmutable());
             }
@@ -1057,18 +1114,56 @@ final class BackportSpecies extends Species {
         // A strand hangs from a leaf, wood or a solid block: one with nothing above goes, all of it.
         mosses.sort((a, b) -> b.getY() - a.getY());
         for (BlockPos q : mosses) {
-            if (!inside(q, keepLo, keepHi) || world.getBlockState(q).getBlock() != moss) {
+            if (!inside(q, keepLo, keepHi) || !hanging.contains(world.getBlockState(q).getBlock())) {
                 continue;
             }
-            IBlockState up = world.getBlockState(q.up());
-            if (up.getBlock() == moss || TreeHelper.isLeaves(up) || up.getBlock() instanceof net.minecraft.block.BlockLeaves || TreeHelper.isBranch(up)
-                    || up.isSideSolid(world, q.up(), EnumFacing.DOWN)) {
+            if (holds(world, q.up(), EnumFacing.DOWN, hanging)) {
                 continue;
             }
-            for (BlockPos d = q; world.getBlockState(d).getBlock() == moss; d = d.down()) {
+            for (BlockPos d = q; hanging.contains(world.getBlockState(d).getBlock()); d = d.down()) {
                 world.setBlockState(d, Blocks.AIR.getDefaultState(), flags);
             }
         }
+        // A twisting vine stands on something: one with nothing under it goes, all of it.
+        stands.sort((a, b) -> a.getY() - b.getY());
+        for (BlockPos q : stands) {
+            if (!inside(q, keepLo, keepHi) || !standing.contains(world.getBlockState(q).getBlock())) {
+                continue;
+            }
+            if (holds(world, q.down(), EnumFacing.UP, standing)) {
+                continue;
+            }
+            for (BlockPos d = q; standing.contains(world.getBlockState(d).getBlock()); d = d.up()) {
+                world.setBlockState(d, Blocks.AIR.getDefaultState(), flags);
+            }
+        }
+    }
+
+    /** Whether the block at {@code p} holds a strand on its {@code side}: the strand itself, a leaf, wood or a solid face. */
+    private static boolean holds(World world, BlockPos p, EnumFacing side, java.util.Set<Block> strand) {
+        IBlockState s = world.getBlockState(p);
+        return strand.contains(s.getBlock()) || TreeHelper.isLeaves(s) || s.getBlock() instanceof net.minecraft.block.BlockLeaves
+                || TreeHelper.isBranch(s) || s.isSideSolid(world, p, side);
+    }
+
+    /** What hangs from the block above it: pale hanging moss, weeping vines. */
+    static java.util.Set<Block> hanging() {
+        return blocks(Trees.block(Trees.TT, "pale_hanging_moss"), Trees.block(Trees.NU, "weeping_vines"), Trees.block(Trees.NU, "weeping_vines_plant"));
+    }
+
+    /** What stands on the block under it: twisting vines. */
+    static java.util.Set<Block> standing() {
+        return blocks(Trees.block(Trees.NU, "twisting_vines"), Trees.block(Trees.NU, "twisting_vines_plant"));
+    }
+
+    private static java.util.Set<Block> blocks(Block... all) {
+        java.util.Set<Block> out = new java.util.HashSet<Block>();
+        for (Block b : all) {
+            if (b != null) {
+                out.add(b);
+            }
+        }
+        return out;
     }
 
     private static boolean inside(BlockPos q, BlockPos lo, BlockPos hi) {
@@ -1382,9 +1477,8 @@ final class BackportSpecies extends Species {
                     MangroveRoots.grow(world, trunk, world.getSeed() ^ rootPos.toLong(), Math.min(1.0F, grown * 1.6F), grown);
                 }
             }
-        } else if (this.backportFamily.def.fungus && mega()) {
-            // Vanilla's thick fungus stands on a 3x3 stem: the trunk widens to three blocks at the base as it grows.
-            thicken(world, rootPos, plan, grown, 16);
+        } else if (this.backportFamily.def.fungus) {
+            fungusStem(world, rootPos, plan, grown);
         } else if (family.equals("paleoak")) {
             thicken(world, rootPos, plan, grown);
             if (worldgen && this.def.name.equals("creakingpaleoak")) {
@@ -1558,6 +1652,62 @@ final class BackportSpecies extends Species {
             com.ferreusveritas.dynamictrees.blocks.BlockBranch here = (com.ferreusveritas.dynamictrees.blocks.BlockBranch) state.getBlock();
             if (here.getRadius(state) < want) {
                 // The block that is there grows (the creaking heart stays the heart).
+                here.setRadius(world, at, want, null);
+            }
+        }
+    }
+
+    /**
+     * A fungus's stem is whole stem blocks in vanilla: as the fungus grows its stem thickens from the base, to a whole
+     * block at the base when grown, tapering evenly to three quarters of one under the hat, never thinner than half one. A thick fungus's (vanilla's
+     * 3x3 stem) widens to three blocks at the base and tapers evenly to a whole block under the hat. The logs in the hat
+     * (from the lowest rib up) keep Dynamic Trees' own thickness: thin wood there waters the wart
+     * ({@link FungusKit}). It never makes a branch thinner.
+     */
+    private void fungusStem(World world, BlockPos rootPos, Plan plan, float grown) {
+        // The stem as it stands, up from the soil while it is wood, and its hat from the lowest rib (wood beside the
+        // stem): read from the world, not the plan, as a crowded or part grown fungus differs from its plan.
+        List<BlockPos> column = new java.util.ArrayList<BlockPos>();
+        for (BlockPos c = rootPos.up(); TreeHelper.isBranch(world.getBlockState(c)) && column.size() < 64; c = c.up()) {
+            column.add(c);
+        }
+        int n = column.size();
+        for (int i = 0; i < column.size(); i++) {
+            boolean rib = false;
+            for (EnumFacing f : EnumFacing.HORIZONTALS) {
+                rib |= TreeHelper.isBranch(world.getBlockState(column.get(i).offset(f)));
+            }
+            if (rib) {
+                n = i;
+                break;
+            }
+        }
+        if (n <= 0) {
+            return;
+        }
+        int base;
+        int top;
+        if (mega()) {
+            // It thickens once the fungus is half grown.
+            base = 8 + Math.round(16 * Math.max(0.0F, Math.min(1.0F, (grown - 0.5F) * 2.0F)));
+            top = 8;
+        } else {
+            // Never as thin as the wood that waters wart (FungusKit.THIN): wart would creep down the stem.
+            base = Math.max(FungusKit.THIN + 1, Math.min(8, Math.round(2.0F + 6.0F * grown)));
+            top = Math.max(FungusKit.THIN + 1, base - 2);
+        }
+        for (int i = 0; i < n; i++) {
+            BlockPos at = column.get(i);
+            IBlockState state = world.getBlockState(at);
+            if (!(state.getBlock() instanceof com.ferreusveritas.dynamictrees.blocks.BlockBranch)) {
+                break;
+            }
+            int want = n == 1 ? base : Math.round(base - (base - top) * (float) i / (n - 1));
+            com.ferreusveritas.dynamictrees.blocks.BlockBranch here = (com.ferreusveritas.dynamictrees.blocks.BlockBranch) state.getBlock();
+            int has = here.getRadius(state);
+            // A thick trunk takes the even taper exactly, once half grown: Dynamic Trees' own thickening by the hat's
+            // weight leaves bulges and steps in it. Otherwise it never makes a branch thinner.
+            if (has < want || mega() && grown >= 0.5F && has > 8 && has != want) {
                 here.setRadius(world, at, want, null);
             }
         }
