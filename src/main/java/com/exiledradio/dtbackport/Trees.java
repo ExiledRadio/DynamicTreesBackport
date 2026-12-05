@@ -252,6 +252,20 @@ public final class Trees {
         BONEMEAL.set(event.getPos());
     }
 
+    /** The Potion of Burgeoning on a fungus's dynamic sapling grows it, as bone meal does. */
+    @SubscribeEvent
+    public void growthPotion(net.minecraftforge.event.entity.player.PlayerInteractEvent.RightClickBlock event) {
+        ItemStack held = event.getItemStack();
+        if (held.isEmpty() || !(held.getItem() instanceof com.ferreusveritas.dynamictrees.api.substances.ISubstanceEffectProvider)
+                || !(event.getWorld().getBlockState(event.getPos()).getBlock() instanceof BlockDynamicSapling)) {
+            return;
+        }
+        if (((com.ferreusveritas.dynamictrees.api.substances.ISubstanceEffectProvider) held.getItem()).getSubstanceEffect(held)
+                instanceof com.ferreusveritas.dynamictrees.systems.substances.SubstanceGrowth) {
+            BONEMEAL.set(event.getPos());
+        }
+    }
+
     @SafeVarargs
     private static <T> List<T> list(T... items) {
         return Collections.unmodifiableList(Arrays.asList(items));
