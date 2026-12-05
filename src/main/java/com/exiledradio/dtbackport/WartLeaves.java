@@ -194,6 +194,32 @@ final class WartLeaves extends BlockDynamicLeaves {
         return true;
     }
 
+    /** Set while a wart block's random tick runs: wart it grows then is regrowth, not the fungus growing. */
+    private static final ThreadLocal<Boolean> TICKING = new ThreadLocal<Boolean>();
+
+    @Override
+    protected void doTick(World world, BlockPos pos, IBlockState state, Random rand) {
+        TICKING.set(Boolean.TRUE);
+        try {
+            super.doTick(world, pos, state, rand);
+        } finally {
+            TICKING.remove();
+        }
+    }
+
+    /**
+     * Vanilla's hats never regrow wart. Dynamic Trees' leaves refill a gap on almost any random tick of a neighbor; a
+     * wart block's random tick refills one only 1 time in 16, so a broken hat comes back slowly. Wart the fungus grows
+     * as its stem grows (a growth pulse) is not slowed. Decay is not slowed either.
+     */
+    @Override
+    public boolean growLeavesIfLocationIsSuitable(World world, ILeavesProperties properties, BlockPos pos, int hydro) {
+        if (TICKING.get() != null && world.rand.nextInt(16) != 0) {
+            return false;
+        }
+        return super.growLeavesIfLocationIsSuitable(world, properties, pos, hydro);
+    }
+
     /** Another family's leaves get no hydration from ours (as {@link BackportLeaves}). */
     @Override
     public ICell getHydrationCell(IBlockAccess world, BlockPos pos, IBlockState state, EnumFacing dir, ILeavesProperties asking) {
