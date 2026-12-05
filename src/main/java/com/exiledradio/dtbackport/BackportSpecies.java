@@ -1681,7 +1681,9 @@ final class BackportSpecies extends Species {
         for (BlockPos c = rootPos.up(); TreeHelper.isBranch(world.getBlockState(c)) && column.size() < 64; c = c.up()) {
             column.add(c);
         }
-        int n = column.size();
+        // No rib yet (a young fungus, or one a Potion of Gigas made thick, whose stem grows on to its new height): the
+        // top two logs are the growing tip, which keeps Dynamic Trees' own thin wood, so the wart grows with it.
+        int n = Math.max(0, column.size() - 2);
         for (int i = 0; i < column.size(); i++) {
             boolean rib = false;
             for (EnumFacing f : EnumFacing.HORIZONTALS) {
