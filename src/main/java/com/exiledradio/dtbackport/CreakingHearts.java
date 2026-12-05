@@ -234,6 +234,16 @@ final class CreakingHearts {
             return heartLight(state);
         }
 
+        /**
+         * The world's light engine sees the glow; chunk rendering (a ChunkCache, never a World) sees none. A block that
+         * gives off light is drawn without smooth lighting, flat-lit beside the smooth-lit logs above and below it, a
+         * seam at both joints; drawn smooth, it takes its glow from the light it put round itself, as the logs do.
+         */
+        @Override
+        public int getLightValue(IBlockState state, IBlockAccess world, BlockPos pos) {
+            return world instanceof World ? heartLight(state) : 0;
+        }
+
         /** Never thicker than {@link #MAX_RADIUS}, as the trunk thickens around it. */
         @Override
         public IBlockState getStateForRadius(int radius) {
