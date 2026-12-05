@@ -1479,6 +1479,9 @@ final class BackportSpecies extends Species {
             }
         } else if (this.backportFamily.def.fungus) {
             fungusStem(world, rootPos, plan, grown);
+            if (mega()) {
+                fungusFooting(world, rootPos, worldgen ? 2 : 3, worldgen ? bounds : SafeChunkBounds.ANY);
+            }
         } else if (family.equals("paleoak")) {
             thicken(world, rootPos, plan, grown);
             if (worldgen && this.def.name.equals("creakingpaleoak")) {
@@ -1711,6 +1714,38 @@ final class BackportSpecies extends Species {
                 here.setRadius(world, at, want, null);
             }
         }
+    }
+
+    /**
+     * A thick fungus's 3x3 stem stands on ground: once its base is wider than a block, the 8 blocks around the rooty
+     * block that are air, liquid or replaceable become the fungus's nylium, with netherrack under them down to solid
+     * ground (at most 4 blocks), as the pale oak's mound fills under its thick trunk.
+     */
+    private void fungusFooting(World world, BlockPos rootPos, int flags, SafeChunkBounds bounds) {
+        if (TreeHelper.getRadius(world, rootPos.up()) <= 8) {
+            return;
+        }
+        Block nylium = Trees.block(this.backportFamily.def, this.backportFamily.def.nylium);
+        if (nylium == null) {
+            return;
+        }
+        for (EnumFacing f : EnumFacing.HORIZONTALS) {
+            for (BlockPos p : new BlockPos[] {rootPos.offset(f), rootPos.offset(f).offset(f.rotateY())}) {
+                if (!bounds.inBounds(p, false) || !footingSpace(world, p)) {
+                    continue;
+                }
+                world.setBlockState(p, nylium.getDefaultState(), flags);
+                BlockPos below = p.down();
+                for (int i = 0; i < 4 && below.getY() > 0 && footingSpace(world, below); i++, below = below.down()) {
+                    world.setBlockState(below, Blocks.NETHERRACK.getDefaultState(), flags);
+                }
+            }
+        }
+    }
+
+    private static boolean footingSpace(World world, BlockPos p) {
+        IBlockState state = world.getBlockState(p);
+        return state.getMaterial().isLiquid() || state.getBlock().isReplaceable(world, p);
     }
 
     /**
