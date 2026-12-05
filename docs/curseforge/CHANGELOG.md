@@ -3,22 +3,26 @@
 *   **Huge crimson and warped fungi** (with Nether Update Backport 1.3.0): Dynamic Trees fungi in the crimson and warped forests, in vanilla's places and shape. The stems taper and thicken as they grow, the wart hats hang in a skirt, with weeping vines and shroomlights hidden inside, as vanilla's. They have their own seeds; a planted fungus grows with bone meal, then keeps growing on its own. About one in sixteen grows a thick trunk up to 3 across, and so do four fungi bone-mealed in a 2x2. Felled, the hat and shroomlights drop as blocks.
 *   **Crimson and warped forests on Dynamic Trees' circles**: fungi stand evenly, about as many as vanilla's, on every floor of the forest, and none in reach of a bastion or fortress.
 *   Fungus hats grow evenly around the stem; no more bare ribs on one side.
-*   Generated fungi are mostly grown, with stems close to a whole block. The thick fungus's 3-wide trunk tapers evenly to a whole block under its hat.
+*   Generated fungi are mostly grown, with stems close to a whole block. The thick fungus's 3-wide trunk tapers evenly to a whole block under its hat. It stands on nylium and netherrack down to solid ground, and never steps inward.
+*   Shroomlights at vanilla's rates, inside the hat and never side by side. A growing fungus gets its own once its hat has room.
+*   Wart regrows slowly into gaps in a hat.
+*   The Potion of Gigas grows the thick 3x3 fungus, and the Potion of Burgeoning grows a fungus sapling as bone meal does.
 *   Weeping and twisting vines never float: a vine with nothing holding it goes, and vines in a growing fungus's way give way.
 *   **Mangrove roots grow into the ground**: a prop root reaching dirt, grass, clay, sand, rooted dirt or moss grows into it as muddy mangrove roots, up to 2 blocks deep. Set by `mangrove.growThrough` and `mangrove.groundDepth` in `config/dtbackport.cfg`.
+*   **Mangrove roots look grown in**: muddy mangrove roots under the surface roots, surface roots that steer around other trees' roots and climb a block under water, prop roots that taper out from the trunk instead of turning whole a block away from a thin root, and a small mangrove's trunk that tapers up from its whole base instead of jumping to a thin pole.
+*   Breaking a mangrove root no longer takes the roots beyond it.
 *   **Creaking hearts drop as vanilla's**: the heart with Silk Touch, otherwise 1 to 3 resin clumps, plus experience from a heart the tree grew.
 *   **A hurt creaking grows resin on its dynamic tree** (with Tricky Trials Backport 1.3.0), as vanilla's does on pale oak logs: 2 or 3 clumps each time it is hit, near the heart, on the thick trunk's sides and on whole logs, drawn flat on the bark.
-*   **The heart glows** with Tricky Trials Backport 1.2.0's Glowing Creaking Hearts on.
+*   **The heart glows** with Tricky Trials Backport 1.2.0's Glowing Creaking Hearts on. It draws smooth-lit, with no seam against its logs.
+*   Pale oak roots climb one-block rises of pale moss or grass.
 *   Azaleas grown from a seed or sapling put rooted dirt under them.
 *   An old azalea whose trunk rots away leaves podzol, as modern Dynamic Trees' azaleas do. Off with `azalea.podzol` in `config/dtbackport.cfg`.
 *   Cherry leaves need no light, so a shaded cherry grows its whole crown.
-*   Breaking a mangrove root no longer takes the roots beyond it.
-*   **Mangrove roots look grown in**: muddy mangrove roots under the surface roots, surface roots that steer around other trees' roots and climb a block under water, prop roots that taper out from the trunk instead of turning whole a block away from a thin root, and a small mangrove's trunk that tapers up from its whole base instead of jumping to a thin pole.
 *   The creaking pale oak's sapling has its model.
 *   A felled tree that fails to draw is hidden and logged instead of crashing the game every time it comes into view (reported after felling a pale oak at its awake creaking heart).
 *   The jar is now named `Backport-DynamicTrees-1.2.0.jar`. If you install by hand, delete the old `DynamicTrees-Backport-*.jar` first, or Forge stops with a duplicate mod error.
 
-Needs Tricky Trials Backport 1.2.0 or newer when it is installed (1.3.0 for resin from the creaking). Needs Backport Core 1.7.0 or newer.
+Needs Tricky Trials Backport 1.2.0 or newer when it is installed (1.3.0 for resin from the creaking). Needs Backport Core 1.7.0 or later.
 
 # 1.1.1
 
