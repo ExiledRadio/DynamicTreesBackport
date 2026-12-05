@@ -62,7 +62,7 @@ Mods tested with the backports, with versions: [COMPATIBILITY.md](https://github
 
 ## Requirements
 
-Minecraft 1.12.2 with Forge 14.23.5.2859 or newer, [Dynamic Trees](https://www.curseforge.com/minecraft/mc-mods/dynamictrees) 0.9.27 or newer and [Backport Core](https://www.curseforge.com/minecraft/mc-mods/backport-core) 1.4.9 or newer. The trees need Trails & Tales 1.0.5, Wild Update 1.1.4, Caves & Cliffs 1.1.6, Tricky Trials 1.1.0, Game Drops 1.0.2 or Nether Update 1.3.0 or newer.
+Minecraft 1.12.2 with Forge 14.23.5.2859 or newer, [Dynamic Trees](https://www.curseforge.com/minecraft/mc-mods/dynamictrees) 0.9.27 or newer and [Backport Core](https://www.curseforge.com/minecraft/mc-mods/backport-core) 1.7.0 or newer. The trees need Trails & Tales 1.0.5, Wild Update 1.1.4, Caves & Cliffs 1.1.6, Tricky Trials 1.1.0, Game Drops 1.0.2 or Nether Update 1.3.0 or newer.
 
 ***
 

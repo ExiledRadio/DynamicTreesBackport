@@ -18,7 +18,7 @@
 *   A felled tree that fails to draw is hidden and logged instead of crashing the game every time it comes into view (reported after felling a pale oak at its awake creaking heart).
 *   The jar is now named `Backport-DynamicTrees-1.2.0.jar`. If you install by hand, delete the old `DynamicTrees-Backport-*.jar` first, or Forge stops with a duplicate mod error.
 
-Needs Tricky Trials Backport 1.2.0 or newer when it is installed (1.3.0 for resin from the creaking). Needs Backport Core 1.4.9 or newer.
+Needs Tricky Trials Backport 1.2.0 or newer when it is installed (1.3.0 for resin from the creaking). Needs Backport Core 1.7.0 or newer.
 
 # 1.1.1
 

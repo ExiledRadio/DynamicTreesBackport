@@ -26,7 +26,7 @@ crumbles. Hit, its creaking grows resin on the tree near the heart (Tricky Trial
 `ResinBark`): whole logs, and the thick trunk's side shells, where `CreakingHearts.bark` tells Tricky Trials how far
 the bark is set in (24 - radius px) so the clump is drawn flat on it.
 
-Requires Dynamic Trees 0.9.27+ (Forge 14.23.5.2859+) and Backport Core 1.4.9+; the backports' tree hooks are in
+Requires Dynamic Trees 0.9.27+ (Forge 14.23.5.2859+) and Backport Core 1.7.0+; the backports' tree hooks are in
 Trails & Tales 1.0.5, Wild Update 1.1.4, Caves & Cliffs 1.1.6, Tricky Trials 1.2.1 and Game Drops 1.0.2.
 
 ## How the shapes work
