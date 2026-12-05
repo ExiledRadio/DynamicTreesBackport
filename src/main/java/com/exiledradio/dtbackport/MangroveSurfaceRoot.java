@@ -113,6 +113,27 @@ final class MangroveSurfaceRoot extends BlockSurfaceRoot implements Waterloggabl
         if (connection == null && side.getAxis().isHorizontal() && isPropRoot(world.getBlockState(pos.offset(side)).getBlock())) {
             return new RootConnection(ConnectionLevel.MID, PROP_ROOT);
         }
+        // Dynamic Trees joins a step up only under air and a step down only beside air: under water (with Fluidlogged
+        // API) a run steps the same, so it joins there too.
+        if (connection == null && side.getAxis().isHorizontal()) {
+            BlockPos beside = pos.offset(side);
+            IBlockState besideState = world.getBlockState(beside);
+            BlockPos other = null;
+            ConnectionLevel level = null;
+            if (besideState.isNormalCube() && MangroveRoots.open(world, pos.up())) {
+                other = beside.up();
+                level = ConnectionLevel.HIGH;
+            } else if (MangroveRoots.open(world, beside)) {
+                other = beside.down();
+                level = ConnectionLevel.LOW;
+            }
+            if (other != null) {
+                IBlockState otherState = world.getBlockState(other);
+                if (otherState.getBlock() == this) {
+                    return new RootConnection(level, getRadius(otherState));
+                }
+            }
+        }
         return connection;
     }
 

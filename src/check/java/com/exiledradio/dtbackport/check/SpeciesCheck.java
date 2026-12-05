@@ -2109,6 +2109,15 @@ public final class SpeciesCheck {
         String forks2 = forkBalance(world, all, form);
         this.out.println("  forks " + label + ": " + forks2);
         check(label + ": every fork has a plain main run (side 2 thinner, shorter)", form[0] == 0, forks2);
+        // R2: muddy mangrove roots under every surface root (the soils here are all mud or growThrough ground).
+        Block muddy = block("wildupdatebackport:muddy_mangrove_roots");
+        int bare = 0;
+        for (BlockPos q : all) {
+            if (world.getBlockState(q.down()).getBlock() != muddy) {
+                bare++;
+            }
+        }
+        check(label + ": muddy mangrove roots under every surface root", !all.isEmpty() && bare == 0, bare + " of " + all.size() + " on bare ground");
     }
 
     private void rootCurve(WorldServer world, BlockPos at, int water, int run) {
@@ -2130,6 +2139,8 @@ public final class SpeciesCheck {
         int firstWhole = -1;
         int allWhole = -1;
         int teePulses = 0;
+        int invertedPulses = 0;
+        StringBuilder invertedSample = new StringBuilder();
         for (int pulse = 1; pulse <= 400; pulse++) {
             if (pulse % 40 == 1) {
                 new com.ferreusveritas.dynamictrees.systems.substances.SubstanceFertilize().setAmount(15).apply(world, at.down(), at);
@@ -2162,6 +2173,14 @@ public final class SpeciesCheck {
             if (form[0] > 0) {
                 teePulses++;
             }
+            // R5: along an arm a root is never thicker than the one before it, nearer the trunk.
+            int inv = inverted(world, at, whole, growing);
+            if (inv > 0) {
+                invertedPulses++;
+                if (invertedSample.length() == 0) {
+                    invertedSample.append(" first at pulse ").append(pulse).append(" (").append(inv).append(" roots)");
+                }
+            }
             if (pulse % 10 == 0) {
                 curve.append(' ').append(pulse).append(':').append(g).append('g').append(w).append('w');
             }
@@ -2172,6 +2191,46 @@ public final class SpeciesCheck {
         this.out.println("  curve " + label + ": " + detail);
         check(label, finalWhole > 0 && biggest * 3 <= finalWhole, detail);
         check("mangrove growing surface roots never fork evenly (water " + water + ", run " + run + ")", teePulses == 0, teePulses + " of 400 pulses with an even fork");
+        check("mangrove prop roots never thicker than the root nearer the trunk (water " + water + ", run " + run + ")", invertedPulses == 0,
+                invertedPulses + " of 400 pulses with one" + invertedSample);
+    }
+
+    /** Prop roots thicker than the root before them on their arm (MangroveRoots' own arm lists, nearer the trunk first). */
+    @SuppressWarnings("unchecked")
+    private int inverted(WorldServer world, BlockPos at, Block whole, Block growing) {
+        Block muddy = block("wildupdatebackport:muddy_mangrove_roots");
+        java.util.Map<Long, List<List<BlockPos>>> cache;
+        try {
+            java.lang.reflect.Field f = Class.forName("com.exiledradio.dtbackport.MangroveRoots").getDeclaredField("GROWING");
+            f.setAccessible(true);
+            cache = (java.util.Map<Long, List<List<BlockPos>>>) f.get(null);
+        } catch (ReflectiveOperationException e) {
+            return -1;
+        }
+        int n = 0;
+        synchronized (cache) {
+            for (List<List<BlockPos>> arms : cache.values()) {
+                for (List<BlockPos> arm : arms) {
+                    if (arm.isEmpty() || arm.get(0).distanceSq(at) > 144) {
+                        continue;
+                    }
+                    for (int i = 1; i < arm.size(); i++) {
+                        int before = propRadius(world.getBlockState(arm.get(i - 1)), whole, growing, muddy);
+                        // A root turned muddy where it reached the mud is ground, whole at any size (vanilla's).
+                        int here = propRadius(world.getBlockState(arm.get(i)), whole, growing, null);
+                        if (before > 0 && here > before) {
+                            n++;
+                        }
+                    }
+                }
+            }
+        }
+        return n;
+    }
+
+    private static int propRadius(IBlockState s, Block whole, Block growing, Block muddy) {
+        Block b = s.getBlock();
+        return b == growing ? rootRadius(s) : b == whole || b == muddy ? 8 : 0;
     }
 
     private static int rootRadius(IBlockState s) {
@@ -2662,7 +2721,7 @@ public final class SpeciesCheck {
                 for (net.minecraft.util.EnumFacing f : net.minecraft.util.EnumFacing.HORIZONTALS) {
                     BlockPos n = t.up(dy).offset(f);
                     Block nb = world.getBlockState(n).getBlock();
-                    if ((isPropRoot(nb) || nb == muddy) && !this.propOwner.containsKey(n)) {
+                    if ((isPropRoot(nb) || nb == muddy && world.getBlockState(n.up()).getBlock() != surface) && !this.propOwner.containsKey(n)) {
                         this.propOwner.put(n, k);
                         pq.add(n);
                     }
@@ -2673,7 +2732,8 @@ public final class SpeciesCheck {
             BlockPos c = pq.poll();
             for (BlockPos n : BlockPos.getAllInBox(c.add(-1, -1, -1), c.add(1, 1, 1))) {
                 Block nb = world.getBlockState(n).getBlock();
-                if ((isPropRoot(nb) || nb == muddy) && !this.propOwner.containsKey(n)) {
+                // Muddy roots under a surface root are that run's (R2), not a prop root's.
+                if ((isPropRoot(nb) || nb == muddy && world.getBlockState(n.up()).getBlock() != surface) && !this.propOwner.containsKey(n)) {
                     this.propOwner.put(n.toImmutable(), this.propOwner.get(c));
                     pq.add(n.toImmutable());
                 }
@@ -2694,6 +2754,10 @@ public final class SpeciesCheck {
                 int other = -1;
                 if (nb == surface) {
                     other = runOwner(world, all, sr, n.toImmutable(), trunks);
+                } else if (nb == muddy && world.getBlockState(n.up()).getBlock() == surface) {
+                    other = runOwner(world, all, sr, n.up().toImmutable(), trunks);
+                } else if (nb == muddy && n.getY() < q.getY()) {
+                    other = -1; // ground under the run's level (R2's muddy roots, left where a root gave way), not a root it meets
                 } else if (isPropRoot(nb) || nb == muddy) {
                     Integer o = this.propOwner.get(n);
                     other = o == null ? -1 : o;
@@ -2711,6 +2775,7 @@ public final class SpeciesCheck {
                             .append(' ').append(near.subtract(q)).append(" r").append(sr.getRadius(world.getBlockState(q))).append(" own ").append(mine)
                             .append(" vs ").append(world.getBlockState(near).getBlock() == surface ? runOwner(world, all, sr, near, trunks) : -9)
                             .append(world.getBlockState(near).getBlock() == surface ? " r" + sr.getRadius(world.getBlockState(near)) : "");
+                    where.append(" (near's owner ").append(this.propOwner.get(near)).append(", nearest trunk ").append(nearest(near, trunks)).append(')');
                 }
             }
         }

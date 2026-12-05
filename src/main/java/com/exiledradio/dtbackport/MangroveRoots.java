@@ -160,7 +160,14 @@ final class MangroveRoots {
                 if (!bounds.inBounds(p, true)) {
                     break; // beyond the chunks being populated: it grows on later
                 }
-                boolean whole = root(world, p, Math.min(i == 0 ? cap : FULL, radius(thickness, i, arm.size())), 3, true, i == 0);
+                // Tapering out from the trunk, as a branch does: a step thinner than the root before it until that one
+                // is whole, so roots turn whole one after another from the trunk out and none is whole beside a thin one.
+                int before = i == 0 ? cap : rootRadius(world, arm.get(i - 1));
+                int limit = i == 0 || before >= FULL ? before : Math.max(1, before - 1);
+                if (before <= 0) {
+                    break;
+                }
+                boolean whole = root(world, p, Math.min(limit, radius(thickness, i, arm.size())), 3, true, i == 0);
                 evictNear(world, p, own, 3);
                 if (whole && mossy) {
                     moss(world, p, 3);
@@ -226,6 +233,17 @@ final class MangroveRoots {
             int laid = 0;
             for (int i = 0; i < r.main.size() && base - i >= 1; i++) {
                 if (!layable(world, r.main.get(i), mine, own, trunk)) {
+                    // Another tree's root has grown in beside a piece laid before: that piece and those past it give
+                    // way, so two trees' roots never meet.
+                    if (world.getBlockState(r.main.get(i)).getBlock() == roots && !clear(world, r.main.get(i), mine, own, trunk)) {
+                        for (int k = i; k < r.main.size(); k++) {
+                            BlockPos gone = r.main.get(k);
+                            if (world.getBlockState(gone).getBlock() == roots) {
+                                boolean wet = Waterlogging.hasWater(world, gone);
+                                world.setBlockState(gone, wet ? Blocks.WATER.getDefaultState() : Blocks.AIR.getDefaultState(), flags);
+                            }
+                        }
+                    }
                     break;
                 }
                 laid++;
@@ -246,10 +264,28 @@ final class MangroveRoots {
             }
             for (int i = 0; i < laid; i++) {
                 lay(world, r.main.get(i), roots, base - i, flags);
+                muddyUnder(world, r.main.get(i), flags);
             }
             for (int k = 0; k < forkLaid; k++) {
                 lay(world, r.fork.get(k), roots, base - r.forkFrom - 3 - k, flags);
+                muddyUnder(world, r.fork.get(k), flags);
             }
+        }
+    }
+
+    /**
+     * The ground under a surface root turns to muddy mangrove roots (the user's ask, past vanilla: the root reads as
+     * grown into the ground, not lying on it), where a prop root could grow too: mud and {@code mangrove.growThrough}.
+     */
+    private static void muddyUnder(World world, BlockPos root, int flags) {
+        if (surfaceRoots == null || world.getBlockState(root).getBlock() != surfaceRoots) {
+            return;
+        }
+        BlockPos under = root.down();
+        IBlockState state = world.getBlockState(under);
+        Block muddy = Trees.block(WU, "muddy_mangrove_roots");
+        if (muddy != null && state.getBlock() != muddy && (is(state.getBlock(), WU, "mud") || DTBConfig.rootsGrowThrough(world, under, state))) {
+            world.setBlockState(under, muddy.getDefaultState(), flags);
         }
     }
 
@@ -337,7 +373,7 @@ final class MangroveRoots {
                         continue;
                     }
                     BlockPos n = planStep(world, at, t, i > 0, own);
-                    if (n != null && bounds.inBounds(n, true) && room(n, at, run.main, planned, own, landing)) {
+                    if (n != null && bounds.inBounds(n, true) && room(n, at, run.main, planned, own, landing) && !foreign(world, n, own, trunk)) {
                         next = n;
                         took = t;
                         break;
@@ -373,7 +409,7 @@ final class MangroveRoots {
                 }
                 for (int k = 0; k < RUN; k++) {
                     BlockPos n = planStep(world, f, k < 2 || k % 2 == 1 ? forkSide : out, true, own);
-                    if (n == null || !bounds.inBounds(n, true) || !room(n, f, side, others, own, landing)) {
+                    if (n == null || !bounds.inBounds(n, true) || !room(n, f, side, others, own, landing) || foreign(world, n, own, trunk)) {
                         break;
                     }
                     side.add(n);
@@ -389,6 +425,36 @@ final class MangroveRoots {
             runs.add(run);
         }
         return runs;
+    }
+
+    /**
+     * Another tree's root at or round a planned piece (corners and a step up or down included): its surface roots, its
+     * prop roots, the muddy roots of either, or its wood. The plan steers round them, so two trees' roots never meet; a
+     * run used to plan through them and stop where they began, touching.
+     */
+    private static boolean foreign(World world, BlockPos n, java.util.Set<BlockPos> own, BlockPos trunk) {
+        for (BlockPos q : BlockPos.getAllInBox(n.add(-1, -1, -1), n.add(1, 1, 1))) {
+            if (own.contains(q)) {
+                continue;
+            }
+            IBlockState state = world.getBlockState(q);
+            Block b = state.getBlock();
+            if (surfaceRoots != null && b == surfaceRoots) {
+                if (!ownPiece(world, q, null, own)) {
+                    return true;
+                }
+            } else if (MangroveSurfaceRoot.isPropRoot(b)) {
+                return true;
+            } else if (is(b, WU, "muddy_mangrove_roots")) {
+                IBlockState over = world.getBlockState(q.up());
+                if (!(surfaceRoots != null && over.getBlock() == surfaceRoots && ownPiece(world, q.up(), null, own))) {
+                    return true;
+                }
+            } else if (b instanceof com.ferreusveritas.dynamictrees.blocks.BlockBranch && (q.getX() != trunk.getX() || q.getZ() != trunk.getZ())) {
+                return true;
+            }
+        }
+        return false;
     }
 
     /** Whether any planned piece is within {@code d} blocks of {@code p} (sideways, a block up or down). */
@@ -468,7 +534,17 @@ final class MangroveRoots {
     }
 
     private static boolean planAir(World world, BlockPos pos) {
-        return world.isAirBlock(pos) || world.getBlockState(pos).getBlock() instanceof com.ferreusveritas.dynamictrees.blocks.BlockDynamicLeaves;
+        return open(world, pos) || world.getBlockState(pos).getBlock() instanceof com.ferreusveritas.dynamictrees.blocks.BlockDynamicLeaves;
+    }
+
+    /**
+     * Open over or beside a root's step: air, or with Fluidlogged API (where roots keep the water they lie in) water,
+     * so a run climbs and drops under water as on land ({@link MangroveSurfaceRoot} joins it there too).
+     */
+    static boolean open(net.minecraft.world.IBlockAccess world, BlockPos pos) {
+        IBlockState state = world.getBlockState(pos);
+        return state.getBlock().isAir(state, world, pos) || Waterlogging.isAvailable() && state.getMaterial() == Material.WATER
+                && !(state.getBlock() instanceof com.ferreusveritas.dynamictrees.blocks.BlockSurfaceRoot);
     }
 
     /**
@@ -614,6 +690,10 @@ final class MangroveRoots {
                     if (b == surfaceRoots ? planned.contains(q) && ownPiece(world, q, planned, own) : planned.contains(q) || own.contains(q)) {
                         continue;
                     }
+                    // The muddy roots under this tree's own runs ({@link #muddyUnder}).
+                    if (is(b, WU, "muddy_mangrove_roots") && planned.contains(q.up())) {
+                        continue;
+                    }
                     if (surfaceRoots != null && b == surfaceRoots || MangroveSurfaceRoot.isPropRoot(b) || is(b, WU, "muddy_mangrove_roots")) {
                         return false;
                     }
@@ -675,11 +755,17 @@ final class MangroveRoots {
                     thickest = c;
                 }
             }
+            // A run is never laid beside another tree's prop root, so one whose thickest piece is beside one is that
+            // tree's, even where this tree's arm has since grown in beside it too.
             boolean mine = false;
+            boolean theirs = false;
             for (EnumFacing f : EnumFacing.HORIZONTALS) {
                 BlockPos side = thickest.offset(f);
-                mine |= own.contains(side) && MangroveSurfaceRoot.isPropRoot(world.getBlockState(side).getBlock());
+                boolean prop = MangroveSurfaceRoot.isPropRoot(world.getBlockState(side).getBlock());
+                mine |= prop && own.contains(side);
+                theirs |= prop && !own.contains(side);
             }
+            mine &= !theirs;
             if (mine) {
                 continue;
             }
@@ -821,14 +907,14 @@ final class MangroveRoots {
             }
             // Down a step: open air over it, so Dynamic Trees joins it to the root above.
             BlockPos down = level.down();
-            if (climb && world.isAirBlock(level) && free(world, down) && ground(world, down.down())) {
+            if (climb && open(world, level) && free(world, down) && ground(world, down.down())) {
                 return down;
             }
             return null;
         }
-        // Up a step onto the block in the way, with air over this root and over the step.
+        // Up a step onto the block in the way, with air (or water, with Fluidlogged API) over this root and the step.
         BlockPos up = level.up();
-        if (climb && ground(world, level) && world.isAirBlock(from.up()) && world.isAirBlock(up)) {
+        if (climb && ground(world, level) && open(world, from.up()) && open(world, up)) {
             return up;
         }
         return null;
@@ -1060,6 +1146,16 @@ final class MangroveRoots {
     /** @return true if this made a whole root (a moss carpet may go on it) */
     private static boolean root(World world, BlockPos pos, int radius, int flags) {
         return root(world, pos, radius, flags, false, false);
+    }
+
+    /** A root's thickness where it stands: a whole or muddy root a whole block, a growing one its radius, else none. */
+    private static int rootRadius(World world, BlockPos pos) {
+        IBlockState state = world.getBlockState(pos);
+        Block b = state.getBlock();
+        if (block != null && b == block) {
+            return MangroveRootBlock.radius(state);
+        }
+        return isRoot(b) ? FULL : 0;
     }
 
     /** A root block already there: growing, whole, or muddy where it reached mud. */
