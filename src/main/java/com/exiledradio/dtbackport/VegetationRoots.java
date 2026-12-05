@@ -27,11 +27,43 @@ final class VegetationRoots extends FeatureGenRoots {
             clearUpperHalf(world, state, pos);
             return true;
         }
+        if (step(world, state, pos)) {
+            clearAbove(world, pos);
+            return true;
+        }
         if (state.getMaterial() == Material.LEAVES || !Canopy.replaceableByTrees(world, pos, state)) {
             return false;
         }
         clearUpperHalf(world, state, pos);
         return true;
+    }
+
+    /**
+     * A one-block rise of pale moss or grass in a root's way (Dynamic Trees' roots never climb): the root takes the
+     * rise's top block, over solid ground, when only air or ground plants (a carpet, grass) stand on it.
+     */
+    private static boolean step(World world, IBlockState state, BlockPos pos) {
+        boolean ground = state.getBlock() == Blocks.GRASS || state.getBlock().getRegistryName() != null
+                && "trickytrialsbackport:pale_moss_block".equals(state.getBlock().getRegistryName().toString());
+        if (!ground || !world.getBlockState(pos.down()).isNormalCube()) {
+            return false;
+        }
+        IBlockState above = world.getBlockState(pos.up());
+        return world.isAirBlock(pos.up()) || !above.getMaterial().isLiquid() && above.getMaterial() != Material.LEAVES
+                && (above.getBlock().isReplaceable(world, pos.up()) || Canopy.replaceableByTrees(world, pos.up(), above));
+    }
+
+    /** What stood on the rise (a carpet, grass, a flower) goes with it, both halves of a tall plant. */
+    private static void clearAbove(World world, BlockPos pos) {
+        BlockPos up = pos.up();
+        IBlockState above = world.getBlockState(up);
+        if (world.isAirBlock(up)) {
+            return;
+        }
+        if (world.getBlockState(up.up()).getBlock() == above.getBlock()) {
+            world.setBlockState(up.up(), Blocks.AIR.getDefaultState(), 2);
+        }
+        world.setBlockState(up, Blocks.AIR.getDefaultState(), 2);
     }
 
     /**
