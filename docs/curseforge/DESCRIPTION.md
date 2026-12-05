@@ -20,7 +20,7 @@ Compatibility between [Dynamic Trees](https://www.curseforge.com/minecraft/mc-mo
 
 ![A cherry grove of dynamic cherry trees](https://media.forgecdn.net/attachments/2293/853/01-dtb-cherry-grove-jpg.jpg)
 
-**Mangrove** ([Wild Update Backport](https://www.curseforge.com/minecraft/mc-mods/wild-update-backport)): a raised trunk with branches reaching up and out, and prop roots arching down into the mud or water. Roots in water are waterlogged, roots that reach mud turn muddy. Tall mangroves too. Propagules grow in water.
+**Mangrove** ([Wild Update Backport](https://www.curseforge.com/minecraft/mc-mods/wild-update-backport)): a raised trunk with branches reaching up and out, and prop roots arching down into the mud or water. Roots in water are waterlogged. Prop roots that reach dirt, grass, clay, sand, rooted dirt, moss or mud grow into it as muddy mangrove roots, up to 2 blocks deep. Tall mangroves too. Propagules grow in water.
 
 ![A mangrove swamp of dynamic mangroves](https://media.forgecdn.net/attachments/2293/857/05-dtb-mangrove-swamp-jpg.jpg)
 
@@ -28,11 +28,11 @@ Compatibility between [Dynamic Trees](https://www.curseforge.com/minecraft/mc-mo
 
 ![Mangrove prop roots arching into the water](https://media.forgecdn.net/attachments/2307/688/2026-11-28_14-42-27-webp.webp)
 
-**Azalea** ([Caves & Cliffs Backport](https://www.curseforge.com/minecraft/mc-mods/caves-cliffs-backport)): a short oak trunk bending at the top, azalea leaves with one in four flowering, over the lush caves.
+**Azalea** ([Caves & Cliffs Backport](https://www.curseforge.com/minecraft/mc-mods/caves-cliffs-backport)): a short oak trunk bending at the top, azalea leaves with one in four flowering, over the lush caves. A grown azalea puts rooted dirt under it, and an old one whose trunk rots away leaves podzol.
 
 ![A flowering azalea](https://media.forgecdn.net/attachments/2294/690/10-dtb-flowering-azalea-jpg.jpg)
 
-**Pale oak** ([Tricky Trials Backport](https://www.curseforge.com/minecraft/mc-mods/trials-backport)): a thick trunk that leans near the top, limbs hanging from a flat crown. Grows from one sapling or acorn. A creaking heart's tree stays a normal tree.
+**Pale oak** ([Tricky Trials Backport](https://www.curseforge.com/minecraft/mc-mods/trials-backport)): a thick trunk that leans near the top, limbs hanging from a flat crown. Grows from one sapling or acorn. A creaking heart's tree stays a normal tree. A hurt creaking grows resin on it, and the heart drops as vanilla's: itself with Silk Touch, otherwise resin.
 
 ![Dynamic pale oaks in a pale garden](https://media.forgecdn.net/attachments/2293/860/08-dtb-pale-garden-jpg.jpg)
 
@@ -42,7 +42,7 @@ Compatibility between [Dynamic Trees](https://www.curseforge.com/minecraft/mc-mo
 
 ![Dynamic poplars](https://media.forgecdn.net/attachments/2293/856/04-dtb-poplars-jpg.jpg)
 
-**Huge crimson and warped fungi** ([Nether Update Backport](https://www.curseforge.com/minecraft/mc-mods/nether-backport)): vanilla's huge fungi grown the Dynamic Trees way: a tapering stem on rooty nylium, a hanging hat of wart blocks and shroomlights, and weeping vines under crimson hats. They have their own seeds. A fungus on its nylium grows with bone meal, then keeps growing; four in a 2x2 grow one thick trunk. Felled, the hat falls with the stem.
+**Huge crimson and warped fungi** ([Nether Update Backport](https://www.curseforge.com/minecraft/mc-mods/nether-backport)): vanilla's huge fungi grown the Dynamic Trees way: a tapering stem on rooty nylium, a hanging hat of wart blocks and shroomlights, and weeping vines under crimson hats. They have their own seeds. A fungus on its nylium grows with bone meal, then keeps growing; about one in sixteen, or four in a 2x2, grow one thick trunk. Felled, the hat falls with the stem. Crimson and warped forests place them on Dynamic Trees' circles, on every floor and away from bastions and fortresses.
 
 Each tree is there only when its backport is installed.
 
@@ -62,7 +62,7 @@ Mods tested with the backports, with versions: [COMPATIBILITY.md](https://github
 
 ## Requirements
 
-Minecraft 1.12.2 with Forge 14.23.5.2859 or newer, [Dynamic Trees](https://www.curseforge.com/minecraft/mc-mods/dynamictrees) 0.9.27 or newer and [Backport Core](https://www.curseforge.com/minecraft/mc-mods/backport-core) 1.7.0 or newer. The trees need Trails & Tales 1.0.5, Wild Update 1.1.4, Caves & Cliffs 1.1.6, Tricky Trials 1.1.0, Game Drops 1.0.2 or Nether Update 1.3.0 or newer.
+Minecraft 1.12.2 with Forge 14.23.5.2859 or newer, [Dynamic Trees](https://www.curseforge.com/minecraft/mc-mods/dynamictrees) 0.9.27 or newer and [Backport Core](https://www.curseforge.com/minecraft/mc-mods/backport-core) 1.7.0 or newer. The trees need Trails & Tales 1.0.5, Wild Update 1.1.4, Caves & Cliffs 1.1.6, Tricky Trials 1.2.0 (1.3.0 for resin from the creaking), Game Drops 1.0.2 or Nether Update 1.3.0 or newer.
 
 ***
 

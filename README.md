@@ -1,6 +1,6 @@
 # Dynamic Trees - Backport
 
-Source: https://github.com/ExiledRadio/DynamicTreesBackport · CurseForge: https://www.curseforge.com/minecraft/mc-mods/dynamic-trees-backport
+Source: https://github.com/ExiledRadio/DynamicTreesBackport · CurseForge: https://www.curseforge.com/minecraft/mc-mods/dynamic-trees-backports
 
 Compatibility between [Dynamic Trees](https://www.curseforge.com/minecraft/mc-mods/dynamictrees) (1.12.2, 0.9.x) and
 the Backport family. The family's new trees become dynamic trees, shaped like their vanilla trees:
@@ -27,7 +27,8 @@ crumbles. Hit, its creaking grows resin on the tree near the heart (Tricky Trial
 the bark is set in (24 - radius px) so the clump is drawn flat on it.
 
 Requires Dynamic Trees 0.9.27+ (Forge 14.23.5.2859+) and Backport Core 1.7.0+; the backports' tree hooks are in
-Trails & Tales 1.0.5, Wild Update 1.1.4, Caves & Cliffs 1.1.6, Tricky Trials 1.2.1 and Game Drops 1.0.2.
+Trails & Tales 1.0.5, Wild Update 1.1.4, Caves & Cliffs 1.1.6, Tricky Trials 1.2.0 (1.3.0 for resin from the creaking),
+Game Drops 1.0.2 and Nether Update 1.3.0.
 
 ## How the shapes work
 
