@@ -138,6 +138,16 @@ public final class SpeciesCheck {
                     grove(world, p[1], p[2], Integer.parseInt(p[3]), new BlockPos(30000 + i * 60, 100, 30300));
                     continue;
                 }
+                if (p[0].equals("resin")) {
+                    // resin <runs>: a hurt creaking grows resin on its dynamic pale oak (whole-log faces only), and on a
+                    // vanilla heart's pale oak logs as before
+                    for (int r = 0; r < Integer.parseInt(p[1]); r++) {
+                        i++;
+                        resin(world, new BlockPos(30000 + i * 40, 100, 30240), r);
+                    }
+                    vanillaResin(world, new BlockPos(30000 + (++i) * 40, 100, 30240));
+                    continue;
+                }
                 if (p[0].equals("creaking")) {
                     // creaking: a creaking pale oak with its heart; at night with a player near, its creaking (ticked)
                     // creaking cut: the tree is felled at its heart, as a player cutting the heart does
@@ -3885,6 +3895,109 @@ public final class SpeciesCheck {
             }
         }
         return found;
+    }
+
+    private static int resinFaces(net.minecraft.block.state.IBlockState s) {
+        int n = 0;
+        for (net.minecraft.block.properties.IProperty<?> prop : s.getPropertyKeys()) {
+            if (prop.getValueClass() == Boolean.class && Boolean.TRUE.equals(s.getValue(prop))) {
+                n++;
+            }
+        }
+        return n;
+    }
+
+    /** A dynamic creaking pale oak's heart, awake; its creaking hurt 6 times: resin on whole-log faces of its tree. */
+    private void resin(WorldServer world, BlockPos at, int run) {
+        floor(world, at, "minecraft:grass", 0);
+        boolean grown = DynamicTrees.grow(world, at, new Random(5 + run * 31), "dtbackport:creakingpaleoak");
+        BlockPos heart = null;
+        for (BlockPos p : BlockPos.getAllInBox(at.add(-3, 0, -3), at.add(3, 14, 3))) {
+            Block b = world.getBlockState(p).getBlock();
+            if (b.getRegistryName() != null && b.getRegistryName().getPath().startsWith("creakingheart")) {
+                heart = p.toImmutable();
+            }
+        }
+        if (!grown || heart == null) {
+            check("resin " + run + ": a creaking pale oak with its heart", false, grown + " " + heart);
+            return;
+        }
+        net.minecraft.block.state.IBlockState hs = world.getBlockState(heart);
+        net.minecraft.tileentity.TileEntity tile = world.getTileEntity(heart);
+        world.setBlockState(heart, ((com.exiledradio.trickytrialsbackport.palegarden.CreakingHeartHost) hs.getBlock())
+                .withHeartState(hs, com.exiledradio.trickytrialsbackport.palegarden.BlockCreakingHeart.State.AWAKE), 2);
+        if (world.getTileEntity(heart) == null && tile != null) {
+            tile.validate();
+            world.setTileEntity(heart, tile);
+        }
+        StringBuilder column = new StringBuilder();
+        for (int dy = -6; dy <= 8; dy++) {
+            net.minecraft.block.state.IBlockState c = world.getBlockState(heart.up(dy));
+            column.append(TreeHelper.isBranch(c) ? String.valueOf(TreeHelper.getBranch(c).getRadius(c)) : "-").append(dy == 0 ? "H " : " ");
+        }
+        int wholeLogs = 0;
+        for (BlockPos q : BlockPos.getAllInBox(heart.add(-8, -8, -8), heart.add(8, 8, 8))) {
+            net.minecraft.block.state.IBlockState c = world.getBlockState(q);
+            wholeLogs += TreeHelper.isBranch(c) && TreeHelper.getBranch(c).getRadius(c) == 8 ? 1 : 0;
+        }
+        this.out.println("  resin " + run + " trunk from 6 below the heart: " + column + "; whole logs within 8: " + wholeLogs
+                + "; tile " + world.getTileEntity(heart) + "; " + world.getBlockState(heart));
+        Block clump = ForgeRegistries.BLOCKS.getValue(new ResourceLocation("trickytrialsbackport", "resin_clump"));
+        int placed = 0;
+        int calls = 6;
+        for (int k = 0; k < calls; k++) {
+            placed += com.exiledradio.trickytrialsbackport.resin.ResinSpread.creakingHurt(world.getTileEntity(heart));
+        }
+        int faces = 0, floating = 0, far = 0;
+        StringBuilder bad = new StringBuilder();
+        for (BlockPos p : BlockPos.getAllInBox(heart.add(-10, -10, -10), heart.add(10, 10, 10))) {
+            net.minecraft.block.state.IBlockState s = world.getBlockState(p);
+            if (s.getBlock() != clump) {
+                continue;
+            }
+            faces += Integer.bitCount(com.exiledradio.trickytrialsbackport.resin.BlockResinClump.faces(s));
+            far = Math.max(far, Math.abs(p.getX() - heart.getX()) + Math.abs(p.getY() - heart.getY()) + Math.abs(p.getZ() - heart.getZ()));
+            for (net.minecraft.util.EnumFacing f : net.minecraft.util.EnumFacing.VALUES) {
+                if (!com.exiledradio.trickytrialsbackport.resin.BlockResinClump.has(com.exiledradio.trickytrialsbackport.resin.BlockResinClump.faces(s), f)) {
+                    continue;
+                }
+                net.minecraft.block.state.IBlockState w = world.getBlockState(p.offset(f));
+                boolean whole = TreeHelper.isBranch(w) && TreeHelper.getBranch(w).getRadius(w) == 8;
+                if (!whole) {
+                    floating++;
+                    if (bad.length() < 200) bad.append(' ').append(p.subtract(heart)).append(' ').append(f).append(' ').append(w);
+                }
+            }
+        }
+        check("resin " + run + ": a hurt creaking grows 2-3 resin a time on its dynamic pale oak", placed >= 2 * calls && placed <= 3 * calls && faces == placed,
+                placed + " placed in " + calls + " hurts, " + faces + " faces, furthest " + far + " from the heart");
+        check("resin " + run + ": every resin face against a whole log of the tree", floating == 0, floating + bad.toString());
+    }
+
+    /** A vanilla creaking heart between pale oak logs, awake, hurt 3 times: resin on the logs as in 1.21.4. */
+    private void vanillaResin(WorldServer world, BlockPos at) {
+        floor(world, at, "minecraft:grass", 0);
+        Block log = ForgeRegistries.BLOCKS.getValue(new ResourceLocation("trickytrialsbackport", "pale_oak_log"));
+        Block heartBlock = ForgeRegistries.BLOCKS.getValue(new ResourceLocation("trickytrialsbackport", "creaking_heart"));
+        for (int y = 0; y < 5; y++) {
+            for (BlockPos q : new BlockPos[] {at.up(y), at.up(y).east(), at.up(y).south(), at.up(y).south().east()}) {
+                world.setBlockState(q, log.getDefaultState(), 2);
+            }
+        }
+        BlockPos h = at.up(2);
+        world.setBlockState(h, heartBlock.getDefaultState(), 2);
+        net.minecraft.block.state.IBlockState hs = world.getBlockState(h);
+        world.setBlockState(h, ((com.exiledradio.trickytrialsbackport.palegarden.CreakingHeartHost) hs.getBlock())
+                .withHeartState(hs, com.exiledradio.trickytrialsbackport.palegarden.BlockCreakingHeart.State.AWAKE), 2);
+        if (world.getTileEntity(h) == null) {
+            world.setTileEntity(h, new com.exiledradio.trickytrialsbackport.palegarden.TileCreakingHeart());
+        }
+        int placed = 0;
+        for (int k = 0; k < 3; k++) {
+            placed += com.exiledradio.trickytrialsbackport.resin.ResinSpread.creakingHurt(world.getTileEntity(h));
+        }
+        check("resin: a vanilla heart's creaking still grows 2-3 resin a time on pale oak logs", placed >= 6 && placed <= 9,
+                placed + " placed in 3 hurts; heart " + world.getBlockState(h));
     }
 
     private void creakingSetup(WorldServer world, BlockPos at) {

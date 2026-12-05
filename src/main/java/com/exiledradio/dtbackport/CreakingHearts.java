@@ -204,6 +204,36 @@ final class CreakingHearts {
             return TreeHelper.isBranch(world.getBlockState(pos.up())) && (TreeHelper.isBranch(below) || TreeHelper.isRooty(below));
         }
 
+        /**
+         * Resin from its hurt creaking (Tricky Trials Backport 1.3.0's {@code ResinSpread}) walks through this pale
+         * oak's wood: its branches and the hearts in it.
+         */
+        @Override
+        public boolean resinWood(IBlockAccess world, BlockPos pos, IBlockState state) {
+            com.ferreusveritas.dynamictrees.blocks.BlockBranch branch = TreeHelper.getBranch(state);
+            return branch != null && branch.getFamily() == getFamily();
+        }
+
+        /**
+         * Resin sits only on a whole log's face (radius 8): thinner wood shows no full face, and a thicker trunk is a
+         * log with partial shell blocks round it whose faces stand back from the block's edge, so a clump there floats.
+         */
+        @Override
+        public boolean resinFace(IBlockAccess world, BlockPos wood, net.minecraft.util.EnumFacing side) {
+            IBlockState state = world.getBlockState(wood);
+            com.ferreusveritas.dynamictrees.blocks.BlockBranch branch = TreeHelper.getBranch(state);
+            return branch != null && branch.getRadius(state) == 8;
+        }
+
+        /**
+         * Vanilla's walk is 2 through a 2x2 trunk of whole logs; this trunk is whole logs only a little above and below
+         * the thick part round the heart, so the walk goes on through the tree's wood as far as 8.
+         */
+        @Override
+        public int resinDepth() {
+            return 8;
+        }
+
         @Override
         public boolean hasTileEntity(IBlockState state) {
             return true;
