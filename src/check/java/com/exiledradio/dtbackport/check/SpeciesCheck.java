@@ -47,6 +47,8 @@ public final class SpeciesCheck {
     /** A {@code stay} line: the server stays up after the check, for a client to look at what it built. */
     private boolean stay;
 
+    private boolean trunkLog;
+
     private int ticks = -1;
 
     @Mod.EventHandler
@@ -188,6 +190,20 @@ public final class SpeciesCheck {
                         i++;
                         bopMudRoots(world, new BlockPos(30000 + i * 40, 100, 31600), Integer.parseInt(p[1]), run);
                     }
+                    continue;
+                }
+                if (p[0].equals("grownon")) {
+                    // grownon <species> <soil> <water> <runs>: a generated tree (worldgen's draws) fertilized and grown
+                    // on: its wood never closes a loop, and its trunk's base stays
+                    for (int run = 0; run < Integer.parseInt(p[4]); run++) {
+                        i++;
+                        grownOn(world, p[1], p[2], Integer.parseInt(p[3]), new BlockPos(30000 + i * 40, 100, 31800), run);
+                    }
+                    continue;
+                }
+                if (p[0].equals("trunklog")) {
+                    // trunklog: nostrayroots logs the trunk column at each pulse it changes
+                    this.trunkLog = true;
                     continue;
                 }
                 if (p[0].equals("nostrayroots")) {
@@ -1092,7 +1108,10 @@ public final class SpeciesCheck {
         floor(world, a, "biomesoplenty:mud", water);
         boolean ga = DynamicTrees.grow(world, a, new Random(run * 7 + 1), "dtbackport:mangrove");
         int[] ma = muddyAround(world, a);
-        check("generated mangrove on BoP mud, water " + water + ": muddy roots in the mud (run " + run + ")", ga && ma[0] > 0 && ma[1] + ma[2] == 0,
+        if (!TreeHelper.isBranch(world.getBlockState(a))) {
+            // DynamicTrees.grow answers true for a spot it leaves bare (no room, or crowded by a tree near the floor).
+            this.out.println("  SKIP generated mangrove on BoP mud (run " + run + "): no tree generated here");
+        } else check("generated mangrove on BoP mud, water " + water + ": muddy roots in the mud (run " + run + ")", ga && ma[0] > 0 && ma[1] + ma[2] == 0,
                 "grew " + ga + ", muddy at y-1/-2/-3: " + ma[0] + "/" + ma[1] + "/" + ma[2]);
         // Seed-grown on BoP mud.
         BlockPos b = at.add(0, 0, 20);
@@ -1107,13 +1126,15 @@ public final class SpeciesCheck {
         for (BlockPos q : BlockPos.getAllInBox(c.add(-1, -1, -1), c.add(1, -1, 1))) {
             world.setBlockState(q, mud.getDefaultState(), 2);
         }
-        boolean gc = DynamicTrees.grow(world, c, new Random(run * 7 + 1), "dtbackport:mangrove");
+        boolean gc = DynamicTrees.grow(world, c, new Random(run * 7 + 1), "dtbackport:mangrove") && TreeHelper.isBranch(world.getBlockState(c));
         int[] mc = muddyAround(world, c);
         int props = 0;
         for (BlockPos q : BlockPos.getAllInBox(c.add(-12, 0, -12), c.add(12, 14, 12))) {
             props += isPropRoot(world.getBlockState(q).getBlock()) ? 1 : 0;
         }
-        check("generated mangrove on stone (control): no muddy roots (run " + run + ")", mc[0] + mc[1] + mc[2] == 0,
+        if (!gc) {
+            this.out.println("  SKIP generated mangrove on stone (control, run " + run + "): no tree generated here");
+        } else check("generated mangrove on stone (control): prop roots, no muddy roots (run " + run + ")", props > 0 && mc[0] + mc[1] + mc[2] == 0,
                 "grew " + gc + ", prop roots " + props + ", muddy " + mc[0] + "/" + mc[1] + "/" + mc[2]);
         BlockPos d = at.add(0, 0, -40);
         floor(world, d, "minecraft:stone", water);
@@ -1124,6 +1145,174 @@ public final class SpeciesCheck {
         int[] md = muddyAround(world, d);
         check("seed-grown mangrove on stone (control): no muddy roots (run " + run + ")", md[0] + md[1] + md[2] == 0,
                 "muddy " + md[0] + "/" + md[1] + "/" + md[2] + ", trunk " + world.getBlockState(d));
+    }
+
+    private BlockPos watched;
+    private boolean listening;
+
+    /** trunklog: who takes the watched trunk base's log away (the stack where it happens). */
+    private final class TrunkWatch implements net.minecraft.world.IWorldEventListener {
+        @Override
+        public void notifyBlockUpdate(net.minecraft.world.World w, BlockPos pos, IBlockState oldState, IBlockState newState, int flags) {
+            if (pos.equals(SpeciesCheck.this.watched) && TreeHelper.isBranch(oldState) && !TreeHelper.isBranch(newState)) {
+                SpeciesCheck.this.out.println("  trunkwatch " + pos + ": " + oldState + " -> " + newState + " flags " + flags);
+                StackTraceElement[] st = new Throwable().getStackTrace();
+                for (int k = 1; k < Math.min(st.length, 40); k++) {
+                    SpeciesCheck.this.out.println("    at " + st[k]);
+                }
+            }
+        }
+
+        @Override public void notifyLightSet(BlockPos pos) { }
+        @Override public void markBlockRangeForRenderUpdate(int a, int b, int c, int d, int e, int f) { }
+        @Override public void playSoundToAllNearExcept(net.minecraft.entity.player.EntityPlayer p, net.minecraft.util.SoundEvent s, net.minecraft.util.SoundCategory c, double x, double y, double z, float v, float pi) { }
+        @Override public void playRecord(net.minecraft.util.SoundEvent s, BlockPos pos) { }
+        @Override public void spawnParticle(int id, boolean ignore, double x, double y, double z, double a, double b, double c, int... p) { }
+        @Override public void spawnParticle(int id, boolean ignore, boolean min, double x, double y, double z, double a, double b, double c, int... p) { }
+        @Override public void onEntityAdded(net.minecraft.entity.Entity e) { }
+        @Override public void onEntityRemoved(net.minecraft.entity.Entity e) { }
+        @Override public void broadcastSound(int id, BlockPos pos, int data) { }
+        @Override public void playEvent(net.minecraft.entity.player.EntityPlayer p, int type, BlockPos pos, int data) { }
+        @Override public void sendBlockBreakProgress(int id, BlockPos pos, int progress) { }
+    }
+
+    /** Swaps the chunk section holding {@code at} for one that reports who takes the watched log away, whatever the flags. */
+    private void watchSection(WorldServer world, BlockPos at) {
+        net.minecraft.world.chunk.Chunk chunk = world.getChunk(at);
+        net.minecraft.world.chunk.storage.ExtendedBlockStorage[] arr = chunk.getBlockStorageArray();
+        net.minecraft.world.chunk.storage.ExtendedBlockStorage old = arr[at.getY() >> 4];
+        if (old == null || old instanceof WatchedSection) {
+            return;
+        }
+        WatchedSection w = new WatchedSection(old.getYLocation(), true);
+        try {
+            for (java.lang.reflect.Field f : net.minecraft.world.chunk.storage.ExtendedBlockStorage.class.getDeclaredFields()) {
+                if (java.lang.reflect.Modifier.isStatic(f.getModifiers())) {
+                    continue;
+                }
+                f.setAccessible(true);
+                java.lang.reflect.Field mod = null;
+                if (java.lang.reflect.Modifier.isFinal(f.getModifiers())) {
+                    mod = java.lang.reflect.Field.class.getDeclaredField("modifiers");
+                    mod.setAccessible(true);
+                    mod.setInt(f, f.getModifiers() & ~java.lang.reflect.Modifier.FINAL);
+                }
+                f.set(w, f.get(old));
+            }
+        } catch (ReflectiveOperationException e) {
+            this.out.println("  trunkwatch: section swap failed " + e);
+            return;
+        }
+        arr[at.getY() >> 4] = w;
+    }
+
+    private final class WatchedSection extends net.minecraft.world.chunk.storage.ExtendedBlockStorage {
+        WatchedSection(int y, boolean sky) {
+            super(y, sky);
+        }
+
+        @Override
+        public void set(int x, int y, int z, IBlockState state) {
+            BlockPos w = SpeciesCheck.this.watched;
+            if (w != null && (w.getX() & 15) == x && (w.getY() & 15) == y && (w.getZ() & 15) == z && w.getY() >> 4 == getYLocation() >> 4) {
+                IBlockState before = get(x, y, z);
+                if (TreeHelper.isBranch(before) && !TreeHelper.isBranch(state)) {
+                    SpeciesCheck.this.out.println("  trunkwatch section " + w + ": " + before + " -> " + state);
+                    StackTraceElement[] st = new Throwable().getStackTrace();
+                    for (int k = 1; k < Math.min(st.length, 45); k++) {
+                        SpeciesCheck.this.out.println("    at " + st[k]);
+                    }
+                }
+            }
+            super.set(x, y, z, state);
+        }
+    }
+
+    /**
+     * The tree's wood as Dynamic Trees walks it (every branch block touching another by a face is joined): its blocks,
+     * the joins that close a loop (a walk with no way back would never meet them), and the longest path from the base.
+     */
+    static String loops(WorldServer world, BlockPos at) {
+        java.util.Map<BlockPos, Integer> depth = new java.util.HashMap<BlockPos, Integer>();
+        java.util.Map<BlockPos, BlockPos> parent = new java.util.HashMap<BlockPos, BlockPos>();
+        java.util.ArrayDeque<BlockPos> q = new java.util.ArrayDeque<BlockPos>();
+        BlockPos base = at.toImmutable();
+        if (!TreeHelper.isBranch(world.getBlockState(base))) {
+            return "no base";
+        }
+        depth.put(base, 0);
+        q.add(base);
+        int extra = 0;
+        int max = 0;
+        StringBuilder where = new StringBuilder();
+        java.util.Set<String> seen = new java.util.HashSet<String>();
+        while (!q.isEmpty()) {
+            BlockPos c = q.poll();
+            for (net.minecraft.util.EnumFacing f : net.minecraft.util.EnumFacing.VALUES) {
+                BlockPos n = c.offset(f);
+                if (!TreeHelper.isBranch(world.getBlockState(n))) {
+                    continue;
+                }
+                if (!depth.containsKey(n)) {
+                    depth.put(n, depth.get(c) + 1);
+                    max = Math.max(max, depth.get(c) + 1);
+                    parent.put(n, c);
+                    q.add(n);
+                } else if (!n.equals(parent.get(c)) && !c.equals(parent.get(n))) {
+                    String key = c.compareTo(n) < 0 ? c + "|" + n : n + "|" + c;
+                    if (seen.add(key)) {
+                        extra++;
+                        if (extra <= 6) {
+                            where.append(' ').append(c.subtract(at)).append('/').append(TreeHelper.getRadius(world, c)).append('~')
+                                    .append(n.subtract(at)).append('/').append(TreeHelper.getRadius(world, n));
+                        }
+                    }
+                }
+            }
+        }
+        return depth.size() + " blocks, " + extra + " loop joins" + where + ", farthest " + max + " from the base";
+    }
+
+    /** The trunk column from the soil up: each block (path, radius for a branch), compact. */
+    private static String column(WorldServer world, BlockPos at) {
+        StringBuilder b = new StringBuilder();
+        for (int dy = -1; dy <= 30; dy++) {
+            IBlockState s = world.getBlockState(at.up(dy));
+            String path = s.getBlock().getRegistryName() == null ? "?" : s.getBlock().getRegistryName().getPath();
+            if (path.equals("air") && dy > 0) {
+                b.append(' ').append(dy).append(":air..");
+                break;
+            }
+            b.append(' ').append(dy).append(':').append(path);
+            if (TreeHelper.isBranch(s)) {
+                b.append('/').append(TreeHelper.getRadius(world, at.up(dy)));
+            }
+        }
+        return b.toString();
+    }
+
+    private void grownOn(WorldServer world, String name, String soil, int water, BlockPos at, int run) {
+        String label = "generated " + name + " fertilized and grown on, water " + water + " (run " + run + ")";
+        floor(world, at, soil, water);
+        if (!DynamicTrees.grow(world, at, new Random(run * 13 + 5), "dtbackport:" + name) || !TreeHelper.isBranch(world.getBlockState(at))) {
+            this.out.println("  SKIP " + label + ": no tree generated here");
+            return;
+        }
+        String before = loops(world, at);
+        BlockPos root = at.down();
+        int lost = -1;
+        for (int pulses = 0; pulses < 400; pulses++) {
+            if (pulses % 40 == 0) {
+                new com.ferreusveritas.dynamictrees.systems.substances.SubstanceFertilize().setAmount(15).apply(world, root, at);
+            }
+            TreeHelper.growPulse(world, root);
+            if (lost < 0 && !TreeHelper.isBranch(world.getBlockState(at))) {
+                lost = pulses + 1;
+            }
+        }
+        String after = TreeHelper.isBranch(world.getBlockState(at)) ? loops(world, at) : "base gone";
+        check(label + ": trunk base stays", lost < 0, lost < 0 ? world.getBlockState(at).getBlock().getRegistryName() : "gone at pulse " + lost + ", now " + world.getBlockState(at));
+        check(label + ": no loop in its wood", after.contains(" 0 loop joins"), "before " + before + "; after " + after);
     }
 
     /** Every root block (growing prop root, whole and muddy mangrove roots) around a tree. */
@@ -1175,12 +1364,34 @@ public final class SpeciesCheck {
             cache.clear(); // as a relog drops them: the arms are laid out again from the seed
         }
         BlockPos root = at.down();
+        String col = this.trunkLog ? column(world, at) : null;
+        if (col != null) {
+            this.watched = at.toImmutable();
+            if (!this.listening) {
+                this.listening = true;
+                world.addEventListener(new TrunkWatch());
+            }
+            watchSection(world, at);
+        }
+        if (col != null) {
+            this.out.println("  trunklog " + label + " pulse 0: " + col);
+            this.out.println("  trunklog " + label + " loops: " + loops(world, at) + ", soil " + world.getBlockState(at.down()));
+        }
         for (int pulses = 0; pulses < 400; pulses++) {
             if (pulses % 40 == 0) {
                 new com.ferreusveritas.dynamictrees.systems.substances.SubstanceFertilize().setAmount(15).apply(world, root, at);
             }
             TreeHelper.growPulse(world, root);
+            if (col != null) {
+                String now = column(world, at);
+                if (!now.equals(col)) {
+                    this.out.println("  trunklog " + label + " pulse " + (pulses + 1) + ": " + now);
+                    this.out.println("  trunklog " + label + " pulse " + (pulses + 1) + " loops: " + loops(world, at.up(1)));
+                    col = now;
+                }
+            }
         }
+        check(label + ": trunk base stays", TreeHelper.isBranch(world.getBlockState(at)), world.getBlockState(at));
         java.util.Set<BlockPos> after = rootBlocks(world, at);
         int stray = 0;
         StringBuilder where = new StringBuilder();

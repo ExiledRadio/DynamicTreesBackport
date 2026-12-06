@@ -587,6 +587,18 @@ final class BackportSpecies extends Species {
                     signal.dir, signal.energy, next);
         }
         Arrays.fill(probMap, 0);
+        if (next != null && !next.isEmpty()) {
+            // Never a new log touching wood other than the log it grows from: Dynamic Trees joins touching branches, and
+            // a loop in the network overflows its analysis, which breaks a log (seen: a generated tree, built by
+            // worldgen's draws, then grown on by this plan, lost its trunk's base). The plan itself never touches.
+            List<EnumFacing> open = new java.util.ArrayList<EnumFacing>(next.size());
+            for (EnumFacing f : next) {
+                if (!touchesOtherWood(world, pos, pos.offset(f))) {
+                    open.add(f);
+                }
+            }
+            next = open;
+        }
         if (next == null || next.isEmpty()) {
             // A tip (or off the plan): the signal goes back down and ends; the tree grows no further here.
             probMap[signal.dir.getOpposite().getIndex()] = 1;
@@ -597,6 +609,20 @@ final class BackportSpecies extends Species {
             probMap[f.getIndex()] = 1;
         }
         return probMap;
+    }
+
+    /** A new log at {@code to} (not wood yet) would touch a branch other than {@code from}, closing a loop. */
+    static boolean touchesOtherWood(World world, BlockPos from, BlockPos to) {
+        if (TreeHelper.isBranch(world.getBlockState(to))) {
+            return false;
+        }
+        for (EnumFacing f : EnumFacing.VALUES) {
+            BlockPos n = to.offset(f);
+            if (!n.equals(from) && TreeHelper.isBranch(world.getBlockState(n))) {
+                return true;
+            }
+        }
+        return false;
     }
 
     /** One missing planned log beside its grown parent, nearest the root first, placed thin. */
@@ -614,7 +640,7 @@ final class BackportSpecies extends Species {
                 java.util.List<EnumFacing> next = plan.next(parent);
                 if (next != null && next.contains(f.getOpposite()) && TreeHelper.isBranch(world.getBlockState(rootPos.add(parent)))) {
                     IBlockState here = world.getBlockState(at);
-                    if (placeable(world, at) || TreeHelper.isLeaves(here)) {
+                    if ((placeable(world, at) || TreeHelper.isLeaves(here)) && !touchesOtherWood(world, rootPos.add(parent), at)) {
                         branchKeepingWater(world, at, 1, 3);
                         // In leaves, as a growing tip is.
                         IBlockState leaf = getLeavesProperties().getDynamicLeavesState();
