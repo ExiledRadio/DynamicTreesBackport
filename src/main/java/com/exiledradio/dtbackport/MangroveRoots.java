@@ -140,6 +140,10 @@ final class MangroveRoots {
             arms = arms(world, new Random(seed), trunk);
             if (placed(world, trunk)) {
                 arms = finished(world, arms);
+            } else if (rootedElsewhere(world, trunk)) {
+                // Roots on the trunk, none at this height: a generated tree, whose plan (and the height its roots leave
+                // the trunk) came from worldgen's draws, not the plan it grows on by. Its roots are done.
+                arms = new ArrayList<List<BlockPos>>();
             }
             GROWING.put(key, arms);
         }
@@ -1180,6 +1184,22 @@ final class MangroveRoots {
             return MangroveRootBlock.radius(state);
         }
         return isRoot(b) ? FULL : 0;
+    }
+
+    /** A root beside the trunk's logs at another height than {@code trunk} (up to 8 above or below it). */
+    private static boolean rootedElsewhere(World world, BlockPos trunk) {
+        for (int dy = -8; dy <= 8; dy++) {
+            BlockPos log = trunk.up(dy);
+            if (dy == 0 || !com.ferreusveritas.dynamictrees.api.TreeHelper.isBranch(world.getBlockState(log))) {
+                continue;
+            }
+            for (EnumFacing f : EnumFacing.HORIZONTALS) {
+                if (isRoot(world.getBlockState(log.offset(f)).getBlock())) {
+                    return true;
+                }
+            }
+        }
+        return false;
     }
 
     /** A root block already there: growing, whole, or muddy where it reached mud. */

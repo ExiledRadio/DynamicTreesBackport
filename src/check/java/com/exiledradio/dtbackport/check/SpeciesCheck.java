@@ -181,6 +181,25 @@ public final class SpeciesCheck {
                     }
                     continue;
                 }
+                if (p[0].equals("bopmudroots")) {
+                    // bopmudroots <water> <runs>: generated and seed-grown mangroves on Biomes O' Plenty mud: the prop
+                    // roots reaching the mud turn it into muddy mangrove roots; on stone (mud only under the trunk), none
+                    for (int run = 0; run < Integer.parseInt(p[2]); run++) {
+                        i++;
+                        bopMudRoots(world, new BlockPos(30000 + i * 40, 100, 31600), Integer.parseInt(p[1]), run);
+                    }
+                    continue;
+                }
+                if (p[0].equals("nostrayroots")) {
+                    // nostrayroots <water> <runs> [grown]: a generated mangrove, its in-memory arms dropped, grown on:
+                    // no new root block outside the ones it generated with
+                    for (int run = 0; run < Integer.parseInt(p[2]); run++) {
+                        i++;
+                        noStrayRoots(world, new BlockPos(30000 + i * 40, 100, 31700), Integer.parseInt(p[1]), run,
+                                p.length > 3 && p[3].equals("grown"));
+                    }
+                    continue;
+                }
                 if (p[0].equals("azaleapodzol")) {
                     // azaleapodzol: an azalea whose trunk base rots away leaves podzol (config azalea.podzol); off, rooty soil
                     i++;
@@ -1027,6 +1046,154 @@ public final class SpeciesCheck {
         int[] gd = muddyLayers(world, d);
         check("seed-grown mangrove on dirt: arms grow into it (run " + run + ")", gd[0] > 0 && gd[2] == 0,
                 "muddy " + gd[0] + "/" + gd[1] + "/" + gd[2] + ", trunk " + world.getBlockState(d));
+    }
+
+    /** Muddy mangrove roots in the floor layer (y - 1) and the two under it, outside the 3x3 under the trunk. */
+    private static int[] muddyAround(WorldServer world, BlockPos at) {
+        Block muddy = block("wildupdatebackport:muddy_mangrove_roots");
+        int[] n = new int[3];
+        for (BlockPos q : BlockPos.getAllInBox(at.add(-12, -3, -12), at.add(12, -1, 12))) {
+            if (Math.abs(q.getX() - at.getX()) <= 1 && Math.abs(q.getZ() - at.getZ()) <= 1) {
+                continue;
+            }
+            if (world.getBlockState(q).getBlock() == muddy) {
+                n[at.getY() - 1 - q.getY()]++;
+            }
+        }
+        return n;
+    }
+
+    /** Grown from a seed pulse by pulse, fertilized as the other seed checks do. */
+    private static void seedGrow(WorldServer world, BlockPos at, int run, int pulses) {
+        Species species = TreeRegistry.findSpecies(new ResourceLocation("dtbackport:mangrove"));
+        net.minecraft.item.ItemStack seed = species.getSeedStack(1);
+        ((com.ferreusveritas.dynamictrees.items.Seed) seed.getItem()).doPlanting(world, at, null, seed);
+        IBlockState sap = world.getBlockState(at);
+        if (sap.getBlock() instanceof IGrowable) {
+            ((IGrowable) sap.getBlock()).grow(world, new Random(3 + run), at, sap);
+        }
+        BlockPos root = at.down();
+        for (int pulse = 1; pulse <= pulses; pulse++) {
+            if (pulse % 40 == 1) {
+                new com.ferreusveritas.dynamictrees.systems.substances.SubstanceFertilize().setAmount(15).apply(world, root, at);
+            }
+            TreeHelper.growPulse(world, root);
+        }
+    }
+
+    private void bopMudRoots(WorldServer world, BlockPos at, int water, int run) {
+        Block mud = block("biomesoplenty:mud");
+        if (mud == null || mud == Blocks.AIR) {
+            check("bopmudroots: biomesoplenty:mud is registered", false, mud);
+            return;
+        }
+        // Generated on a floor of BoP mud.
+        BlockPos a = at;
+        floor(world, a, "biomesoplenty:mud", water);
+        boolean ga = DynamicTrees.grow(world, a, new Random(run * 7 + 1), "dtbackport:mangrove");
+        int[] ma = muddyAround(world, a);
+        check("generated mangrove on BoP mud, water " + water + ": muddy roots in the mud (run " + run + ")", ga && ma[0] > 0 && ma[1] + ma[2] == 0,
+                "grew " + ga + ", muddy at y-1/-2/-3: " + ma[0] + "/" + ma[1] + "/" + ma[2]);
+        // Seed-grown on BoP mud.
+        BlockPos b = at.add(0, 0, 20);
+        floor(world, b, "biomesoplenty:mud", water);
+        seedGrow(world, b, run, 400);
+        int[] mb = muddyAround(world, b);
+        check("seed-grown mangrove on BoP mud, water " + water + ": muddy roots in the mud (run " + run + ")", mb[0] > 0 && mb[1] + mb[2] == 0,
+                "muddy " + mb[0] + "/" + mb[1] + "/" + mb[2] + ", trunk " + world.getBlockState(b));
+        // Control: stone floor, BoP mud only under the trunk (so it plants): no muddy roots outside it.
+        BlockPos c = at.add(0, 0, -20);
+        floor(world, c, "minecraft:stone", water);
+        for (BlockPos q : BlockPos.getAllInBox(c.add(-1, -1, -1), c.add(1, -1, 1))) {
+            world.setBlockState(q, mud.getDefaultState(), 2);
+        }
+        boolean gc = DynamicTrees.grow(world, c, new Random(run * 7 + 1), "dtbackport:mangrove");
+        int[] mc = muddyAround(world, c);
+        int props = 0;
+        for (BlockPos q : BlockPos.getAllInBox(c.add(-12, 0, -12), c.add(12, 14, 12))) {
+            props += isPropRoot(world.getBlockState(q).getBlock()) ? 1 : 0;
+        }
+        check("generated mangrove on stone (control): no muddy roots (run " + run + ")", mc[0] + mc[1] + mc[2] == 0,
+                "grew " + gc + ", prop roots " + props + ", muddy " + mc[0] + "/" + mc[1] + "/" + mc[2]);
+        BlockPos d = at.add(0, 0, -40);
+        floor(world, d, "minecraft:stone", water);
+        for (BlockPos q : BlockPos.getAllInBox(d.add(-1, -1, -1), d.add(1, -1, 1))) {
+            world.setBlockState(q, mud.getDefaultState(), 2);
+        }
+        seedGrow(world, d, run, 400);
+        int[] md = muddyAround(world, d);
+        check("seed-grown mangrove on stone (control): no muddy roots (run " + run + ")", md[0] + md[1] + md[2] == 0,
+                "muddy " + md[0] + "/" + md[1] + "/" + md[2] + ", trunk " + world.getBlockState(d));
+    }
+
+    /** Every root block (growing prop root, whole and muddy mangrove roots) around a tree. */
+    private static java.util.Set<BlockPos> rootBlocks(WorldServer world, BlockPos at) {
+        java.util.Set<BlockPos> s = new java.util.HashSet<BlockPos>();
+        for (BlockPos q : BlockPos.getAllInBox(at.add(-16, -4, -16), at.add(16, 14, 16))) {
+            Block b = world.getBlockState(q).getBlock();
+            String id = b.getRegistryName() == null ? "" : b.getRegistryName().toString();
+            if (id.equals("dtbackport:mangroveroot") || id.equals("wildupdatebackport:mangrove_roots") || id.equals("wildupdatebackport:muddy_mangrove_roots")) {
+                s.add(q.toImmutable());
+            }
+        }
+        return s;
+    }
+
+    @SuppressWarnings("unchecked")
+    private void noStrayRoots(WorldServer world, BlockPos at, int water, int run, boolean grown) {
+        String label = "generated mangrove grown on, water " + water + (grown ? ", generated grown" : "") + " (run " + run + ")";
+        java.util.Map<Long, List<List<BlockPos>>> cache;
+        try {
+            java.lang.reflect.Field f = Class.forName("com.exiledradio.dtbackport.MangroveRoots").getDeclaredField("GROWING");
+            f.setAccessible(true);
+            cache = (java.util.Map<Long, List<List<BlockPos>>>) f.get(null);
+        } catch (ReflectiveOperationException e) {
+            check(label, false, e);
+            return;
+        }
+        floor(world, at, "wildupdatebackport:mud", water);
+        if (grown) {
+            com.exiledradio.dtbackport.GrowthStages.FORCE.set(1.0F);
+        }
+        boolean ok;
+        try {
+            ok = DynamicTrees.grow(world, at, new Random(run * 13 + 5), "dtbackport:mangrove");
+        } finally {
+            com.exiledradio.dtbackport.GrowthStages.FORCE.remove();
+        }
+        if (!ok) {
+            check(label + ": generated", false, "grow failed");
+            return;
+        }
+        if (!TreeHelper.isBranch(world.getBlockState(at))) {
+            this.out.println("  SKIP " + label + ": no tree generated here (no room or crowded)");
+            return;
+        }
+        java.util.Set<BlockPos> before = rootBlocks(world, at);
+        String trunk0 = String.valueOf(world.getBlockState(at).getBlock().getRegistryName());
+        synchronized (cache) {
+            cache.clear(); // as a relog drops them: the arms are laid out again from the seed
+        }
+        BlockPos root = at.down();
+        for (int pulses = 0; pulses < 400; pulses++) {
+            if (pulses % 40 == 0) {
+                new com.ferreusveritas.dynamictrees.systems.substances.SubstanceFertilize().setAmount(15).apply(world, root, at);
+            }
+            TreeHelper.growPulse(world, root);
+        }
+        java.util.Set<BlockPos> after = rootBlocks(world, at);
+        int stray = 0;
+        StringBuilder where = new StringBuilder();
+        for (BlockPos q : after) {
+            if (!before.contains(q)) {
+                stray++;
+                if (stray <= 6) {
+                    where.append(' ').append(q.subtract(at)).append('=').append(world.getBlockState(q).getBlock().getRegistryName().getPath());
+                }
+            }
+        }
+        check(label + ": no new root outside the generated ones", stray == 0,
+                "roots " + before.size() + " -> " + after.size() + ", new " + stray + where + ", trunk " + trunk0 + " -> " + world.getBlockState(at).getBlock().getRegistryName());
     }
 
     private void azaleaPodzol(WorldServer world, BlockPos at) {
