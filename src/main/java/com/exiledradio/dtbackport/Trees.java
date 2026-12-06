@@ -310,7 +310,7 @@ public final class Trees {
      * tree) takes them as soil; clay only the mangrove.
      */
     private static void soils() {
-        String[][] dirt = {{WU, "mud"}, {WU, "muddy_mangrove_roots"}, {CC, "moss_block"}, {CC, "rooted_dirt"}, {TT, "pale_moss_block"}, {GD, "mud"}, {TR, "mud"}};
+        String[][] dirt = {{WU, "mud"}, {WU, "muddy_mangrove_roots"}, {CC, "moss_block"}, {CC, "rooted_dirt"}, {TT, "pale_moss_block"}, {GD, "mud"}, {TR, "mud"}, {"biomesoplenty", "mud"}};
         for (String[] d : dirt) {
             Block b = block(d[0], d[1]);
             if (b != null) {

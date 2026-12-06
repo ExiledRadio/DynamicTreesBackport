@@ -1,3 +1,9 @@
+# 1.2.1
+
+*   **Mangrove roots grow through other mods' mud**: Biomes O' Plenty's mud, and any block in the `blockMud` ore dictionary, turns into muddy mangrove roots as the backports' mud does. Set by `mangrove.mud` in `config/dtbackport.cfg`. Mangrove seeds can be planted on Biomes O' Plenty's mud.
+*   Mangrove roots also grow into Biomes O' Plenty's dirt, grass, path, farmland and white sand (new configs only; add them to `mangrove.growThrough` in an old one).
+*   Fixed: a fully grown mangrove (most often a generated one) sprouted new prop roots from its trunk and from the ends of its old roots.
+
 # 1.2.0
 
 *   **Huge crimson and warped fungi** (with Nether Update Backport 1.3.0): Dynamic Trees fungi in the crimson and warped forests, in vanilla's places and shape. The stems taper and thicken as they grow, the wart hats hang in a skirt, with weeping vines and shroomlights hidden inside, as vanilla's. They have their own seeds; a planted fungus grows with bone meal, then keeps growing on its own. About one in sixteen grows a thick trunk up to 3 across, and so do four fungi bone-mealed in a 2x2. Felled, the hat and shroomlights drop as blocks.

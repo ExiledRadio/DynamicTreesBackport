@@ -31,7 +31,13 @@ public final class DTBConfig {
                 "Blocks with a tile entity, unbreakable blocks and Dynamic Trees' own blocks are never grown through."})
         public String[] growThrough = {"minecraft:dirt", "minecraft:grass", "minecraft:mycelium", "minecraft:clay", "minecraft:sand",
                 "minecraft:grass_path", "minecraft:farmland", "cavesandcliffsbackport:rooted_dirt", "cavesandcliffsbackport:moss_block",
-                "trickytrialsbackport:pale_moss_block"};
+                "trickytrialsbackport:pale_moss_block", "biomesoplenty:dirt", "biomesoplenty:grass", "biomesoplenty:grass_path",
+                "biomesoplenty:farmland_0", "biomesoplenty:farmland_1", "biomesoplenty:white_sand"};
+
+        @Config.Comment({"Other mods' mud: a dynamic mangrove's roots grow through it as they do through the backports' mud (no depth",
+                "limit), turning it into muddy mangrove roots. Block names (modid:block) or ore dictionary names (ore:name).",
+                "The backports' own mud is always mud."})
+        public String[] mud = {"biomesoplenty:mud", "ore:blockMud"};
 
         @Config.Comment("How many blocks of that ground in a row a root arm grows into before it stops (mud does not count).")
         @Config.RangeInt(min = 0, max = 15)
@@ -49,6 +55,10 @@ public final class DTBConfig {
 
     private static Set<Block> blocks;
     private static Set<Integer> ores;
+    private static Set<Block> mudBlocks;
+    private static Set<Integer> mudOres;
+    /** {@link #isMud} by state: the ore dictionary lookup makes a stack each time. */
+    private static final java.util.Map<IBlockState, Boolean> MUD = new java.util.concurrent.ConcurrentHashMap<IBlockState, Boolean>();
 
     private DTBConfig() {
     }
@@ -69,7 +79,26 @@ public final class DTBConfig {
     private static void resolve() {
         Set<Block> b = new HashSet<Block>();
         Set<Integer> o = new HashSet<Integer>();
-        for (String s : mangrove.growThrough) {
+        read(mangrove.growThrough, b, o);
+        Set<Block> mb = new HashSet<Block>();
+        Set<Integer> mo = new HashSet<Integer>();
+        read(mangrove.mud, mb, mo);
+        // The backports' own mud (Wild Update's, and the copies Game Drops and Trails and Tales bring).
+        for (String owner : new String[] {Trees.WU, Trees.GD, Trees.TR}) {
+            Block m = Trees.block(owner, "mud");
+            if (m != null) {
+                mb.add(m);
+            }
+        }
+        MUD.clear();
+        ores = o;
+        mudOres = mo;
+        mudBlocks = mb;
+        blocks = b;
+    }
+
+    private static void read(String[] names, Set<Block> b, Set<Integer> o) {
+        for (String s : names) {
             s = s.trim();
             if (s.startsWith("ore:")) {
                 o.add(OreDictionary.getOreID(s.substring(4)));
@@ -80,8 +109,46 @@ public final class DTBConfig {
                 }
             }
         }
-        ores = o;
-        blocks = b;
+    }
+
+    private static boolean ore(IBlockState state, Set<Integer> wanted) {
+        if (wanted.isEmpty()) {
+            return false;
+        }
+        Block block = state.getBlock();
+        Item item = Item.getItemFromBlock(block);
+        if (item == net.minecraft.init.Items.AIR) {
+            return false;
+        }
+        for (int id : OreDictionary.getOreIDs(new ItemStack(item, 1, block.damageDropped(state)))) {
+            if (wanted.contains(id)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /** Mud a mangrove root grows through as vanilla's does through mud: the backports' and {@link Mangrove#mud}. */
+    static boolean isMud(IBlockState state) {
+        if (blocks == null) {
+            resolve();
+        }
+        Block block = state.getBlock();
+        if (block == net.minecraft.init.Blocks.AIR) {
+            return false;
+        }
+        if (mudBlocks.contains(block)) {
+            return true;
+        }
+        if (mudOres.isEmpty()) {
+            return false;
+        }
+        Boolean known = MUD.get(state);
+        if (known == null) {
+            known = !block.hasTileEntity(state) && !com.ferreusveritas.dynamictrees.api.TreeHelper.isTreePart(block) && ore(state, mudOres);
+            MUD.put(state, known);
+        }
+        return known;
     }
 
     /** Ground a mangrove root may grow into ({@link Mangrove#growThrough}). */
@@ -96,18 +163,6 @@ public final class DTBConfig {
         if (blocks.contains(block)) {
             return true;
         }
-        if (ores.isEmpty()) {
-            return false;
-        }
-        Item item = Item.getItemFromBlock(block);
-        if (item == net.minecraft.init.Items.AIR) {
-            return false;
-        }
-        for (int id : OreDictionary.getOreIDs(new ItemStack(item, 1, block.damageDropped(state)))) {
-            if (ores.contains(id)) {
-                return true;
-            }
-        }
-        return false;
+        return ore(state, ores);
     }
 }

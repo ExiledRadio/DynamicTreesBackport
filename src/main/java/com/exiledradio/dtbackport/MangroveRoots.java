@@ -74,7 +74,7 @@ final class MangroveRoots {
         java.util.Set<BlockPos> mossy = new java.util.HashSet<BlockPos>();
         for (BlockPos p : order) {
             Block here = world.getBlockState(p).getBlock();
-            if (!is(here, WU, "mud") && !is(here, WU, "muddy_mangrove_roots") && canPlace(world, p) && random.nextFloat() < 0.5F) {
+            if (!mud(here) && !is(here, WU, "muddy_mangrove_roots") && canPlace(world, p) && random.nextFloat() < 0.5F) {
                 mossy.add(p);
             }
         }
@@ -138,6 +138,9 @@ final class MangroveRoots {
         List<List<BlockPos>> arms = GROWING.get(key);
         if (arms == null) {
             arms = arms(world, new Random(seed), trunk);
+            if (placed(world, trunk)) {
+                arms = finished(world, arms);
+            }
             GROWING.put(key, arms);
         }
         // The root beside the trunk is never thicker than the log it leaves while the tree grows; the others thicken
@@ -176,6 +179,33 @@ final class MangroveRoots {
         }
         trunkClear(world, trunk, own, 3);
         surface(world, trunk, arms, 3, bounds);
+    }
+
+    /**
+     * The arms of a tree that already has roots when its arms are laid out (a generated tree, whose roots came from
+     * worldgen's draws and not this layout; a grown tree after a relog): an arm the tree never grew, or one that goes
+     * past where its root already stopped (a whole root at its tip), grows no further. Without this a finished tree
+     * sprouted new arms from the trunk and from its old roots' ends. A tree still growing keeps its arms: they match the
+     * roots it has, their tips thin (a tip turns whole only once the tree is grown) or muddy.
+     */
+    private static List<List<BlockPos>> finished(World world, List<List<BlockPos>> arms) {
+        List<List<BlockPos>> out = new ArrayList<List<BlockPos>>(arms.size());
+        for (List<BlockPos> arm : arms) {
+            int grown = 0;
+            while (grown < arm.size() && isRoot(world.getBlockState(arm.get(grown)).getBlock())) {
+                grown++;
+            }
+            if (grown == 0) {
+                continue; // no root where this arm leaves the trunk: worldgen's draws left this side bare
+            }
+            // A whole root at its tip (not a muddy one: a growing arm in the mud turns each block muddy as it goes).
+            if (grown < arm.size() && is(world.getBlockState(arm.get(grown - 1)).getBlock(), WU, "mangrove_roots")) {
+                out.add(new ArrayList<BlockPos>(arm.subList(0, grown)));
+            } else {
+                out.add(arm);
+            }
+        }
+        return out;
     }
 
     // --- surface roots ---------------------------------------------------------------------------------------------
@@ -273,7 +303,7 @@ final class MangroveRoots {
         BlockPos under = root.down();
         IBlockState state = world.getBlockState(under);
         Block muddy = Trees.block(WU, "muddy_mangrove_roots");
-        if (muddy != null && state.getBlock() != muddy && (is(state.getBlock(), WU, "mud") || DTBConfig.rootsGrowThrough(world, under, state))) {
+        if (muddy != null && state.getBlock() != muddy && (DTBConfig.isMud(state) || DTBConfig.rootsGrowThrough(world, under, state))) {
             world.setBlockState(under, muddy.getDefaultState(), flags);
         }
     }
@@ -544,11 +574,11 @@ final class MangroveRoots {
         BlockPos found = null;
         for (BlockPos p : arm) {
             Block b = world.getBlockState(p).getBlock();
-            if (is(b, WU, "mud") || is(b, WU, "muddy_mangrove_roots") || !canPlan(world, p)) {
+            if (mud(b) || is(b, WU, "muddy_mangrove_roots") || !canPlan(world, p)) {
                 continue;
             }
             Block under = world.getBlockState(p.down()).getBlock();
-            boolean grounded = is(under, WU, "mud") || is(under, WU, "muddy_mangrove_roots") || !arm.contains(p.down()) && ground(world, p.down());
+            boolean grounded = mud(under) || is(under, WU, "muddy_mangrove_roots") || !arm.contains(p.down()) && ground(world, p.down());
             if (grounded && (found == null || p.getY() <= found.getY())) {
                 found = p;
             }
@@ -872,7 +902,7 @@ final class MangroveRoots {
             }
             Block under = world.getBlockState(p.down()).getBlock();
             if ((found == null || p.getY() <= found.getY()) && MangroveSurfaceRoot.isPropRoot(b)
-                    && (ground(world, p.down()) || is(under, WU, "muddy_mangrove_roots") || is(under, WU, "mud"))) {
+                    && (ground(world, p.down()) || is(under, WU, "muddy_mangrove_roots") || mud(under))) {
                 found = p;
             }
         }
@@ -1038,7 +1068,7 @@ final class MangroveRoots {
     /** Ground a root grows into beyond vanilla's mud ({@link DTBConfig.Mangrove#growThrough}); mud itself is vanilla's. */
     static boolean growsInto(World world, BlockPos pos) {
         IBlockState state = world.getBlockState(pos);
-        return !is(state.getBlock(), WU, "mud") && !is(state.getBlock(), WU, "muddy_mangrove_roots") && Trees.block(WU, "muddy_mangrove_roots") != null
+        return !DTBConfig.isMud(state) && !is(state.getBlock(), WU, "muddy_mangrove_roots") && Trees.block(WU, "muddy_mangrove_roots") != null
                 && DTBConfig.rootsGrowThrough(world, pos, state);
     }
 
@@ -1073,7 +1103,7 @@ final class MangroveRoots {
         if (block.isAir(state, world, pos) || block == Blocks.SNOW_LAYER || state.getMaterial() == Material.VINE || replaceableByTrees(world, pos, state)) {
             return true;
         }
-        return (MangroveRoots.block != null && block == MangroveRoots.block) || (surfaceRoots != null && block == surfaceRoots) || is(block, WU, "mud") || is(block, WU, "muddy_mangrove_roots") || is(block, WU, "mangrove_roots")
+        return (MangroveRoots.block != null && block == MangroveRoots.block) || (surfaceRoots != null && block == surfaceRoots) || mud(block) || is(block, WU, "muddy_mangrove_roots") || is(block, WU, "mangrove_roots")
                 || is(block, WU, "mangrove_propagule") || path(block).equals("moss_carpet");
     }
 
@@ -1123,6 +1153,11 @@ final class MangroveRoots {
         return m == Material.WATER || !m.isLiquid() && !m.blocksMovement();
     }
 
+    /** Mud of any mod ({@link DTBConfig#isMud}), by the block alone where only the block is at hand. */
+    private static boolean mud(Block b) {
+        return DTBConfig.isMud(b.getDefaultState());
+    }
+
     private static boolean is(Block block, String modid, String name) {
         Block b = Trees.block(modid, name);
         return b != null && block == b;
@@ -1160,7 +1195,7 @@ final class MangroveRoots {
         IBlockState state = world.getBlockState(pos);
         Block here = state.getBlock();
         // Mud, as vanilla's placer (#muddy_roots_in), and the ground a root grows into past vanilla's rule.
-        if (is(here, WU, "mud") || is(here, WU, "muddy_mangrove_roots") || DTBConfig.rootsGrowThrough(world, pos, state)) {
+        if (DTBConfig.isMud(state) || is(here, WU, "muddy_mangrove_roots") || DTBConfig.rootsGrowThrough(world, pos, state)) {
             Block muddy = Trees.block(WU, "muddy_mangrove_roots");
             if (muddy != null && here != muddy) {
                 world.setBlockState(pos, muddy.getDefaultState(), flags);

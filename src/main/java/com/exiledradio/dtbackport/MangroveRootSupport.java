@@ -173,8 +173,9 @@ public final class MangroveRootSupport {
         if (Waterlogging.hasWater(world, pos) || world.getBlockState(pos).getMaterial() == net.minecraft.block.material.Material.WATER) {
             return true;
         }
-        net.minecraft.util.ResourceLocation below = world.getBlockState(pos.down()).getBlock().getRegistryName();
-        return below != null && below.getNamespace().equals(Trees.WU) && (below.getPath().equals("mud") || below.getPath().equals("muddy_mangrove_roots"));
+        net.minecraft.block.state.IBlockState under = world.getBlockState(pos.down());
+        net.minecraft.util.ResourceLocation below = under.getBlock().getRegistryName();
+        return DTBConfig.isMud(under) || below != null && below.getNamespace().equals(Trees.WU) && below.getPath().equals("muddy_mangrove_roots");
     }
 
     /** The 18 blocks sharing a face or an edge with {@code pos}. */
