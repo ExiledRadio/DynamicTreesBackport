@@ -1,3 +1,7 @@
+# Unreleased
+
+*   The azalea, cherry, crimson, mangrove, pale oak and warped seeds use Dynamic Trees' own seed textures, by the Dynamic Trees team (MIT License), in place of our hand-made ones. The poplar seed keeps its own.
+
 # 1.2.0
 
 *   **Huge crimson and warped fungi** (with Nether Update Backport 1.3.0): Dynamic Trees fungi in the crimson and warped forests, in vanilla's places and shape. The stems taper and thicken as they grow, the wart hats hang in a skirt, with weeping vines and shroomlights hidden inside, as vanilla's. They have their own seeds; a planted fungus grows with bone meal, then keeps growing on its own. About one in sixteen grows a thick trunk up to 3 across, and so do four fungi bone-mealed in a 2x2. Felled, the hat and shroomlights drop as blocks.
