@@ -4,6 +4,9 @@
 *   Mangrove roots also grow into Biomes O' Plenty's dirt, grass, path, farmland and white sand (new configs only; add them to `mangrove.growThrough` in an old one).
 *   Fixed: a fully grown mangrove (most often a generated one) sprouted new prop roots from its trunk and from the ends of its old roots.
 *   Fixed: a generated tree given bone meal could lose a log from its trunk's base and be left hanging. Its new growth never touches its old wood now.
+*   Fixed: felling a huge crimson or warped fungus left pieces of its hat behind, most in dense forests, along with shroomlights that only the client still saw. The whole hat and its shroomlights come down with the stem now; a neighbor's hat and blocks you placed stay.
+*   Fixed: cutting a trunk 3 blocks across (the thick fungi, old pale oaks) at its base could leave its leaves hanging.
+*   Fixed: a thick fungus in a tight spot (a ledge, a slot between rocks) stood on a stem thinner than the trunk above it. No log is wider than the one below it now, and a forest only gets a thick fungus where its trunk has room.
 
 # 1.2.0
 

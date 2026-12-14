@@ -41,6 +41,65 @@ final class Branches {
         public void futureBreak(IBlockState state, World world, BlockPos cutPos, net.minecraft.entity.EntityLivingBase entity) {
             felledBy(entity, () -> super.futureBreak(state, world, cutPos, entity));
         }
+
+        /** Cut here (a thick trunk's base), the tree falls as it does cut at any other log: {@link Thick}'s rules. */
+        @Override
+        public com.ferreusveritas.dynamictrees.util.BranchDestructionData destroyBranchFromNode(World world, BlockPos cutPos, EnumFacing toolDir,
+                boolean wholeTree) {
+            return mapped(this, world, cutPos, () -> super.destroyBranchFromNode(world, cutPos, toolDir, wholeTree));
+        }
+
+        @Override
+        protected void destroyLeaves(World world, BlockPos cutPos, Species species, List<BlockPos> endPoints,
+                Map<BlockPos, IBlockState> destroyedLeaves, List<BlockItemStack> drops) {
+            fellLeaves(this, world, cutPos, species, endPoints, destroyedLeaves, drops,
+                    () -> super.destroyLeaves(world, cutPos, species, endPoints, destroyedLeaves, drops));
+        }
+
+        @Override
+        public int getRadiusForConnection(IBlockState state, net.minecraft.world.IBlockAccess world, BlockPos pos, BlockBranch from,
+                EnumFacing side, int fromRadius) {
+            return from.getFamily() == getFamily() ? getRadius(state) : super.getRadiusForConnection(state, world, pos, from, side, fromRadius);
+        }
+
+        @Override
+        public int setRadius(World world, BlockPos pos, int radius, EnumFacing originDir, int flags) {
+            if (radius > 8 && !world.isRemote) {
+                Canopy.clearShell(world, pos, flags);
+            }
+            return super.setRadius(world, pos, radius, originDir, flags);
+        }
+    }
+
+    /** Runs a felling with the tree's wood mapped first ({@link #mapWood}). */
+    static com.ferreusveritas.dynamictrees.util.BranchDestructionData mapped(BlockBranch branch, World world, BlockPos cutPos,
+            java.util.function.Supplier<com.ferreusveritas.dynamictrees.util.BranchDestructionData> fell) {
+        if (!world.isRemote) {
+            mapWood(branch, world, cutPos);
+        }
+        try {
+            return fell.get();
+        } finally {
+            WOOD_BOX.remove();
+            WOOD.remove();
+        }
+    }
+
+    /**
+     * The leaves that fall with a tree: a fungus's whole hat and no other's ({@link FungusFelling}); else what Dynamic
+     * Trees takes ({@code dynamicTrees}), then what no wood holds any more.
+     */
+    static void fellLeaves(BlockBranch branch, World world, BlockPos cutPos, Species species, List<BlockPos> endPoints,
+            Map<BlockPos, IBlockState> destroyedLeaves, List<BlockBranch.BlockItemStack> drops, Runnable dynamicTrees) {
+        Map<BlockPos, Integer> wood = WOOD.get();
+        if (!world.isRemote && wood != null && branch.getFamily() instanceof BackportFamily && ((BackportFamily) branch.getFamily()).def.fungus) {
+            WOOD_BOX.remove();
+            Species fungus = species instanceof BackportSpecies ? species : branch.getFamily().getCommonSpecies();
+            FungusFelling.fell(branch, world, cutPos, fungus, wood, destroyedLeaves, drops);
+            return;
+        }
+        dynamicTrees.run();
+        unheldLeaves(branch, world, cutPos, species, endPoints, destroyedLeaves, drops);
     }
 
     /** Runs a branch's {@code futureBreak} with {@link #FELLER} set to who cut. */
@@ -97,14 +156,14 @@ final class Branches {
      * thinnest branches' tips, which a grown vanilla-shaped tree (whole logs throughout) has none of.
      */
     private static final ThreadLocal<int[]> WOOD_BOX = new ThreadLocal<int[]>();
-    /** The tree's wood from the cut, as {@link #WOOD_BOX} maps it: what the cut leaves gone is what was felled. */
-    private static final ThreadLocal<java.util.Set<BlockPos>> WOOD = new ThreadLocal<java.util.Set<BlockPos>>();
+    /** The tree's wood from the cut and its radii, as {@link #WOOD_BOX} maps it: what the cut leaves gone is what was felled. */
+    private static final ThreadLocal<Map<BlockPos, Integer>> WOOD = new ThreadLocal<Map<BlockPos, Integer>>();
 
     static void mapWood(BlockBranch branch, World world, BlockPos cutPos) {
         int[] box = {cutPos.getX(), cutPos.getY(), cutPos.getZ(), cutPos.getX(), cutPos.getY(), cutPos.getZ()};
-        java.util.Set<BlockPos> seen = new java.util.HashSet<BlockPos>();
+        Map<BlockPos, Integer> seen = new java.util.HashMap<BlockPos, Integer>();
         java.util.ArrayDeque<BlockPos> queue = new java.util.ArrayDeque<BlockPos>();
-        seen.add(cutPos);
+        seen.put(cutPos, branch.getRadius(world.getBlockState(cutPos)));
         queue.add(cutPos);
         while (!queue.isEmpty() && seen.size() < 4096) {
             BlockPos p = queue.poll();
@@ -116,9 +175,10 @@ final class Branches {
             box[5] = Math.max(box[5], p.getZ());
             for (EnumFacing f : EnumFacing.VALUES) {
                 BlockPos n = p.offset(f);
-                net.minecraft.block.Block nb = world.getBlockState(n).getBlock();
-                if (!seen.contains(n) && nb instanceof BlockBranch && ((BlockBranch) nb).getFamily() == branch.getFamily()) {
-                    seen.add(n);
+                IBlockState ns = world.getBlockState(n);
+                net.minecraft.block.Block nb = ns.getBlock();
+                if (!seen.containsKey(n) && nb instanceof BlockBranch && ((BlockBranch) nb).getFamily() == branch.getFamily()) {
+                    seen.put(n, ((BlockBranch) nb).getRadius(ns));
                     queue.add(n);
                 }
             }
@@ -134,14 +194,14 @@ final class Branches {
      */
     static void fellRoots(BlockBranch branch, World world, BlockPos cutPos, Map<BlockPos, IBlockState> fallen,
             List<BlockBranch.BlockItemStack> drops) {
-        java.util.Set<BlockPos> wood = WOOD.get();
+        Map<BlockPos, Integer> wood = WOOD.get();
         WOOD.remove();
         if (world.isRemote || wood == null || MangroveRoots.block == null) {
             return;
         }
         java.util.Set<BlockPos> seen = new java.util.HashSet<BlockPos>();
         java.util.ArrayDeque<BlockPos> queue = new java.util.ArrayDeque<BlockPos>();
-        for (BlockPos log : wood) {
+        for (BlockPos log : wood.keySet()) {
             if (com.ferreusveritas.dynamictrees.api.TreeHelper.isBranch(world.getBlockState(log))) {
                 continue; // still standing: not felled
             }
@@ -234,52 +294,6 @@ final class Branches {
                 drops.add(branch.new BlockItemStack(s, rel));
             }
         }
-        if (((BackportFamily) species.getFamily()).def.fungus) {
-            fellHat(branch, world, cutPos, destroyedLeaves, drops);
-        }
-    }
-
-    /**
-     * A felled fungus takes its hat's shroomlights (beside a felled wart block, dropping as themselves) and breaks the
-     * weeping vines that hung from it, as they break when their support goes.
-     */
-    private static void fellHat(BlockBranch branch, World world, BlockPos cutPos, Map<BlockPos, IBlockState> fallen,
-            List<BlockBranch.BlockItemStack> drops) {
-        net.minecraft.block.Block shroomlight = Trees.block(Trees.NU, "shroomlight");
-        net.minecraft.block.Block tip = Trees.block(Trees.NU, "weeping_vines");
-        net.minecraft.block.Block body = Trees.block(Trees.NU, "weeping_vines_plant");
-        java.util.Set<BlockPos> hat = new java.util.HashSet<BlockPos>();
-        for (BlockPos rel : new ArrayList<BlockPos>(fallen.keySet())) {
-            hat.add(cutPos.add(rel));
-        }
-        java.util.Set<BlockPos> lights = new java.util.HashSet<BlockPos>();
-        for (BlockPos p : hat) {
-            for (BlockPos n : BlockPos.getAllInBox(p.add(-1, -1, -1), p.add(1, 1, 1))) {
-                if (shroomlight != null && world.getBlockState(n).getBlock() == shroomlight) {
-                    lights.add(n.toImmutable());
-                }
-            }
-        }
-        for (BlockPos p : lights) {
-            IBlockState state = world.getBlockState(p);
-            world.setBlockState(p, Blocks.AIR.getDefaultState(), 0);
-            fallen.put(p.subtract(cutPos), state);
-            drops.add(branch.new BlockItemStack(new ItemStack(shroomlight), p.subtract(cutPos)));
-            hat.add(p);
-        }
-        java.util.List<BlockPos> vines = new ArrayList<BlockPos>();
-        for (BlockPos p : hat) {
-            for (BlockPos q = p.down(); tip != null && (world.getBlockState(q).getBlock() == tip || world.getBlockState(q).getBlock() == body); q = q.down()) {
-                vines.add(q);
-            }
-        }
-        vines.sort((x, y) -> y.getY() - x.getY());
-        for (BlockPos q : vines) {
-            net.minecraft.block.Block v = world.getBlockState(q).getBlock();
-            if (v == tip || v == body) {
-                world.destroyBlock(q, true);
-            }
-        }
     }
 
     static final class Basic extends BasicBranch {
@@ -332,22 +346,14 @@ final class Branches {
         @Override
         public com.ferreusveritas.dynamictrees.util.BranchDestructionData destroyBranchFromNode(World world, BlockPos cutPos, EnumFacing toolDir,
                 boolean wholeTree) {
-            if (!world.isRemote) {
-                mapWood(this, world, cutPos);
-            }
-            try {
-                return super.destroyBranchFromNode(world, cutPos, toolDir, wholeTree);
-            } finally {
-                WOOD_BOX.remove();
-                WOOD.remove();
-            }
+            return mapped(this, world, cutPos, () -> super.destroyBranchFromNode(world, cutPos, toolDir, wholeTree));
         }
 
         @Override
         protected void destroyLeaves(World world, BlockPos cutPos, Species species, List<BlockPos> endPoints,
                 Map<BlockPos, IBlockState> destroyedLeaves, List<BlockItemStack> drops) {
-            super.destroyLeaves(world, cutPos, species, endPoints, destroyedLeaves, drops);
-            unheldLeaves(this, world, cutPos, species, endPoints, destroyedLeaves, drops);
+            fellLeaves(this, world, cutPos, species, endPoints, destroyedLeaves, drops,
+                    () -> super.destroyLeaves(world, cutPos, species, endPoints, destroyedLeaves, drops));
         }
     }
 
@@ -360,6 +366,22 @@ final class Branches {
             pair.otherBlock = this;
             this.otherBlock = pair;
             cacheBranchThickStates();
+        }
+
+        /**
+         * Whether a trunk log here has room to be wider than a block: none of the eight blocks round it stops Dynamic
+         * Trees' shell (ground, a build, another trunk), after what a tree grows through has given way.
+         */
+        boolean roomForShell(World world, BlockPos pos) {
+            for (com.ferreusveritas.dynamictrees.util.CoordUtils.Surround dir : com.ferreusveritas.dynamictrees.util.CoordUtils.Surround.values()) {
+                BlockPos at = pos.add(dir.getOffset());
+                // Dynamic Trees' answer is an enum of its own package: read by name.
+                Object says = getReplaceability(world, at, pos);
+                if ("BLOCKING".equals(String.valueOf(says)) && !Canopy.replaceableByTrees(world, at, world.getBlockState(at))) {
+                    return false;
+                }
+            }
+            return true;
         }
 
         /**
@@ -376,22 +398,14 @@ final class Branches {
         @Override
         public com.ferreusveritas.dynamictrees.util.BranchDestructionData destroyBranchFromNode(World world, BlockPos cutPos, EnumFacing toolDir,
                 boolean wholeTree) {
-            if (!world.isRemote) {
-                mapWood(this, world, cutPos);
-            }
-            try {
-                return super.destroyBranchFromNode(world, cutPos, toolDir, wholeTree);
-            } finally {
-                WOOD_BOX.remove();
-                WOOD.remove();
-            }
+            return mapped(this, world, cutPos, () -> super.destroyBranchFromNode(world, cutPos, toolDir, wholeTree));
         }
 
         @Override
         protected void destroyLeaves(World world, BlockPos cutPos, Species species, List<BlockPos> endPoints,
                 Map<BlockPos, IBlockState> destroyedLeaves, List<BlockItemStack> drops) {
-            super.destroyLeaves(world, cutPos, species, endPoints, destroyedLeaves, drops);
-            unheldLeaves(this, world, cutPos, species, endPoints, destroyedLeaves, drops);
+            fellLeaves(this, world, cutPos, species, endPoints, destroyedLeaves, drops,
+                    () -> super.destroyLeaves(world, cutPos, species, endPoints, destroyedLeaves, drops));
         }
 
         /** Keeps who cut for a creaking heart in the felled part ({@link Branches#FELLER}). */

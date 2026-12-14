@@ -411,10 +411,24 @@ final class BackportSpecies extends Species {
         if (FungusForests.STATIC && !FungusForests.placing()) {
             return false;
         }
-        if (!mega() && new Random(world.getSeed() ^ rootPos.toLong() * 0x9E3779B97F4A7C15L ^ 0x6d656761L).nextFloat() < 0.06F) {
+        if (!mega() && new Random(world.getSeed() ^ rootPos.toLong() * 0x9E3779B97F4A7C15L ^ 0x6d656761L).nextFloat() < 0.06F
+                && mega.footRoom(world, rootPos, bounds)) {
             return mega.generate(world, rootPos, biome, random, Math.max(radius, 6), bounds);
         }
         return super.generate(world, rootPos, biome, random, radius, bounds);
+    }
+
+    /** A thick fungus widens over its lowest logs: without room for those (a ledge, a slot, a wall) an ordinary one stands there. */
+    private static final int FOOT = 4;
+
+    private boolean footRoom(World world, BlockPos rootPos, SafeChunkBounds bounds) {
+        for (int y = 1; y <= FOOT; y++) {
+            BlockPos at = rootPos.up(y);
+            if (bounds.inBounds(at.add(1, 0, 1), true) && bounds.inBounds(at.add(-1, 0, -1), true) && !shellRoom(world, at)) {
+                return false;
+            }
+        }
+        return true;
     }
 
     /** {@code TreeGrower}'s 2x2 search for four fungi: the north-west corner, or null. */
@@ -1133,7 +1147,8 @@ final class BackportSpecies extends Species {
         // A fungus's shroomlight sits in its hat, as vanilla's: one the hat no longer holds (no wart, shroomlight or stem
         // touching it, as Dynamic Trees' leaves come and go) goes.
         for (BlockPos q : lights) {
-            if (inside(q, keepLo, keepHi) && world.getBlockState(q).getBlock() == light && !Decorators.attached(world, q, light)) {
+            if (inside(q, keepLo, keepHi) && world.getBlockState(q).getBlock() == light && !Decorators.attached(world, q, light)
+                    && floats(world, q)) {
                 world.setBlockState(q, Blocks.AIR.getDefaultState(), flags);
             }
         }
@@ -1163,6 +1178,16 @@ final class BackportSpecies extends Species {
                 world.setBlockState(d, Blocks.AIR.getDefaultState(), flags);
             }
         }
+    }
+
+    /** Nothing but air round a block: a shroomlight like that was a hat's. One on the ground or a wall is a player's lamp. */
+    private static boolean floats(World world, BlockPos q) {
+        for (EnumFacing f : EnumFacing.VALUES) {
+            if (!world.isAirBlock(q.offset(f))) {
+                return false;
+            }
+        }
+        return true;
     }
 
     /** Whether the block at {@code p} holds a strand on its {@code side}: the strand itself, a leaf, wood or a solid face. */
@@ -1681,7 +1706,8 @@ final class BackportSpecies extends Species {
         for (int i = 0; i < trunk.size(); i++) {
             BlockPos at = rootPos.add(trunk.get(i));
             IBlockState state = world.getBlockState(at);
-            if (!(state.getBlock() instanceof com.ferreusveritas.dynamictrees.blocks.BlockBranch)) {
+            // No room here for a trunk wider than a block: it stays one block wide from here up, not wide on a thin foot.
+            if (!(state.getBlock() instanceof com.ferreusveritas.dynamictrees.blocks.BlockBranch) || !shellRoom(world, at)) {
                 break;
             }
             int want = 8 + Math.round(extra * (1.0F - 0.6F * i / Math.max(1, trunk.size() - 1)));
@@ -1734,6 +1760,7 @@ final class BackportSpecies extends Species {
             base = Math.max(FungusKit.THIN + 1, Math.min(8, Math.round(2.0F + 6.0F * grown)));
             top = Math.max(FungusKit.THIN + 1, base - 2);
         }
+        int cap = base;
         for (int i = 0; i < n; i++) {
             BlockPos at = column.get(i);
             IBlockState state = world.getBlockState(at);
@@ -1743,9 +1770,19 @@ final class BackportSpecies extends Species {
             int want = n == 1 ? base : Math.round(base - (base - top) * (float) i / (n - 1));
             com.ferreusveritas.dynamictrees.blocks.BlockBranch here = (com.ferreusveritas.dynamictrees.blocks.BlockBranch) state.getBlock();
             int has = here.getRadius(state);
-            // A thick trunk takes the even taper exactly, once half grown: Dynamic Trees' own thickening by the hat's
-            // weight leaves bulges and steps in it. Otherwise it never makes a branch thinner.
-            if (has < want || mega() && grown >= 0.5F && has > 8 && has != want) {
+            // Never wider than the stem under it: where the ground or a build leaves a log no room for a thick trunk's
+            // shell it stays one block wide, and so does all of the stem above it. Each log sized alone stood three
+            // blocks wide on a thin foot (the tester's fungus between two steps).
+            if (mega()) {
+                want = Math.min(want, cap);
+                if (want > 8 && !shellRoom(world, at)) {
+                    want = 8;
+                }
+                cap = Math.max(8, want);
+            }
+            // A thick trunk takes the even taper exactly: Dynamic Trees' own thickening by the hat's weight leaves
+            // bulges and steps in it. Otherwise it never makes a branch thinner.
+            if (has < want || mega() && has > 8 && has != want) {
                 // A thick stem's shell takes the 8 blocks round it: wart grown there round the once thin tip gives way,
                 // or the stem could not widen there and would step in.
                 if (want > 8) {
@@ -1833,6 +1870,12 @@ final class BackportSpecies extends Species {
                 branchKeepingWater(world, at, want, flags);
             }
         }
+    }
+
+    /** Whether this family's thick trunk has room at a log to be wider than a block ({@link Branches.Thick#roomForShell}). */
+    private boolean shellRoom(World world, BlockPos at) {
+        com.ferreusveritas.dynamictrees.blocks.BlockBranch branch = getFamily().getDynamicBranch();
+        return branch instanceof Branches.Thick && ((Branches.Thick) branch).roomForShell(world, at);
     }
 
     /** 8 + 7: radius 15 of 16 is just under two blocks across. */
