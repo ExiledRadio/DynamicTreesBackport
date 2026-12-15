@@ -162,7 +162,11 @@ public final class FellCheck {
         player.rotationYaw = 90;
         player.setHeldItem(net.minecraft.util.EnumHand.MAIN_HAND, new ItemStack(Items.DIAMOND_AXE));
         player.interactionManager.setGameType(net.minecraft.world.GameType.SURVIVAL);
-        player.interactionManager.tryHarvestBlock(at);
+        int waiting = com.ferreusveritas.dynamictrees.event.FutureBreak.futureBreaks.size();
+        boolean broke = player.interactionManager.tryHarvestBlock(at);
+        if (com.ferreusveritas.dynamictrees.event.FutureBreak.futureBreaks.size() == waiting) {
+            System.out.println("[dtbfell] nothing to fell at " + at + ": " + broke + " " + this.world.getBlockState(at));
+        }
     }
 
     @SubscribeEvent
@@ -276,12 +280,31 @@ public final class FellCheck {
             });
         }
         this.sent.clear();
+        for (net.minecraft.entity.item.EntityItem e : items(at)) {
+            e.setDead();
+        }
         cut(at);
         this.wait = 4;
         this.then = () -> {
+            IBlockState stump = this.world.getBlockState(at);
+            if (TreeHelper.isBranch(stump)) {
+                this.out.println("  NOT FELLED " + at + " " + stump + ", breaks waiting " + com.ferreusveritas.dynamictrees.event.FutureBreak.futureBreaks.size()
+                        + ", root " + this.world.getBlockState(at.down()) + ": cut again");
+                cut(at);
+                this.wait = 4;
+                this.then = () -> {
+                    count(at, kind, before, own, species, radii);
+                    next(1);
+                };
+                return;
+            }
             count(at, kind, before, own, species, radii);
             next(1);
         };
+    }
+
+    private List<net.minecraft.entity.item.EntityItem> items(BlockPos at) {
+        return this.world.getEntitiesWithinAABB(net.minecraft.entity.item.EntityItem.class, new AxisAlignedBB(at).grow(50));
     }
 
     private List<EntityFallingTree> falling(BlockPos at) {
@@ -333,6 +356,11 @@ public final class FellCheck {
             if (!held.contains(p)) {
                 floating++;
                 floatingLights += l ? 0 : 1;
+                StringBuilder around = new StringBuilder();
+                for (EnumFacing f : EnumFacing.VALUES) {
+                    around.append(' ').append(f.getName()).append('=').append(this.world.getBlockState(p.offset(f)).getBlock().getRegistryName());
+                }
+                this.out.println("    FLOATS " + p + " " + e.getValue().getBlock().getRegistryName() + (before.containsKey(p) ? " (was there before)" : " (new)") + around);
             } else if (others.getOrDefault(p, 0) == 0 && mine.getOrDefault(p, 0) > 0) {
                 unheld++; // hangs on a neighbor's hat, but only the felled tree's wood ever held it
             }
@@ -349,12 +377,14 @@ public final class FellCheck {
         int wartDrops = 0, lightDrops = 0, logs = 0;
         // Gone on the server, but neither sent nor among what the falling tree clears on the client: ghost blocks.
         Set<BlockPos> cleared = new HashSet<BlockPos>(this.sent);
+        // The falling tree sheds its leaves' drops at once, the logs when it lands.
+        for (net.minecraft.entity.item.EntityItem e : items(at)) {
+            String n = String.valueOf(e.getItem().getItem().getRegistryName());
+            wartDrops += n.contains("wart_block") ? e.getItem().getCount() : 0;
+            lightDrops += n.contains("shroomlight") ? e.getItem().getCount() : 0;
+            e.setDead();
+        }
         for (EntityFallingTree e : falling(at)) {
-            for (BlockBranch.BlockItemStack s : e.getDestroyData().leavesDrops) {
-                String n = String.valueOf(s.stack.getItem().getRegistryName());
-                wartDrops += n.contains("wart_block") ? s.stack.getCount() : 0;
-                lightDrops += n.contains("shroomlight") ? s.stack.getCount() : 0;
-            }
             for (com.ferreusveritas.dynamictrees.util.BranchDestructionData.PosType t : new com.ferreusveritas.dynamictrees.util.BranchDestructionData.PosType[] {
                     com.ferreusveritas.dynamictrees.util.BranchDestructionData.PosType.BRANCHES,
                     com.ferreusveritas.dynamictrees.util.BranchDestructionData.PosType.LEAVES}) {
@@ -365,7 +395,22 @@ public final class FellCheck {
             for (ItemStack s : e.getPayload()) {
                 logs += s.getCount();
             }
+            // Leaves' drops wait in the falling tree with the logs and land with them.
+            for (com.ferreusveritas.dynamictrees.blocks.BlockBranch.BlockItemStack b : e.getDestroyData().leavesDrops) {
+                String n = String.valueOf(b.stack.getItem().getRegistryName());
+                wartDrops += n.contains("wart_block") ? b.stack.getCount() : 0;
+                lightDrops += n.contains("shroomlight") ? b.stack.getCount() : 0;
+            }
             e.setDead();
+        }
+        // Any wart, Dynamic Trees' or plain, left about the stump.
+        for (BlockPos p : BlockPos.getAllInBox(at.add(-3, -2, -3), at.add(3, 3, 3))) {
+            IBlockState s = this.world.getBlockState(p);
+            String n = String.valueOf(s.getBlock().getRegistryName());
+            if (n.contains("wart_block") || s.getBlock() == net.minecraft.init.Blocks.NETHER_WART_BLOCK || leaf(s)) {
+                this.out.println("    BASE WART " + p + " " + n + (leaf(s) ? " dynamic" : " plain") + (held.contains(p) ? " held" : "")
+                        + (before.containsKey(p) ? " (was there before)" : ""));
+            }
         }
         int ghosts = 0, ghostLights = 0;
         for (Map.Entry<BlockPos, IBlockState> e : before.entrySet()) {
@@ -451,7 +496,7 @@ public final class FellCheck {
     private void load(BlockPos at) {
         for (int cx = (at.getX() >> 4) - 2; cx <= (at.getX() >> 4) + 2; cx++) {
             for (int cz = (at.getZ() >> 4) - 2; cz <= (at.getZ() >> 4) + 2; cz++) {
-                this.world.getChunk(cx, cz);
+                this.world.getChunk(cx, cz).onTick(true); // as one a player sees: else no change in it is sent
             }
         }
     }
