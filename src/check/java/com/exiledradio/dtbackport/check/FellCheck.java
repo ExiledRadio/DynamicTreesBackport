@@ -229,7 +229,7 @@ public final class FellCheck {
         BlockPos.MutableBlockPos m = new BlockPos.MutableBlockPos();
         for (int x = (px + 1) * 16; x < (px + 5) * 16; x++) {
             for (int z = (pz + 1) * 16; z < (pz + 5) * 16; z++) {
-                int[] s = this.stack.computeIfAbsent(String.valueOf(this.world.getBiome(m.setPos(x, 64, z)).getRegistryName()), k -> new int[8]);
+                int[] s = this.stack.computeIfAbsent(String.valueOf(this.world.getBiome(m.setPos(x, 64, z)).getRegistryName()), k -> new int[9]);
                 s[0]++;
                 for (int y = low; y < high; y++) {
                     IBlockState is = this.world.getBlockState(m.setPos(x, y, z));
@@ -239,8 +239,11 @@ public final class FellCheck {
                     IBlockState under = this.world.getBlockState(m.setPos(x, y - 1, z));
                     String on = String.valueOf(under.getBlock().getRegistryName());
                     boolean soil = under.getMaterial() == net.minecraft.block.material.Material.GRASS || under.getMaterial() == net.minecraft.block.material.Material.GROUND
-                            || under.getMaterial() == net.minecraft.block.material.Material.SAND || on.contains("nylium") || on.contains("mud") || on.contains("rooty");
-                    if (!soil) {
+                            || under.getMaterial() == net.minecraft.block.material.Material.SAND || on.contains("nylium") && !on.contains("wart") || on.contains("mud") || on.contains("rooty");
+                    if (is.getBlock() == net.minecraft.init.Blocks.NETHER_WART_BLOCK || String.valueOf(is.getBlock().getRegistryName()).equals(NU + "warped_wart_block")) {
+                        s[8]++;
+                    }
+                    if (!soil || on.contains("wart")) {
                         continue;
                     }
                     String name = String.valueOf(is.getBlock().getRegistryName());
@@ -257,6 +260,7 @@ public final class FellCheck {
                         s[6]++;
                     } else if (name.endsWith("_stem") && name.startsWith(NU)) {
                         s[7]++;
+                        this.out.println("  STEM " + m.setPos(x, y, z) + " on " + on);
                     }
                 }
             }
@@ -275,14 +279,14 @@ public final class FellCheck {
         if (this.stackLeft > 0) {
             stackPatch();
             if (--this.stackLeft == 0) {
-                int[] all = new int[8];
+                int[] all = new int[9];
                 for (Map.Entry<String, int[]> e : this.stack.entrySet()) {
                     this.out.println("STACK " + e.getKey() + " " + Arrays.toString(e.getValue()));
-                    for (int i = 0; i < 8; i++) {
+                    for (int i = 0; i < 9; i++) {
                         all[i] += e.getValue()[i];
                     }
                 }
-                this.out.println("STACK ALL [columns, dynamic trunks, static trunks, of them within 4 of a dynamic one, dynamic cacti, static cacti, mushroom stems, fungus stems] " + Arrays.toString(all));
+                this.out.println("STACK ALL [columns, dynamic trunks, static trunks, of them within 4 of a dynamic one, dynamic cacti, static cacti, mushroom stems, fungus stems, static wart] " + Arrays.toString(all));
                 this.stackAt = 0;
             }
             next(1);
@@ -393,8 +397,26 @@ public final class FellCheck {
         return this.world.getEntitiesWithinAABB(net.minecraft.entity.item.EntityItem.class, new AxisAlignedBB(at).grow(50));
     }
 
+    /** Falling trees as they come into the world: one that lands before the count is still counted. */
+    private final List<EntityFallingTree> joined = new ArrayList<EntityFallingTree>();
+
+    @SubscribeEvent
+    public void joins(net.minecraftforge.event.entity.EntityJoinWorldEvent event) {
+        if (!event.getWorld().isRemote && event.getEntity() instanceof EntityFallingTree) {
+            this.joined.add((EntityFallingTree) event.getEntity());
+        }
+    }
+
     private List<EntityFallingTree> falling(BlockPos at) {
-        return this.world.getEntitiesWithinAABB(EntityFallingTree.class, new AxisAlignedBB(at).grow(40));
+        List<EntityFallingTree> all = new ArrayList<EntityFallingTree>(this.world.getEntitiesWithinAABB(EntityFallingTree.class, new AxisAlignedBB(at).grow(40)));
+        for (EntityFallingTree e : this.joined) {
+            if (!all.contains(e) && e.world == this.world && e.getDistanceSq(at) < 1600) {
+                all.add(e);
+                this.out.println("    LANDED before the count, dead " + e.isDead + " at " + e.getPosition());
+            }
+        }
+        this.joined.clear();
+        return all;
     }
 
     private void count(BlockPos at, String kind, Map<BlockPos, IBlockState> before, Set<BlockPos> own, Species species, String radii) {
