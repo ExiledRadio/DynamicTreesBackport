@@ -32,7 +32,8 @@ import java.util.Set;
  *   <li>Held only by the felled wood: it falls.</li>
  *   <li>Wart by the felled wood that no wood holds and that is joined to none: it falls too (an old hat's leftovers).</li>
  *   <li>A shroomlight falls only where the felled hat's inside had one to place (never beside the wood, as the hat never
- *   has one there), so a lamp a player hung on, under or by the hat stays.</li>
+ *   has one there), so a lamp a player hung on, under or by the hat stays. One that touched the felled wood and is left
+ *   with only air round it falls too.</li>
  * </ul>
  */
 final class FungusFelling {
@@ -129,6 +130,17 @@ final class FungusFelling {
             world.setBlockState(p, Blocks.AIR.getDefaultState(), 0);
             for (ItemStack s : dropList) {
                 drops.add(branch.new BlockItemStack(s, rel));
+            }
+        }
+        // A rib that grew beside a shroomlight after the hat placed it: the light reads as one put by the wood, but with the
+        // rib gone nothing at all is round it.
+        for (Map.Entry<BlockPos, IBlockState> e : hat.entrySet()) {
+            BlockPos p = e.getKey();
+            if (e.getValue().getBlock() == shroomlight && !falling.contains(p) && mineAny.getOrDefault(p, 0) == 4
+                    && world.getBlockState(p).getBlock() == shroomlight && BackportSpecies.floats(world, p)) {
+                destroyedLeaves.put(p.subtract(cutPos), e.getValue());
+                world.setBlockState(p, Blocks.AIR.getDefaultState(), 3);
+                drops.add(branch.new BlockItemStack(new ItemStack(shroomlight), p.subtract(cutPos)));
             }
         }
         breakVines(world, falling);

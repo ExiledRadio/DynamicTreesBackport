@@ -1,5 +1,6 @@
 The seed item textures in assets/dtbackport/textures/items (azaleaseed, cherryseed, crimsonseed,
-mangroveseed, paleoakseed, warpedseed) are Dynamic Trees' own seed textures, by the Dynamic Trees team
+mangroveseed, paleoakseed, warpedseed) and the textures and apple models in assets/dtbackport/dynamictrees
+are Dynamic Trees' own, by the Dynamic Trees team
 (https://github.com/DynamicTreesTeam/DynamicTrees), used under its MIT License:
 
 MIT License

@@ -24,11 +24,12 @@ public final class DynamicTreesBackport {
     public static final String VERSION = "@VERSION@";
     public static final Logger LOGGER = LogManager.getLogger(MOD_ID);
 
-    /** Before the game's first resource load, which comes before pre-init: the cactus textures' pack. */
+    /** Before the game's first resource load, which comes before pre-init: the texture packs. */
     @Mod.EventHandler
     public void construct(net.minecraftforge.fml.common.event.FMLConstructionEvent event) {
         if (event.getSide().isClient()) {
             CactusTextures.install();
+            ModernTextures.install();
         }
     }
 

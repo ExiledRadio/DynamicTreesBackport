@@ -53,6 +53,15 @@ public final class DTBConfig {
         public boolean podzol = true;
     }
 
+    @Config.Comment("Textures.")
+    public static final Textures textures = new Textures();
+
+    public static final class Textures {
+        @Config.Comment({"Dynamic Trees' own seeds, apples, dirt bucket and Dendro Potion look as in its newer versions, to match this",
+                "mod's seeds. Resource packs still come first. Changing it takes a resource reload (F3+T)."})
+        public boolean modernDynamicTrees = true;
+    }
+
     private static Set<Block> blocks;
     private static Set<Integer> ores;
     private static Set<Block> mudBlocks;

@@ -206,7 +206,88 @@ public final class FellCheck {
         next(1);
     }
 
+    // --- static trees standing in dynamic ones ------------------------------------------------------------------------
+
+    /** Biome: columns, trunks of Dynamic Trees', static trunks, of them within 4 of a dynamic one; the same for cacti; mushroom stems, fungus stems. */
+    private final Map<String, int[]> stack = new java.util.TreeMap<String, int[]>();
+    private int stackLeft;
+    private int stackAt;
+
+    /** Patches of 6 by 6 chunks, 700 blocks apart, the inner 4 by 4 of each counted. */
+    private void stackPatch() {
+        int px = (this.stackAt % 8) * 44 - 176, pz = (this.stackAt / 8) * 44 - 176;
+        this.stackAt++;
+        for (int x = 0; x < 7; x++) {
+            for (int z = 0; z < 7; z++) {
+                this.world.getChunk(px + x, pz + z);
+            }
+        }
+        List<BlockPos> dynamic = new ArrayList<BlockPos>();
+        List<BlockPos> still = new ArrayList<BlockPos>();
+        int low = this.world.provider.getDimension() == -1 ? 1 : 50;
+        int high = Math.min(this.world.getActualHeight(), 250) - 1;
+        BlockPos.MutableBlockPos m = new BlockPos.MutableBlockPos();
+        for (int x = (px + 1) * 16; x < (px + 5) * 16; x++) {
+            for (int z = (pz + 1) * 16; z < (pz + 5) * 16; z++) {
+                int[] s = this.stack.computeIfAbsent(String.valueOf(this.world.getBiome(m.setPos(x, 64, z)).getRegistryName()), k -> new int[8]);
+                s[0]++;
+                for (int y = low; y < high; y++) {
+                    IBlockState is = this.world.getBlockState(m.setPos(x, y, z));
+                    if (is.getMaterial() == net.minecraft.block.material.Material.AIR) {
+                        continue;
+                    }
+                    IBlockState under = this.world.getBlockState(m.setPos(x, y - 1, z));
+                    String on = String.valueOf(under.getBlock().getRegistryName());
+                    boolean soil = under.getMaterial() == net.minecraft.block.material.Material.GRASS || under.getMaterial() == net.minecraft.block.material.Material.GROUND
+                            || under.getMaterial() == net.minecraft.block.material.Material.SAND || on.contains("nylium") || on.contains("mud") || on.contains("rooty");
+                    if (!soil) {
+                        continue;
+                    }
+                    String name = String.valueOf(is.getBlock().getRegistryName());
+                    boolean cactus = name.contains("cactus");
+                    if (TreeHelper.isBranch(is)) {
+                        s[cactus ? 4 : 1]++;
+                        dynamic.add(new BlockPos(x, y, z));
+                    } else if (is.getBlock() instanceof net.minecraft.block.BlockLog && this.world.getBlockState(m.setPos(x, y + 2, z)).getBlock() instanceof net.minecraft.block.BlockLog) {
+                        s[2]++;
+                        still.add(new BlockPos(x, y, z));
+                    } else if (cactus) {
+                        s[5]++;
+                    } else if (name.contains("mushroom_block")) {
+                        s[6]++;
+                    } else if (name.endsWith("_stem") && name.startsWith(NU)) {
+                        s[7]++;
+                    }
+                }
+            }
+        }
+        for (BlockPos p : still) {
+            for (BlockPos d : dynamic) {
+                if (p.distanceSq(d) <= 16) {
+                    this.stack.get(String.valueOf(this.world.getBiome(m.setPos(p.getX(), 64, p.getZ())).getRegistryName()))[3]++;
+                    break;
+                }
+            }
+        }
+    }
+
     private void step() {
+        if (this.stackLeft > 0) {
+            stackPatch();
+            if (--this.stackLeft == 0) {
+                int[] all = new int[8];
+                for (Map.Entry<String, int[]> e : this.stack.entrySet()) {
+                    this.out.println("STACK " + e.getKey() + " " + Arrays.toString(e.getValue()));
+                    for (int i = 0; i < 8; i++) {
+                        all[i] += e.getValue()[i];
+                    }
+                }
+                this.out.println("STACK ALL [columns, dynamic trunks, static trunks, of them within 4 of a dynamic one, dynamic cacti, static cacti, mushroom stems, fungus stems] " + Arrays.toString(all));
+                this.stackAt = 0;
+            }
+            next(1);
+            return;
+        }
         if (!this.jobs.isEmpty()) {
             fell(this.jobs.poll());
             return;
@@ -242,6 +323,11 @@ public final class FellCheck {
                 break;
             case "trees":
                 trees(Integer.parseInt(p[1]));
+                break;
+            case "stack":
+                this.world = net.minecraftforge.fml.common.FMLCommonHandler.instance().getMinecraftServerInstance().getWorld(Integer.parseInt(p[1]));
+                this.stackLeft = Integer.parseInt(p[2]);
+                this.stack.clear();
                 break;
             default:
                 this.out.println("FAIL unknown line");

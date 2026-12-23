@@ -1181,7 +1181,7 @@ final class BackportSpecies extends Species {
     }
 
     /** Nothing but air round a block: a shroomlight like that was a hat's. One on the ground or a wall is a player's lamp. */
-    private static boolean floats(World world, BlockPos q) {
+    static boolean floats(World world, BlockPos q) {
         for (EnumFacing f : EnumFacing.VALUES) {
             if (!world.isAirBlock(q.offset(f))) {
                 return false;
