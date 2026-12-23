@@ -1,5 +1,6 @@
-# 1.2.1
+# 1.3.0
 
+*   The azalea, cherry, crimson, mangrove, pale oak and warped seeds use Dynamic Trees' own seed textures, by the Dynamic Trees team (MIT License), in place of our hand-made ones. The poplar seed keeps its own.
 *   **Mangrove roots grow through other mods' mud**: Biomes O' Plenty's mud, and any block in the `blockMud` ore dictionary, turns into muddy mangrove roots as the backports' mud does. Set by `mangrove.mud` in `config/dtbackport.cfg`. Mangrove seeds can be planted on Biomes O' Plenty's mud.
 *   Mangrove roots also grow into Biomes O' Plenty's dirt, grass, path, farmland and white sand (new configs only; add them to `mangrove.growThrough` in an old one).
 *   Fixed: a fully grown mangrove (most often a generated one) sprouted new prop roots from its trunk and from the ends of its old roots.

@@ -70,7 +70,7 @@ Minecraft 1.12.2 with Forge 14.23.5.2859 or newer, [Dynamic Trees](https://www.c
 
 ## Credits
 
-**Original content: [Minecraft](https://www.minecraft.net), by [Mojang Studios](https://www.minecraft.net/en-us/about-minecraft).** The trees' shapes are Minecraft's. **[Dynamic Trees](https://www.curseforge.com/minecraft/mc-mods/dynamictrees)** is by ferreusveritas and its team; this add-on is not made by them.
+**Original content: [Minecraft](https://www.minecraft.net), by [Mojang Studios](https://www.minecraft.net/en-us/about-minecraft).** The trees' shapes are Minecraft's. **[Dynamic Trees](https://www.curseforge.com/minecraft/mc-mods/dynamictrees)** is by ferreusveritas and its team; this add-on is not made by them. The azalea, cherry, crimson, mangrove, pale oak and warped seed textures are Dynamic Trees' own, by the [Dynamic Trees team](https://github.com/DynamicTreesTeam/DynamicTrees), used under its MIT License.
 
 This is an unofficial fan project, made under Mojang's [Minecraft Usage Guidelines](https://www.minecraft.net/en-us/usage-guidelines). Not an official Minecraft product. Not approved by or associated with Mojang or Microsoft.
 
