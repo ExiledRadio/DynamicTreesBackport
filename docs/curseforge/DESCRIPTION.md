@@ -12,6 +12,8 @@ Compatibility between [Dynamic Trees](https://www.curseforge.com/minecraft/mc-mo
 
 > 💬 [Join the Discord](https://discord.gg/kxQvMDJBTN) for bug reports and questions.
 
+☕ [Support the backports on Ko-fi](https://ko-fi.com/exiledradio).
+
 ![Dappled forest spruces and poplars at sunset](https://media.forgecdn.net/attachments/2293/855/03-dtb-dappled-forest-sunset-jpg.jpg)
 
 ## The trees
