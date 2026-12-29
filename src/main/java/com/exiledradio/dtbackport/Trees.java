@@ -162,7 +162,7 @@ public final class Trees {
         cherry.twigLength = 4;
         // Vanilla's leaves ignore light once placed: under a taller neighbor's shade a cherry grows its whole crown, as in
         // the open. At Dynamic Trees' 13 a shaded cherry grew almost none (about 4% of its open-air leaves); at 0 it grows
-        // as one in the open, and one in the open is unchanged (T3 in docs/FUNGI_PLAN.md).
+        // as one in the open, and one in the open is unchanged.
         cherry.leaves.get(0).light = 0;
         // A cherry's crown reaches about 7 from its trunk: two trunks 12 apart keep their crowns apart.
         cherry.minSpacing = 12;

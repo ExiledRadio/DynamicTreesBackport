@@ -39,7 +39,7 @@ public final class MangroveRootSupport {
         KEEP_WET
     }
 
-    /** Vanilla's rule unless the user picks modern Dynamic Trees' (T1 in docs/FUNGI_PLAN.md). */
+    /** Vanilla's rule unless the user picks modern Dynamic Trees'. */
     public static CutOff cutOff = CutOff.KEEP_ALL;
 
     /** Roots looked through per break before giving up (a piece this big is left as it is). */
