@@ -1,3 +1,7 @@
+# 1.3.1
+
+*   Fixed: a dynamic sapling could look like a stone block right after planting, and stay that way until something beside it changed. This goes for Dynamic Trees' own saplings too.
+
 # 1.3.0
 
 *   The azalea, cherry, crimson, mangrove, pale oak and warped seeds use Dynamic Trees' own seed textures, by the Dynamic Trees team (MIT License), in place of our hand-made ones. The poplar seed keeps its own, turned to face the same way.
